@@ -1,0 +1,3 @@
+# M03 durable subscriber creation
+
+The draft reader now binds server options to actor and generator. The creation command retains this scope and its immutable request; a dedicated encrypted pending slot is verified before dispatch. Explicit retry reuses the original request and epoch, and can create the subscriber if the original never committed (not a read-only status check). New creation is blocked while a pending record exists. The authenticated gateway and default-disabled HTTPS transport expose the fixture-compatible creation endpoint. Tests cover lost response/retry and wrong actor. UI wiring, cross-operation pending coordination, hosted staging and CI verification remain pending. No production writes.

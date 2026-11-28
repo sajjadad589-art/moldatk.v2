@@ -25,6 +25,11 @@ class SubscriberCreateIntent {
     if (account.role != OperatorRole.owner) {
       throw StateError('Owner authorization required');
     }
+    if ((command.actorId != null && command.actorId != account.userId) ||
+        (command.generatorId != null &&
+            command.generatorId != account.generatorId)) {
+      throw StateError('Draft account changed');
+    }
     final state = await readState(account.generatorId);
     if (state is! Map ||
         state['authorized'] != true ||
@@ -40,6 +45,24 @@ class SubscriberCreateIntent {
       generatorId: account.generatorId,
       actorId: account.userId,
       epoch: state['epoch'] as int,
+    );
+  }
+
+  factory SubscriberCreateIntent.restore(
+    Object? value,
+    OperatorAccount account,
+  ) {
+    final command = SubscriberCreateCommand.restore(value);
+    if (account.role != OperatorRole.owner ||
+        command.actorId != account.userId ||
+        command.generatorId != account.generatorId) {
+      throw StateError('Stored creation account mismatch');
+    }
+    return SubscriberCreateIntent._(
+      command: command,
+      generatorId: account.generatorId,
+      actorId: account.userId,
+      epoch: command.epoch,
     );
   }
 

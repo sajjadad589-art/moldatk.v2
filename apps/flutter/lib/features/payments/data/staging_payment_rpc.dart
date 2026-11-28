@@ -5,6 +5,7 @@ import '../../auth/data/staging_config.dart';
 import '../../auth/domain/operator_account.dart';
 import '../domain/payment_command.dart';
 import '../../subscribers/domain/subscriber_profile_command.dart';
+import '../../subscribers/domain/subscriber_create_intent.dart';
 
 enum PaymentRpcOperation { collect, status }
 
@@ -52,6 +53,23 @@ class StagingPaymentRpc {
       'flutter_stage_edit_subscriber_profile_v1',
       command.headers,
       command.arguments,
+      accessToken,
+    );
+  }
+
+  static const createEnabled = bool.fromEnvironment('ENABLE_STAGING_CREATE_RPC');
+
+  Future<Object?> createSubscriber({
+    required OperatorAccount account,
+    required SubscriberCreateIntent intent,
+    required String accessToken,
+  }) async {
+    if (!createEnabled) throw StateError('Staging creation RPC disabled');
+    intent.assertAccount(account);
+    return _request(
+      'flutter_stage_create_subscriber_v1',
+      intent.headers,
+      intent.arguments,
       accessToken,
     );
   }

@@ -164,6 +164,8 @@ class SubscriberDraftReader {
     return SubscriberDraftContext(
       currentMonth: month,
       syncEpoch: syncEpoch,
+      actorId: account.userId,
+      generatorId: account.generatorId,
       hasPricing: active.length == 1 && current.isNotEmpty,
       canAdd: canAdd,
       canApplyFree: canFree,

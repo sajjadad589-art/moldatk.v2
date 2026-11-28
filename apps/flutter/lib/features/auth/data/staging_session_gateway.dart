@@ -8,6 +8,7 @@ import '../../subscribers/data/subscriber_reader.dart';
 import '../../subscribers/domain/subscriber.dart';
 import '../../subscribers/domain/subscriber_detail.dart';
 import '../../subscribers/domain/subscriber_profile_command.dart';
+import '../../subscribers/domain/subscriber_create_intent.dart';
 import '../../subscribers/domain/subscriber_draft.dart';
 import '../domain/operator_account.dart';
 import '../domain/session_controller.dart';
@@ -300,6 +301,47 @@ class StagingSessionGateway implements SessionGateway {
       throw StateError('Profile session changed');
     }
     return result;
+  }
+
+  Future<Object?> readCreationEpoch(OperatorAccount account) async {
+    final client = _client;
+    if (client == null || client.auth.currentUser?.id != account.userId) {
+      throw StateError('Creation session unavailable');
+    }
+    final value = await client.rpc(
+      'get_generator_sync_state',
+      params: {'p_generator_id': account.generatorId},
+    );
+    if (!identical(client, _client) ||
+        client.auth.currentUser?.id != account.userId) {
+      throw StateError('Creation session changed');
+    }
+    return value;
+  }
+
+  Future<Object?> createSubscriber(
+    OperatorAccount account,
+    SubscriberCreateIntent intent,
+  ) async {
+    intent.assertAccount(account);
+    final client = _client;
+    final session = client?.auth.currentSession;
+    if (client == null ||
+        session == null ||
+        session.isExpired ||
+        session.user.id != account.userId) {
+      throw StateError('Creation session unavailable');
+    }
+    final value = await StagingPaymentRpc(_config).createSubscriber(
+      account: account,
+      intent: intent,
+      accessToken: session.accessToken,
+    );
+    if (!identical(client, _client) ||
+        client.auth.currentUser?.id != account.userId) {
+      throw StateError('Creation session changed');
+    }
+    return value;
   }
 
   @override

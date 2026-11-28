@@ -34,6 +34,8 @@ class SubscriberDraftContext {
   SubscriberDraftContext({
     required this.currentMonth,
     this.syncEpoch,
+    this.actorId,
+    this.generatorId,
     required this.hasPricing,
     required this.canAdd,
     required this.canApplyFree,
@@ -46,6 +48,8 @@ class SubscriberDraftContext {
 
   final String currentMonth;
   final int? syncEpoch;
+  final String? actorId;
+  final String? generatorId;
   final bool hasPricing;
   final bool canAdd;
   final bool canApplyFree;
@@ -57,6 +61,8 @@ class SubscriberDraftContext {
   String get snapshotKey => jsonEncode([
     currentMonth,
     syncEpoch,
+    actorId,
+    generatorId,
     hasPricing,
     canAdd,
     canApplyFree,
