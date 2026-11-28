@@ -1,15 +1,24 @@
 import 'package:flutter/material.dart';
 
 import '../../auth/domain/operator_account.dart';
+import '../../payments/domain/payment_command.dart';
 import '../../payments/presentation/payment_preview.dart';
 import '../domain/subscriber_detail.dart';
 import 'subscriber_profile_preview.dart';
 
 class SubscriberDetailScreen extends StatefulWidget {
-  const SubscriberDetailScreen({required this.load, this.account, super.key});
+  const SubscriberDetailScreen({
+    required this.load,
+    this.account,
+    this.onCollect,
+    this.paymentEnabled = true,
+    super.key,
+  });
 
   final Future<SubscriberDetail> Function() load;
   final OperatorAccount? account;
+  final Future<void> Function(PaymentCommand)? onCollect;
+  final bool paymentEnabled;
 
   @override
   State<SubscriberDetailScreen> createState() => _SubscriberDetailScreenState();
@@ -97,8 +106,11 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
             ),
             account: widget.account!,
             detail: detail,
+            onCollect: widget.onCollect,
+            enabled: widget.paymentEnabled,
           ),
-        const Text('لا يمكن تسجيل تسديد فعلي في هذه النسخة التجريبية.'),
+        if (widget.onCollect == null)
+          const Text('لا يمكن تسجيل تسديد فعلي في هذه النسخة التجريبية.'),
         if (widget.account != null &&
             detail.updatedAt != null &&
             detail.syncEpoch != null)

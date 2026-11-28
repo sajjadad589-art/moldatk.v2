@@ -1,0 +1,3 @@
+# M05 staged payment screen integration
+
+The staging owner can preview, explicitly confirm and recover payments only in a build with ENABLE_STAGING_PAYMENT_RPC=true. Default build exposes preview only. Parent screen owns coordinators and encrypted storage, prevents concurrent financial actions, invalidates subscriber detail after a result and provides status-only recovery. Test widgets verify no default collect action and explicit confirmation/cancellation. Hosted RPCs remain uninstalled; no live financial operation, production change or offline access. Need actual hosted staging and device test; UI test and build pending.

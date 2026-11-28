@@ -2,17 +2,23 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../payments/data/pending_payment_store.dart';
+import '../../payments/data/staging_payment_rpc.dart';
+import '../../payments/domain/payment_collection_coordinator.dart';
+import '../../payments/domain/payment_command.dart';
+import '../../payments/domain/payment_recovery_coordinator.dart';
 import '../../subscribers/domain/subscriber_draft.dart';
 import '../../subscribers/presentation/subscriber_detail_screen.dart';
 import '../../subscribers/presentation/subscriber_draft_form.dart';
 import '../../subscribers/presentation/subscribers_screen.dart';
+import '../data/secure_session_store.dart';
 import '../data/staging_config.dart';
 import '../data/staging_session_gateway.dart';
 import '../domain/operator_account.dart';
 import '../domain/session_controller.dart';
 import '../domain/subscription_access.dart';
 
-/// Internal staging flow. Authorized read-only access; no offline access.
+/// Internal staging flow. Financial operations are opt-in and owner-only.
 class StagingSessionScreen extends StatefulWidget {
   const StagingSessionScreen({required this.config, super.key});
 
@@ -26,6 +32,11 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     with WidgetsBindingObserver {
   late final SessionController _session;
   late final StagingSessionGateway _gateway;
+  late final PendingPaymentStore _pendingPayments;
+  late final PaymentCollectionCoordinator _collection;
+  late final PaymentRecoveryCoordinator _recovery;
+  bool _paymentBusy = false;
+  String? _paymentMessage;
   final _form = GlobalKey<FormState>();
   final _identifier = TextEditingController();
   final _password = TextEditingController();
@@ -43,13 +54,27 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     super.initState();
     _gateway = StagingSessionGateway(widget.config);
     _session = SessionController(_gateway);
+    _pendingPayments = PendingPaymentStore(
+      widget.config,
+      const PlatformSecretStorage(),
+    );
+    _collection = PaymentCollectionCoordinator(
+      _session,
+      _pendingPayments,
+      _gateway.collectPayment,
+    );
+    _recovery = PaymentRecoveryCoordinator(
+      _session,
+      _pendingPayments,
+      _gateway.lookupPayment,
+    );
     _session.addListener(_changed);
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _foreground) unawaited(_session.restore());
     });
     _refresh = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (_foreground && _session.hasSession && !_session.busy) {
+      if (_foreground && _session.hasSession && !_session.busy && !_paymentBusy) {
         if (_showDraft && _session.phase == SessionPhase.active) {
           unawaited(_refreshDraft());
         } else if (_session.phase != SessionPhase.denied) {
@@ -62,11 +87,81 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   void _changed() {
     if (!mounted) return;
     setState(() {
+      if (_session.phase == SessionPhase.signedOut) _paymentMessage = null;
       if (_session.phase != SessionPhase.active &&
           _session.phase != SessionPhase.checking) {
         _showSubscribers = false;
         _selectedSubscriberId = null;
         _clearDraft();
+      }
+    });
+  }
+
+  bool get _canStartPayment =>
+      StagingPaymentRpc.enabled &&
+      _foreground &&
+      !_session.busy &&
+      !_paymentBusy &&
+      _session.account?.role == OperatorRole.owner;
+
+  Future<void> _collectPayment(PaymentCommand command) async {
+    if (!_canStartPayment) return;
+    final account = _session.account!;
+    command.assertAccount(account);
+    setState(() {
+      _paymentBusy = true;
+      _paymentMessage = null;
+    });
+    String message;
+    try {
+      final receipt = await _collection.collect(command);
+      message = 'تم تأكيد تسديد الاختبار. رقم الإيصال: ${receipt.receiptNumber}';
+    } catch (_) {
+      message = 'تعذر تأكيد النتيجة. تحقق من العملية المعلقة قبل أي تسديد جديد.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _paymentBusy = false;
+      if (_foreground && _session.account?.userId == account.userId &&
+          _session.account?.generatorId == account.generatorId) {
+        _paymentMessage = message;
+        // Never leave the old balance or payment preview available.
+        _selectedSubscriberId = null;
+        _showSubscribers = false;
+      }
+    });
+  }
+
+  Future<void> _recoverPayment() async {
+    if (!_canStartPayment) return;
+    final account = _session.account!;
+    setState(() {
+      _paymentBusy = true;
+      _paymentMessage = null;
+    });
+    String message;
+    try {
+      final result = await _recovery.recover();
+      message = switch (result.state) {
+        PaymentRecoveryState.noPending => 'لا توجد عملية تسديد معلقة.',
+        PaymentRecoveryState.unconfirmed =>
+          'النتيجة غير مؤكدة. لا تسجل تسديداً جديداً قبل المطابقة.',
+        PaymentRecoveryState.reversed =>
+          'العملية ملغاة. تحتاج مراجعة السجل المالي قبل المتابعة.',
+        PaymentRecoveryState.committed =>
+          'تمت استعادة الإيصال المؤكد: ${result.receipt!.receiptNumber}',
+      };
+    } catch (_) {
+      message = 'تعذر التحقق من العملية المعلقة. لم تتم إعادة التسديد.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _paymentBusy = false;
+      if (_foreground && _session.account?.userId == account.userId &&
+          _session.account?.generatorId == account.generatorId) {
+        _paymentMessage = message;
+        _selectedSubscriberId = null;
+        _showSubscribers = false;
       }
     });
   }
@@ -207,6 +302,17 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
+            if (_paymentBusy) const LinearProgressIndicator(),
+            if (_paymentMessage != null) ...[
+              Text(_paymentMessage!, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+            ],
+            if (StagingPaymentRpc.enabled && account.role == OperatorRole.owner)
+              OutlinedButton.icon(
+                onPressed: _canStartPayment ? _recoverPayment : null,
+                icon: const Icon(Icons.history),
+                label: const Text('التحقق من تسديد معلق'),
+              ),
             if (_showDraft) ...[
               OutlinedButton(
                 onPressed: () => setState(_clearDraft),
@@ -224,11 +330,13 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
             ] else if (_selectedSubscriberId != null &&
                 account.role == OperatorRole.owner) ...[
               OutlinedButton(
-                onPressed: () => setState(() => _selectedSubscriberId = null),
+                onPressed: _paymentBusy ? null : () => setState(() => _selectedSubscriberId = null),
                 child: const Text('الرجوع للمشتركين'),
               ),
               SubscriberDetailScreen(
                 account: account,
+                onCollect: StagingPaymentRpc.enabled ? _collectPayment : null,
+                paymentEnabled: _canStartPayment,
                 key: ValueKey('${account.userId}:${_selectedSubscriberId!}'),
                 load: () {
                   final id = _selectedSubscriberId!;

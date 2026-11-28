@@ -10,7 +10,7 @@ final owner = OperatorAccount.fromJson({
   'role': 'generator_admin',
 });
 
-SubscriberDetail detail({int limit = 2, int? epoch = 1}) =>
+SubscriberDetail detail({int limit = 2, int? epoch = 1, String? activeMonth}) =>
     SubscriberDetail.decode(
       generatorId: 'g',
       subscriberId: 's',
@@ -52,6 +52,7 @@ SubscriberDetail detail({int limit = 2, int? epoch = 1}) =>
       ],
       limit: limit,
       syncEpoch: epoch,
+      activeMonth: activeMonth,
     );
 
 PaymentCommand command({SubscriberDetail? source}) => PaymentCommand.prepare(

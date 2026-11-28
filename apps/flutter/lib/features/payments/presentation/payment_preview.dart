@@ -8,11 +8,15 @@ class PaymentPreview extends StatefulWidget {
   const PaymentPreview({
     required this.account,
     required this.detail,
+    this.onCollect,
+    this.enabled = true,
     super.key,
   });
 
   final OperatorAccount account;
   final SubscriberDetail detail;
+  final Future<void> Function(PaymentCommand)? onCollect;
+  final bool enabled;
 
   @override
   State<PaymentPreview> createState() => _PaymentPreviewState();
@@ -22,6 +26,7 @@ class _PaymentPreviewState extends State<PaymentPreview> {
   final _amount = TextEditingController();
   PaymentCommand? _preview;
   bool _invalid = false;
+  bool _confirming = false;
 
   @override
   void dispose() {
@@ -30,6 +35,7 @@ class _PaymentPreviewState extends State<PaymentPreview> {
   }
 
   void _calculate({bool full = false}) {
+    if (_confirming || !widget.enabled) return;
     try {
       final amount = full
           ? widget.detail.amountDue
@@ -54,6 +60,44 @@ class _PaymentPreviewState extends State<PaymentPreview> {
     }
   }
 
+  Future<void> _confirm() async {
+    final command = _preview;
+    final collect = widget.onCollect;
+    if (command == null || collect == null || _confirming || !widget.enabled) {
+      return;
+    }
+    setState(() => _confirming = true);
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('تأكيد تسديد الاختبار'),
+          content: Text(
+            '${widget.detail.subscriber.name}\n'
+            'المبلغ: ${command.plan.received} د.ع\n'
+            'المتبقي: ${command.plan.debtAfter} د.ع',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('تأكيد'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true || !widget.enabled) return;
+      // Invalidate the preview before dispatch; recovery handles uncertainty.
+      setState(() => _preview = null);
+      await collect(command);
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final plan = _preview?.plan;
@@ -70,6 +114,7 @@ class _PaymentPreviewState extends State<PaymentPreview> {
             Text('الشهر الفعال: ${widget.detail.activeMonth}'),
             TextField(
               controller: _amount,
+              enabled: widget.enabled && !_confirming,
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(labelText: 'المبلغ بالدينار'),
               onChanged: (_) => setState(() {
@@ -78,11 +123,11 @@ class _PaymentPreviewState extends State<PaymentPreview> {
               }),
             ),
             OutlinedButton(
-              onPressed: _calculate,
+              onPressed: widget.enabled && !_confirming ? _calculate : null,
               child: const Text('احتساب الدفعة'),
             ),
             OutlinedButton(
-              onPressed: () => _calculate(full: true),
+              onPressed: widget.enabled && !_confirming ? () => _calculate(full: true) : null,
               child: const Text('معاينة التسديد الكامل'),
             ),
             if (_invalid) const Text('المبلغ أو بيانات الفواتير غير متطابقة.'),
@@ -96,6 +141,11 @@ class _PaymentPreviewState extends State<PaymentPreview> {
                 Text('${allocation.month}: ${allocation.amount} د.ع'),
               Text('المتبقي بعد التسديد: ${plan.debtAfter} د.ع'),
               const Text('معاينة فقط — لم يتم قبض أو حفظ أي مبلغ.'),
+              if (widget.onCollect != null)
+                FilledButton(
+                  onPressed: widget.enabled && !_confirming ? _confirm : null,
+                  child: const Text('تأكيد التسديد في الاختبار'),
+                ),
             ],
           ],
         ),
