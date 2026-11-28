@@ -8,6 +8,7 @@ import '../../payments/domain/payment_collection_coordinator.dart';
 import '../../payments/domain/payment_command.dart';
 import '../../payments/domain/payment_recovery_coordinator.dart';
 import '../../subscribers/domain/subscriber_draft.dart';
+import '../../subscribers/domain/subscriber_profile_command.dart';
 import '../../subscribers/presentation/subscriber_detail_screen.dart';
 import '../../subscribers/presentation/subscriber_draft_form.dart';
 import '../../subscribers/presentation/subscribers_screen.dart';
@@ -132,6 +133,49 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
           _session.account?.generatorId == account.generatorId) {
         _paymentMessage = message;
         // Never leave the old balance or payment preview available.
+        _selectedSubscriberId = null;
+        _showSubscribers = false;
+      }
+    });
+  }
+
+  bool get _canEditProfile =>
+      StagingPaymentRpc.profileEnabled &&
+      _foreground &&
+      !_session.busy &&
+      !_paymentBusy &&
+      _session.account?.role == OperatorRole.owner;
+
+  Future<void> _saveProfile(SubscriberProfileCommand command) async {
+    if (!_canEditProfile) return;
+    final account = _session.account!;
+    command.assertAccount(account);
+    setState(() {
+      _paymentBusy = true;
+      _paymentMessage = null;
+    });
+    String message;
+    try {
+      await _session.writeAuthorized((verified) async {
+        command.assertAccount(verified);
+        // No edits while a financial request needs reconciliation.
+        if (await _pendingPayments.load(verified) != null) {
+          throw StateError('Unresolved payment');
+        }
+        final response = await _gateway.editSubscriberProfile(verified, command);
+        return command.verifyReceipt(response);
+      });
+      message = 'تم تأكيد تعديل بيانات المشترك في الاختبار.';
+    } catch (_) {
+      message = 'تعذر تأكيد التعديل. أعد قراءة بيانات المشترك قبل أي محاولة.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _paymentBusy = false;
+      if (_foreground &&
+          _session.account?.userId == account.userId &&
+          _session.account?.generatorId == account.generatorId) {
+        _paymentMessage = message;
         _selectedSubscriberId = null;
         _showSubscribers = false;
       }
@@ -345,7 +389,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
               SubscriberDetailScreen(
                 account: account,
                 onCollect: StagingPaymentRpc.enabled ? _collectPayment : null,
-                paymentEnabled: _canStartPayment,
+                paymentEnabled: !StagingPaymentRpc.enabled || _canStartPayment,
+                onSaveProfile: StagingPaymentRpc.profileEnabled ? _saveProfile : null,
+                profileEnabled: !StagingPaymentRpc.profileEnabled || _canEditProfile,
                 key: ValueKey('${account.userId}:${_selectedSubscriberId!}'),
                 load: () {
                   final id = _selectedSubscriberId!;

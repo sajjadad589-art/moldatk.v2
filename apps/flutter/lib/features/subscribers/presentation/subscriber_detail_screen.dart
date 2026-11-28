@@ -4,6 +4,7 @@ import '../../auth/domain/operator_account.dart';
 import '../../payments/domain/payment_command.dart';
 import '../../payments/presentation/payment_preview.dart';
 import '../domain/subscriber_detail.dart';
+import '../domain/subscriber_profile_command.dart';
 import 'subscriber_profile_preview.dart';
 
 class SubscriberDetailScreen extends StatefulWidget {
@@ -11,7 +12,9 @@ class SubscriberDetailScreen extends StatefulWidget {
     required this.load,
     this.account,
     this.onCollect,
+    this.onSaveProfile,
     this.paymentEnabled = true,
+    this.profileEnabled = true,
     super.key,
   });
 
@@ -19,6 +22,8 @@ class SubscriberDetailScreen extends StatefulWidget {
   final OperatorAccount? account;
   final Future<void> Function(PaymentCommand)? onCollect;
   final bool paymentEnabled;
+  final bool profileEnabled;
+  final Future<void> Function(SubscriberProfileCommand)? onSaveProfile;
 
   @override
   State<SubscriberDetailScreen> createState() => _SubscriberDetailScreenState();
@@ -120,6 +125,8 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
             ),
             account: widget.account!,
             detail: detail,
+            onSave: widget.onSaveProfile,
+            enabled: widget.profileEnabled,
           ),
       ],
     );

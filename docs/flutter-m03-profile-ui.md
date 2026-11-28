@@ -1,0 +1,3 @@
+# M03 gated profile editing UI
+
+The owner may explicitly confirm a name/phone edit in a staging build with ENABLE_STAGING_PROFILE_RPC=true. Uses existing immutable versioned command and receipt verification, HTTPS transport, and session authorization. Blocks edits while a local pending payment exists. Default build retains preview (also restores default payment preview functionality). On uncertain response reload subscriber before attempting another edit; durable profile intent recovery is not implemented. Hosted RPCs are not installed and no live data was changed. Two widget tests added; CI pending.

@@ -7,6 +7,7 @@ import '../../subscribers/data/subscriber_draft_reader.dart';
 import '../../subscribers/data/subscriber_reader.dart';
 import '../../subscribers/domain/subscriber.dart';
 import '../../subscribers/domain/subscriber_detail.dart';
+import '../../subscribers/domain/subscriber_profile_command.dart';
 import '../../subscribers/domain/subscriber_draft.dart';
 import '../domain/operator_account.dart';
 import '../domain/session_controller.dart';
@@ -274,6 +275,31 @@ class StagingSessionGateway implements SessionGateway {
       throw StateError('Payment session changed');
     }
     return value;
+  }
+
+  Future<Object?> editSubscriberProfile(
+    OperatorAccount account,
+    SubscriberProfileCommand command,
+  ) async {
+    command.assertAccount(account);
+    final client = _client;
+    final session = client?.auth.currentSession;
+    if (client == null ||
+        session == null ||
+        session.isExpired ||
+        session.user.id != account.userId) {
+      throw StateError('Profile session unavailable');
+    }
+    final result = await StagingPaymentRpc(_config).editProfile(
+      account: account,
+      command: command,
+      accessToken: session.accessToken,
+    );
+    if (!identical(client, _client) ||
+        client.auth.currentUser?.id != account.userId) {
+      throw StateError('Profile session changed');
+    }
+    return result;
   }
 
   @override

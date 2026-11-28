@@ -4,6 +4,7 @@ import 'dart:io';
 import '../../auth/data/staging_config.dart';
 import '../../auth/domain/operator_account.dart';
 import '../domain/payment_command.dart';
+import '../../subscribers/domain/subscriber_profile_command.dart';
 
 enum PaymentRpcOperation { collect, status }
 
@@ -30,10 +31,39 @@ class StagingPaymentRpc {
   }) async {
     if (!enabled) throw StateError('Staging payment RPC disabled');
     command.assertAccount(account);
-    if (accessToken.isEmpty) throw StateError('Missing access token');
-    final uri = Uri.parse(
-      '${_config.url}/rest/v1/rpc/${functionName(operation)}',
+    return _request(
+      functionName(operation),
+      command.headers,
+      command.arguments,
+      accessToken,
     );
+  }
+
+  static const profileEnabled = bool.fromEnvironment('ENABLE_STAGING_PROFILE_RPC');
+
+  Future<Object?> editProfile({
+    required OperatorAccount account,
+    required SubscriberProfileCommand command,
+    required String accessToken,
+  }) async {
+    if (!profileEnabled) throw StateError('Staging profile RPC disabled');
+    command.assertAccount(account);
+    return _request(
+      'flutter_stage_edit_subscriber_profile_v1',
+      command.headers,
+      command.arguments,
+      accessToken,
+    );
+  }
+
+  Future<Object?> _request(
+    String function,
+    Map<String, String> headers,
+    Map<String, Object?> arguments,
+    String accessToken,
+  ) async {
+    if (accessToken.isEmpty) throw StateError('Missing access token');
+    final uri = Uri.parse('${_config.url}/rest/v1/rpc/$function');
     final client = HttpClient()..connectionTimeout = _timeout;
     try {
       final request = await client.postUrl(uri).timeout(_timeout);
@@ -41,10 +71,10 @@ class StagingPaymentRpc {
       request.headers.contentType = ContentType.json;
       request.headers.set('apikey', _config.publishableKey);
       request.headers.set('Authorization', 'Bearer $accessToken');
-      for (final header in command.headers.entries) {
+      for (final header in headers.entries) {
         request.headers.set(header.key, header.value);
       }
-      request.write(jsonEncode(command.arguments));
+      request.write(jsonEncode(arguments));
       final response = await request.close().timeout(_timeout);
       if (response.statusCode != HttpStatus.ok) {
         throw StateError('Payment RPC rejected or unavailable');
