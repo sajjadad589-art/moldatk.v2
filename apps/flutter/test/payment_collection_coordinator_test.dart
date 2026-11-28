@@ -24,52 +24,55 @@ void main() {
 
   tearDown(() => controller.dispose());
 
-  test('persists request before dispatch and archives confirmed reply', () async {
-    final command = payment.command();
-    var calls = 0;
-    final coordinator = PaymentCollectionCoordinator(controller, store, (
-      account,
-      request,
-    ) async {
-      calls++;
-      expect((await store.load(account))?.payload, request.payload);
-      return payment.response(request);
-    });
-    final receipt = await coordinator.collect(command);
-    expect(receipt.paymentId, payment.response(command)['paymentId']);
-    expect(calls, 1);
-    expect(await store.load(payment.owner), isNull);
-  });
+  test(
+    'persists request before dispatch and archives confirmed reply',
+    () async {
+      final command = payment.command();
+      var calls = 0;
+      final coordinator = PaymentCollectionCoordinator(controller, store, (
+        account,
+        request,
+      ) async {
+        calls++;
+        expect((await store.load(account))?.payload, request.payload);
+        return payment.response(request);
+      });
+      final receipt = await coordinator.collect(command);
+      expect(receipt.paymentId, payment.response(command)['paymentId']);
+      expect(calls, 1);
+      expect(await store.load(payment.owner), isNull);
+    },
+  );
 
-  test('lost response blocks a second collection, including same request', () async {
-    final command = payment.command();
-    var calls = 0;
-    final coordinator = PaymentCollectionCoordinator(controller, store, (
-      _,
-      _,
-    ) async {
-      calls++;
-      throw StateError('Response lost');
-    });
-    await expectLater(
-      coordinator.collect(command),
-      throwsA(isA<WriteOutcomeUnknown>()),
-    );
-    expect(await store.load(payment.owner), isNotNull);
-    await controller.revalidate();
-    await expectLater(coordinator.collect(command), throwsStateError);
-    expect(calls, 1);
-  });
+  test(
+    'lost response blocks a second collection, including same request',
+    () async {
+      final command = payment.command();
+      var calls = 0;
+      final coordinator = PaymentCollectionCoordinator(controller, store, (
+        _,
+        _,
+      ) async {
+        calls++;
+        throw StateError('Response lost');
+      });
+      await expectLater(
+        coordinator.collect(command),
+        throwsA(isA<WriteOutcomeUnknown>()),
+      );
+      expect(await store.load(payment.owner), isNotNull);
+      await controller.revalidate();
+      await expectLater(coordinator.collect(command), throwsStateError);
+      expect(calls, 1);
+    },
+  );
 
   test('wrong receipt cannot clear pending operation', () async {
     final command = payment.command();
     final coordinator = PaymentCollectionCoordinator(
       controller,
       store,
-      (_, request) async => {
-        ...payment.response(request),
-        'amountIqd': 1,
-      },
+      (_, request) async => {...payment.response(request), 'amountIqd': 1},
     );
     await expectLater(
       coordinator.collect(command),

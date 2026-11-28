@@ -60,10 +60,7 @@ class PendingPaymentStore {
         await _saveNew(account, command);
       });
 
-  Future<void> _saveNew(
-    OperatorAccount account,
-    PaymentCommand command,
-  ) async {
+  Future<void> _saveNew(OperatorAccount account, PaymentCommand command) async {
     final encoded = jsonEncode(command.toRecoveryJson());
     if (encoded.length > 128000) {
       throw const FormatException('Pending payment too large');
