@@ -162,7 +162,10 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         if (await _pendingPayments.load(verified) != null) {
           throw StateError('Unresolved payment');
         }
-        final response = await _gateway.editSubscriberProfile(verified, command);
+        final response = await _gateway.editSubscriberProfile(
+          verified,
+          command,
+        );
         return command.verifyReceipt(response);
       });
       message = 'تم تأكيد تعديل بيانات المشترك في الاختبار.';
@@ -390,8 +393,11 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                 account: account,
                 onCollect: StagingPaymentRpc.enabled ? _collectPayment : null,
                 paymentEnabled: !StagingPaymentRpc.enabled || _canStartPayment,
-                onSaveProfile: StagingPaymentRpc.profileEnabled ? _saveProfile : null,
-                profileEnabled: !StagingPaymentRpc.profileEnabled || _canEditProfile,
+                onSaveProfile: StagingPaymentRpc.profileEnabled
+                    ? _saveProfile
+                    : null,
+                profileEnabled:
+                    !StagingPaymentRpc.profileEnabled || _canEditProfile,
                 key: ValueKey('${account.userId}:${_selectedSubscriberId!}'),
                 load: () {
                   final id = _selectedSubscriberId!;

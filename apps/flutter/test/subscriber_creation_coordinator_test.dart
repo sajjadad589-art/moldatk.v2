@@ -61,7 +61,10 @@ void main() {
       (_) async => {'authorized': true, 'epoch': 1},
       (account, intent) async {
         calls++;
-        expect((await store.load(account))?.command.requestId, original.requestId);
+        expect(
+          (await store.load(account))?.command.requestId,
+          original.requestId,
+        );
         expect(intent.command.payload, original.payload);
         if (calls == 1) throw StateError('Lost response');
         return {
@@ -95,7 +98,10 @@ void main() {
       (_) async => {'authorized': true, 'epoch': 1},
       (_, _) async => throw StateError('Must not dispatch'),
     );
-    await expectLater(coordinator.create(command(actor: 'other')), throwsStateError);
+    await expectLater(
+      coordinator.create(command(actor: 'other')),
+      throwsStateError,
+    );
     expect(await store.load(payment.owner), isNull);
   });
 }

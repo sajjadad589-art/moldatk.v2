@@ -40,7 +40,9 @@ class StagingPaymentRpc {
     );
   }
 
-  static const profileEnabled = bool.fromEnvironment('ENABLE_STAGING_PROFILE_RPC');
+  static const profileEnabled = bool.fromEnvironment(
+    'ENABLE_STAGING_PROFILE_RPC',
+  );
 
   Future<Object?> editProfile({
     required OperatorAccount account,
@@ -57,7 +59,9 @@ class StagingPaymentRpc {
     );
   }
 
-  static const createEnabled = bool.fromEnvironment('ENABLE_STAGING_CREATE_RPC');
+  static const createEnabled = bool.fromEnvironment(
+    'ENABLE_STAGING_CREATE_RPC',
+  );
 
   Future<Object?> createSubscriber({
     required OperatorAccount account,

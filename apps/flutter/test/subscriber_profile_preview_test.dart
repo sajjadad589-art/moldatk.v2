@@ -35,11 +35,14 @@ void main() {
 
   testWidgets('profile save requires explicit confirmation', (tester) async {
     var calls = 0;
-    await open(tester, save: (command) async {
-      calls++;
-      expect(command.payload['fullName'], 'Updated fixture');
-      expect(command.payload.containsKey('amountDue'), isFalse);
-    });
+    await open(
+      tester,
+      save: (command) async {
+        calls++;
+        expect(command.payload['fullName'], 'Updated fixture');
+        expect(command.payload.containsKey('amountDue'), isFalse);
+      },
+    );
     final button = find.text('تأكيد التعديل في الاختبار');
     await tester.ensureVisible(button);
     await tester.tap(button);

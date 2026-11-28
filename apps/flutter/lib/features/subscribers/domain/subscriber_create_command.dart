@@ -92,30 +92,51 @@ class SubscriberCreateCommand {
     }
     final p = value['payload'] as Map;
     const keys = {
-      'requestId', 'fullName', 'code', 'phone', 'tierId', 'lineId',
-      'amperes', 'discountAmperes', 'debtMode', 'priorMonth',
-      'expectedCurrentMonth', 'expectedDebtIqd',
+      'requestId',
+      'fullName',
+      'code',
+      'phone',
+      'tierId',
+      'lineId',
+      'amperes',
+      'discountAmperes',
+      'debtMode',
+      'priorMonth',
+      'expectedCurrentMonth',
+      'expectedDebtIqd',
     };
     bool text(String key, int max, {bool optional = false}) {
       final v = p[key];
       return (optional && v == null) ||
-          (v is String && v.length <= max &&
+          (v is String &&
+              v.length <= max &&
               (optional || key == 'phone' || v.trim().isNotEmpty));
     }
-    bool month(Object? v) => v is String &&
-        RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(v);
+
+    bool month(Object? v) =>
+        v is String && RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(v);
     final mode = p['debtMode'];
     final amps = p['amperes'];
     final discount = p['discountAmperes'];
     final debt = p['expectedDebtIqd'];
-    if (p.length != keys.length || !keys.every(p.containsKey) ||
+    if (p.length != keys.length ||
+        !keys.every(p.containsKey) ||
         !text('requestId', 36) ||
-        !RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
-            .hasMatch(p['requestId'] as String) ||
-        !text('fullName', 400) || !text('code', 400, optional: true) ||
-        !text('phone', 80) || !text('tierId', 200) || !text('lineId', 200) ||
-        amps is! int || amps <= 0 || discount is! int ||
-        discount < 0 || discount > amps || debt is! int || debt < 0 ||
+        !RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        ).hasMatch(p['requestId'] as String) ||
+        !text('fullName', 400) ||
+        !text('code', 400, optional: true) ||
+        !text('phone', 80) ||
+        !text('tierId', 200) ||
+        !text('lineId', 200) ||
+        amps is! int ||
+        amps <= 0 ||
+        discount is! int ||
+        discount < 0 ||
+        discount > amps ||
+        debt is! int ||
+        debt < 0 ||
         !const {'none', 'prior', 'free'}.contains(mode) ||
         !month(p['expectedCurrentMonth']) ||
         (mode == 'prior' ? !month(p['priorMonth']) : p['priorMonth'] != null) ||

@@ -4,10 +4,11 @@ import '../data/pending_subscriber_creation_store.dart';
 import 'subscriber_create_command.dart';
 import 'subscriber_create_intent.dart';
 
-typedef CreationDispatch = Future<Object?> Function(
-  OperatorAccount account,
-  SubscriberCreateIntent intent,
-);
+typedef CreationDispatch =
+    Future<Object?> Function(
+      OperatorAccount account,
+      SubscriberCreateIntent intent,
+    );
 
 class SubscriberCreationCoordinator {
   SubscriberCreationCoordinator(

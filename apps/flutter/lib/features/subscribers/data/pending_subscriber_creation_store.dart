@@ -42,23 +42,23 @@ class PendingSubscriberCreationStore {
   Future<SubscriberCreateIntent?> load(OperatorAccount account) =>
       _exclusive(() => _read(account));
 
-  Future<void> stage(
-    OperatorAccount account,
-    SubscriberCreateIntent intent,
-  ) => _exclusive(() async {
-    intent.assertAccount(account);
-    if (await _read(account) != null) {
-      throw StateError('Resolve the previous creation first');
-    }
-    final encoded = jsonEncode(intent.command.toRecoveryJson());
-    // Reject unbound or malformed commands before any write.
-    SubscriberCreateIntent.restore(jsonDecode(encoded), account);
-    if (encoded.length > 16000) throw const FormatException('Creation too large');
-    await _storage.write(_key(account), encoded);
-    if (await _storage.read(_key(account)) != encoded) {
-      throw StateError('Creation was not saved');
-    }
-  });
+  Future<void> stage(OperatorAccount account, SubscriberCreateIntent intent) =>
+      _exclusive(() async {
+        intent.assertAccount(account);
+        if (await _read(account) != null) {
+          throw StateError('Resolve the previous creation first');
+        }
+        final encoded = jsonEncode(intent.command.toRecoveryJson());
+        // Reject unbound or malformed commands before any write.
+        SubscriberCreateIntent.restore(jsonDecode(encoded), account);
+        if (encoded.length > 16000) {
+          throw const FormatException('Creation too large');
+        }
+        await _storage.write(_key(account), encoded);
+        if (await _storage.read(_key(account)) != encoded) {
+          throw StateError('Creation was not saved');
+        }
+      });
 
   Future<void> resolve(
     OperatorAccount account,
