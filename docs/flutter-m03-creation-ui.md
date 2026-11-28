@@ -1,0 +1,3 @@
+# M03 creation UI integration
+
+Adds an owner-only gated confirmation for the exact prepared creation command and explicit retry of a durable pending command. Retry dialog displays original name and expected debt, warning that retry may create the subscriber if not already committed. Financial and creation actions check the other pending slot; profile edit also blocks both. Backgrounding during a write locks the session. Default builds remain preview-only and production untouched. No hosted staging endpoint is installed. New UI requires CI and device validation; existing synthetic HTTP tests exercise the creation API, not the real hosted Flutter flow.

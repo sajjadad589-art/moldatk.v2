@@ -7,6 +7,9 @@ import '../../payments/data/staging_payment_rpc.dart';
 import '../../payments/domain/payment_collection_coordinator.dart';
 import '../../payments/domain/payment_command.dart';
 import '../../payments/domain/payment_recovery_coordinator.dart';
+import '../../subscribers/data/pending_subscriber_creation_store.dart';
+import '../../subscribers/domain/subscriber_create_command.dart';
+import '../../subscribers/domain/subscriber_creation_coordinator.dart';
 import '../../subscribers/domain/subscriber_draft.dart';
 import '../../subscribers/domain/subscriber_profile_command.dart';
 import '../../subscribers/presentation/subscriber_detail_screen.dart';
@@ -36,6 +39,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   late final PendingPaymentStore _pendingPayments;
   late final PaymentCollectionCoordinator _collection;
   late final PaymentRecoveryCoordinator _recovery;
+  late final PendingSubscriberCreationStore _pendingCreation;
+  late final SubscriberCreationCoordinator _creation;
   bool _paymentBusy = false;
   String? _paymentMessage;
   final _form = GlobalKey<FormState>();
@@ -68,6 +73,16 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _session,
       _pendingPayments,
       _gateway.lookupPayment,
+    );
+    _pendingCreation = PendingSubscriberCreationStore(
+      widget.config,
+      const PlatformSecretStorage(),
+    );
+    _creation = SubscriberCreationCoordinator(
+      _session,
+      _pendingCreation,
+      _gateway.readCreationEpoch,
+      _gateway.createSubscriber,
     );
     _session.addListener(_changed);
     WidgetsBinding.instance.addObserver(this);
@@ -118,6 +133,11 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     });
     String message;
     try {
+      await _session.readAuthorized((verified) async {
+        if (await _pendingCreation.load(verified) != null) {
+          throw StateError('Unresolved subscriber creation');
+        }
+      });
       final receipt = await _collection.collect(command);
       message =
           'تم تأكيد تسديد الاختبار. رقم الإيصال: ${receipt.receiptNumber}';
@@ -159,7 +179,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       await _session.writeAuthorized((verified) async {
         command.assertAccount(verified);
         // No edits while a financial request needs reconciliation.
-        if (await _pendingPayments.load(verified) != null) {
+        if (await _pendingPayments.load(verified) != null ||
+            await _pendingCreation.load(verified) != null) {
           throw StateError('Unresolved payment');
         }
         final response = await _gateway.editSubscriberProfile(
@@ -220,6 +241,95 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     });
   }
 
+  bool get _canCreate =>
+      StagingPaymentRpc.createEnabled &&
+      _foreground &&
+      !_session.busy &&
+      !_paymentBusy &&
+      _session.account?.role == OperatorRole.owner;
+
+  Future<void> _saveSubscriber(SubscriberCreateCommand command) =>
+      _runCreation(command);
+
+  Future<void> _retryCreation() => _runCreation(null);
+
+  Future<void> _runCreation(SubscriberCreateCommand? command) async {
+    if (!_canCreate) return;
+    final account = _session.account!;
+    setState(() {
+      _paymentBusy = true;
+      _paymentMessage = null;
+    });
+    String? message;
+    try {
+      await _session.readAuthorized((verified) async {
+        if (await _pendingPayments.load(verified) != null) {
+          throw StateError('Unresolved payment');
+        }
+      });
+      if (command == null) {
+        final pending = await _session.readAuthorized(_pendingCreation.load);
+        if (pending == null) {
+          message = 'لا يوجد طلب إضافة معلق.';
+        } else {
+          if (!mounted || !_foreground ||
+              _session.account?.userId != account.userId ||
+              _session.account?.generatorId != account.generatorId) {
+            return;
+          }
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('استعادة طلب إضافة مشترك'),
+              content: Text(
+                'المشترك: ${pending.command.payload['fullName']}\n'
+                'الدين: ${pending.command.payload['expectedDebtIqd']} د.ع\n'
+                'سيعاد إرسال الطلب الأصلي فقط. إذا لم يُحفظ سابقاً فقد ينشئ المشترك.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('إلغاء'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('إعادة إرسال الطلب الأصلي'),
+                ),
+              ],
+            ),
+          );
+          if (!mounted || !_foreground || confirmed != true ||
+              _session.account?.userId != account.userId ||
+              _session.account?.generatorId != account.generatorId) {
+            return;
+          }
+          final receipt = await _creation.retryPending();
+          message = 'تم تأكيد طلب الإضافة: ${receipt.subscriberId}';
+        }
+      } else {
+        final receipt = await _creation.create(command);
+        message = 'تمت إضافة المشترك في الاختبار: ${receipt.subscriberId}';
+      }
+    } catch (_) {
+      message = 'تعذر تأكيد الإضافة. تحقق من الطلب المعلق قبل إنشاء مشترك آخر.';
+    } finally {
+      if (mounted) {
+        setState(() {
+          _paymentBusy = false;
+          if (_foreground &&
+              _session.account?.userId == account.userId &&
+              _session.account?.generatorId == account.generatorId &&
+              message != null) {
+            _paymentMessage = message;
+            _clearDraft();
+            _showSubscribers = false;
+            _selectedSubscriberId = null;
+          }
+        });
+      }
+    }
+  }
+
   void _clearDraft() {
     _draftRequest++;
     _showDraft = false;
@@ -272,7 +382,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         _clearDraft();
       });
       _password.clear();
-      if (_session.busy) unawaited(_session.signOut());
+      if (_session.busy || _paymentBusy) unawaited(_session.signOut());
     } else if (state == AppLifecycleState.resumed) {
       setState(() => _foreground = true);
       if (_session.hasSession) unawaited(_session.revalidate());
@@ -367,9 +477,16 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                 icon: const Icon(Icons.history),
                 label: const Text('التحقق من تسديد معلق'),
               ),
+            if (StagingPaymentRpc.createEnabled &&
+                account.role == OperatorRole.owner)
+              OutlinedButton.icon(
+                onPressed: _canCreate ? _retryCreation : null,
+                icon: const Icon(Icons.restore),
+                label: const Text('استعادة طلب إضافة معلق'),
+              ),
             if (_showDraft) ...[
               OutlinedButton(
-                onPressed: () => setState(_clearDraft),
+                onPressed: _paymentBusy ? null : () => setState(_clearDraft),
                 child: const Text('الرجوع'),
               ),
               if (_draftOptions == null)
@@ -379,7 +496,11 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                   key: ValueKey(_draftOptions!.snapshotKey),
                   options: _draftOptions!,
                   verify: _loadDraft,
-                  enabled: !_session.busy,
+                  enabled: !_session.busy && !_paymentBusy,
+                  onSave: StagingPaymentRpc.createEnabled &&
+                          account.role == OperatorRole.owner
+                      ? _saveSubscriber
+                      : null,
                 ),
             ] else if (_selectedSubscriberId != null &&
                 account.role == OperatorRole.owner) ...[
@@ -431,7 +552,10 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
               OutlinedButton.icon(
                 onPressed: _session.busy ? null : _openDraft,
                 icon: const Icon(Icons.person_add_outlined),
-                label: const Text('إضافة مشترك — معاينة'),
+                label: Text(StagingPaymentRpc.createEnabled &&
+                    account.role == OperatorRole.owner
+                    ? 'إضافة مشترك — اختبار'
+                    : 'إضافة مشترك — معاينة'),
               ),
             ],
             TextButton(

@@ -1,20 +1,23 @@
 import 'package:flutter/material.dart';
 
 import '../domain/onboarding_plan.dart';
+import '../domain/subscriber_create_command.dart';
 import '../domain/subscriber_draft.dart';
 
-/// Staging preview only. No save action or database writes.
+/// Preview and explicit save confirmation. The parent dispatches.
 class SubscriberDraftForm extends StatefulWidget {
   const SubscriberDraftForm({
     required this.options,
     required this.verify,
     required this.enabled,
+    this.onSave,
     super.key,
   });
 
   final SubscriberDraftContext options;
   final Future<SubscriberDraftContext> Function() verify;
   final bool enabled;
+  final Future<void> Function(SubscriberCreateCommand)? onSave;
 
   @override
   State<SubscriberDraftForm> createState() => _SubscriberDraftFormState();
@@ -31,6 +34,7 @@ class _SubscriberDraftFormState extends State<SubscriberDraftForm> {
   String? _month;
   OnboardingDebtMode? _mode;
   SubscriberDraft? _draft;
+  SubscriberCreateCommand? _command;
   bool _invalid = false;
   bool _checking = false;
 
@@ -50,6 +54,7 @@ class _SubscriberDraftFormState extends State<SubscriberDraftForm> {
     setState(() {
       apply();
       _draft = null;
+      _command = null;
       _invalid = false;
     });
   }
@@ -60,6 +65,7 @@ class _SubscriberDraftFormState extends State<SubscriberDraftForm> {
     setState(() {
       _checking = true;
       _draft = null;
+      _command = null;
       _invalid = false;
     });
     try {
@@ -79,7 +85,24 @@ class _SubscriberDraftFormState extends State<SubscriberDraftForm> {
         mode: _free ? OnboardingDebtMode.free : _mode,
         priorMonth: _mode == OnboardingDebtMode.prior ? _month : null,
       );
+      final command = widget.onSave == null
+          ? null
+          : SubscriberCreateCommand.prepare(
+              context: latest,
+              name: draft.name,
+              code: draft.code,
+              phone: draft.phone,
+              tierId: draft.tier.id,
+              lineId: draft.line.id,
+              amperes: draft.amperes,
+              discountAmperes: draft.discountAmperes,
+              mode: _free ? OnboardingDebtMode.free : _mode!,
+              priorMonth: !_free && _mode == OnboardingDebtMode.prior
+                  ? _month
+                  : null,
+            );
       setState(() {
+        _command = command;
         _draft = draft;
         _invalid = false;
       });
@@ -90,6 +113,46 @@ class _SubscriberDraftFormState extends State<SubscriberDraftForm> {
           _invalid = true;
         });
       }
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  Future<void> _confirm() async {
+    final command = _command;
+    final save = widget.onSave;
+    if (command == null || save == null || _checking || !widget.enabled) {
+      return;
+    }
+    setState(() => _checking = true);
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('تأكيد إضافة المشترك في الاختبار'),
+          content: Text(
+            'الاسم: ${command.payload['fullName']}\n'
+            'الأمبيرات: ${command.payload['amperes']}\n'
+            'الدين الابتدائي: ${command.payload['expectedDebtIqd']} د.ع',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('حفظ المشترك'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true || !widget.enabled) return;
+      setState(() {
+        _command = null;
+        _draft = null;
+      });
+      await save(command);
     } finally {
       if (mounted) setState(() => _checking = false);
     }
@@ -129,7 +192,7 @@ class _SubscriberDraftFormState extends State<SubscriberDraftForm> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('إضافة مشترك — معاينة فقط'),
+          Text(widget.onSave == null ? 'إضافة مشترك — معاينة فقط' : 'إضافة مشترك — اختبار'),
           _field('اسم المشترك', _name),
           _field('كود المشترك', _code),
           _field('رقم الهاتف', _phone, keyboard: TextInputType.phone),
@@ -201,6 +264,11 @@ class _SubscriberDraftFormState extends State<SubscriberDraftForm> {
           if (_draft != null)
             Text('الدين المتوقع: ${_draft!.plan.amountDue} د.ع'),
           const Text('المعاينة لا تحفظ مشتركاً أو فاتورة.'),
+          if (_command != null && widget.onSave != null)
+            FilledButton(
+              onPressed: widget.enabled && !_checking ? _confirm : null,
+              child: const Text('تأكيد الإضافة في الاختبار'),
+            ),
         ],
       ),
     );
