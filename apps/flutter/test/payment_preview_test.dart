@@ -32,12 +32,17 @@ void main() {
     expect(find.text('تأكيد التسديد في الاختبار'), findsNothing);
   });
 
-  testWidgets('explicit confirmation dispatches the preview once', (tester) async {
+  testWidgets('explicit confirmation dispatches the preview once', (
+    tester,
+  ) async {
     var calls = 0;
-    await open(tester, collect: (command) async {
-      calls++;
-      expect(command.plan.received, 70000);
-    });
+    await open(
+      tester,
+      collect: (command) async {
+        calls++;
+        expect(command.plan.received, 70000);
+      },
+    );
     final button = find.text('تأكيد التسديد في الاختبار');
     await tester.ensureVisible(button);
     await tester.tap(button);

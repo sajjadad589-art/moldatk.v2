@@ -74,7 +74,10 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       if (mounted && _foreground) unawaited(_session.restore());
     });
     _refresh = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (_foreground && _session.hasSession && !_session.busy && !_paymentBusy) {
+      if (_foreground &&
+          _session.hasSession &&
+          !_session.busy &&
+          !_paymentBusy) {
         if (_showDraft && _session.phase == SessionPhase.active) {
           unawaited(_refreshDraft());
         } else if (_session.phase != SessionPhase.denied) {
@@ -115,14 +118,17 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     String message;
     try {
       final receipt = await _collection.collect(command);
-      message = 'تم تأكيد تسديد الاختبار. رقم الإيصال: ${receipt.receiptNumber}';
+      message =
+          'تم تأكيد تسديد الاختبار. رقم الإيصال: ${receipt.receiptNumber}';
     } catch (_) {
-      message = 'تعذر تأكيد النتيجة. تحقق من العملية المعلقة قبل أي تسديد جديد.';
+      message =
+          'تعذر تأكيد النتيجة. تحقق من العملية المعلقة قبل أي تسديد جديد.';
     }
     if (!mounted) return;
     setState(() {
       _paymentBusy = false;
-      if (_foreground && _session.account?.userId == account.userId &&
+      if (_foreground &&
+          _session.account?.userId == account.userId &&
           _session.account?.generatorId == account.generatorId) {
         _paymentMessage = message;
         // Never leave the old balance or payment preview available.
@@ -157,7 +163,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     if (!mounted) return;
     setState(() {
       _paymentBusy = false;
-      if (_foreground && _session.account?.userId == account.userId &&
+      if (_foreground &&
+          _session.account?.userId == account.userId &&
           _session.account?.generatorId == account.generatorId) {
         _paymentMessage = message;
         _selectedSubscriberId = null;
@@ -330,7 +337,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
             ] else if (_selectedSubscriberId != null &&
                 account.role == OperatorRole.owner) ...[
               OutlinedButton(
-                onPressed: _paymentBusy ? null : () => setState(() => _selectedSubscriberId = null),
+                onPressed: _paymentBusy
+                    ? null
+                    : () => setState(() => _selectedSubscriberId = null),
                 child: const Text('الرجوع للمشتركين'),
               ),
               SubscriberDetailScreen(

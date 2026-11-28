@@ -127,7 +127,9 @@ class _PaymentPreviewState extends State<PaymentPreview> {
               child: const Text('احتساب الدفعة'),
             ),
             OutlinedButton(
-              onPressed: widget.enabled && !_confirming ? () => _calculate(full: true) : null,
+              onPressed: widget.enabled && !_confirming
+                  ? () => _calculate(full: true)
+                  : null,
               child: const Text('معاينة التسديد الكامل'),
             ),
             if (_invalid) const Text('المبلغ أو بيانات الفواتير غير متطابقة.'),
