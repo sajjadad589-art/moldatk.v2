@@ -115,6 +115,8 @@ create table public.generator_monthly_accounts(
  carried_debt bigint not null default 0,paid_amount bigint not null default 0,
  remaining_amount bigint not null default 0,status text not null default 'unpaid',
  is_exempted boolean not null default false,updated_at timestamptz not null default now(),
+ amperes integer not null default 0,tier text not null default 'normal',
+ price_per_ampere bigint not null default 0,fixed_fee bigint not null default 0,
  primary key(generator_id,subscriber_id,month_id)
 );
 create table public.generator_cashbox_entries(

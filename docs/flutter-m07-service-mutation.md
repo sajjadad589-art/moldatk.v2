@@ -1,0 +1,3 @@
+# Service mutation candidate
+
+Atomic owner-scoped service edit for wholly unpaid ordinary current invoices only. Revalidates exact ledger, tariff rate/fee, epoch, subscriber version, live line capacity and expected debt; preserves history, payment allocations and cashbox. Existing monthly projection must reconcile; only current projection updated. Rejects paid, partial, free, onboarding and settlement cases, future invoices and current payment history. Exact request replay is idempotent. Fixture-only wrapper and regression for capacity, rollback, projection, historical debt and replay. No client dispatch or production installation. CI pending; real schema and mixed-client locking must be validated.
