@@ -44,26 +44,29 @@ void main() {
     db.close();
   });
 
-  test('stable complete scan persists all pages, then checks cache epoch', () async {
-    final all = List.generate(101, (i) => sub(i.toString().padLeft(3, '0')));
-    var reads = 0;
-    final sync = SubscriberSnapshotSync(
-      controller,
-      cache,
-      (_) async => {'authorized': true, 'epoch': 1},
-      (_, cursor, size) async {
-        reads++;
-        expect(size, 100);
-        return cursor == null
-            ? SubscriberPage(all.take(100).toList(), nextCursor: '099')
-            : SubscriberPage([all.last], nextCursor: null);
-      },
-      clock: () => time,
-    );
-    expect(await sync.refresh(), 101);
-    expect(reads, 4);
-    expect((await sync.readHistorical())?.subscribers.length, 101);
-  });
+  test(
+    'stable complete scan persists all pages, then checks cache epoch',
+    () async {
+      final all = List.generate(101, (i) => sub(i.toString().padLeft(3, '0')));
+      var reads = 0;
+      final sync = SubscriberSnapshotSync(
+        controller,
+        cache,
+        (_) async => {'authorized': true, 'epoch': 1},
+        (_, cursor, size) async {
+          reads++;
+          expect(size, 100);
+          return cursor == null
+              ? SubscriberPage(all.take(100).toList(), nextCursor: '099')
+              : SubscriberPage([all.last], nextCursor: null);
+        },
+        clock: () => time,
+      );
+      expect(await sync.refresh(), 101);
+      expect(reads, 4);
+      expect((await sync.readHistorical())?.subscribers.length, 101);
+    },
+  );
 
   test('changed second scan retains previous complete cache', () async {
     await cache.replace(
@@ -77,10 +80,9 @@ void main() {
       controller,
       cache,
       (_) async => {'authorized': true, 'epoch': 1},
-      (_, _, _) async => SubscriberPage(
-        [sub('new', name: 'Version ${++reads}')],
-        nextCursor: null,
-      ),
+      (_, _, _) async => SubscriberPage([
+        sub('new', name: 'Version ${++reads}'),
+      ], nextCursor: null),
       clock: () => time,
     );
     await expectLater(sync.refresh(), throwsStateError);
@@ -92,16 +94,19 @@ void main() {
     expect(saved?.subscribers.single.id, 'old');
   });
 
-  test('epoch reset interrupts refresh without publishing partial pages', () async {
-    var epochs = 0;
-    final sync = SubscriberSnapshotSync(
-      controller,
-      cache,
-      (_) async => {'authorized': true, 'epoch': ++epochs},
-      (_, _, _) async => SubscriberPage([sub('s')], nextCursor: null),
-      clock: () => time,
-    );
-    await expectLater(sync.refresh(), throwsStateError);
-    expect(db.select('SELECT * FROM subscriber_snapshot'), isEmpty);
-  });
+  test(
+    'epoch reset interrupts refresh without publishing partial pages',
+    () async {
+      var epochs = 0;
+      final sync = SubscriberSnapshotSync(
+        controller,
+        cache,
+        (_) async => {'authorized': true, 'epoch': ++epochs},
+        (_, _, _) async => SubscriberPage([sub('s')], nextCursor: null),
+        clock: () => time,
+      );
+      await expectLater(sync.refresh(), throwsStateError);
+      expect(db.select('SELECT * FROM subscriber_snapshot'), isEmpty);
+    },
+  );
 }

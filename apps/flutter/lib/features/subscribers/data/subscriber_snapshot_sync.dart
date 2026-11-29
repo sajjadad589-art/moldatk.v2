@@ -118,17 +118,18 @@ class SubscriberSnapshotSync {
   });
 
   /// Requires online access and current reset epoch. Never an offline grant.
-  Future<CachedSubscriberSnapshot?> readHistorical() =>
-      _exclusive(() => _session.readAuthorized((account) async {
-        final epoch = await _epoch(account);
-        final result = await _cache.read(
-          account: account,
-          expectedEpoch: epoch,
-          now: _clock().toUtc(),
-        );
-        if (await _epoch(account) != epoch) {
-          throw StateError('Reset during cache read');
-        }
-        return result;
-      }));
+  Future<CachedSubscriberSnapshot?> readHistorical() => _exclusive(
+    () => _session.readAuthorized((account) async {
+      final epoch = await _epoch(account);
+      final result = await _cache.read(
+        account: account,
+        expectedEpoch: epoch,
+        now: _clock().toUtc(),
+      );
+      if (await _epoch(account) != epoch) {
+        throw StateError('Reset during cache read');
+      }
+      return result;
+    }),
+  );
 }

@@ -167,9 +167,7 @@ class EncryptedSubscriberCache {
       throw const FormatException('Invalid snapshot metadata');
     }
     final scope = await _scope(account);
-    final rows = [
-      for (final s in subscribers) s.toCacheRow(),
-    ];
+    final rows = [for (final s in subscribers) s.toCacheRow()];
     _decodeRows(rows, account);
     final existing = await _read(account, scope);
     if (existing != null &&
