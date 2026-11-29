@@ -33,7 +33,8 @@ class LocalSubscriberCacheFile {
       final project = Uri.parse(_config.url).host;
       final dir = await _directory();
       await dir.create(recursive: true);
-      final path = '${dir.path}${Platform.pathSeparator}moldatk-cache-$project.sqlite';
+      final path =
+          '${dir.path}${Platform.pathSeparator}moldatk-cache-$project.sqlite';
       final keyName = 'moldatk.cache-key.v1.$project';
       var raw = await _storage.read(keyName);
       if (raw == null) {

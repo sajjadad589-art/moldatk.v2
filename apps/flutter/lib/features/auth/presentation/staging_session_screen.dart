@@ -52,7 +52,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   late final PaymentReversalCoordinator _reversal;
   late final LocalSubscriberCacheFile _cacheFile;
   CachedSubscriberSnapshot? _historicalSnapshot;
-  static const _cacheEnabled = bool.fromEnvironment('ENABLE_STAGING_LOCAL_CACHE');
+  static const _cacheEnabled = bool.fromEnvironment(
+    'ENABLE_STAGING_LOCAL_CACHE',
+  );
   bool _paymentBusy = false;
   String? _paymentMessage;
   final _form = GlobalKey<FormState>();
@@ -168,11 +170,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
           _session,
           cache,
           _gateway.readCreationEpoch,
-          (account, cursor, size) => _gateway.readSubscribers(
-            account,
-            cursor,
-            pageSize: size,
-          ),
+          (account, cursor, size) =>
+              _gateway.readSubscribers(account, cursor, pageSize: size),
         );
         if (refresh) await sync.refresh();
         return sync.readHistorical();
