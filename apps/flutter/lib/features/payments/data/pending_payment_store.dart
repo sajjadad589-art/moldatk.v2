@@ -82,6 +82,11 @@ class PendingPaymentStore {
         if (await _read(account) != null) {
           throw StateError('Recover the existing payment first');
         }
+        final archiveKey =
+            '${_key(account)}.receipt.${command.payload['requestId']}';
+        if (await _storage.read(archiveKey) != null) {
+          throw StateError('Payment already archived');
+        }
         await _saveNew(account, command);
       });
 

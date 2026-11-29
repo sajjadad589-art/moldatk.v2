@@ -511,6 +511,76 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     });
   }
 
+  Future<void> _retryPendingPayment() async {
+    if (!_canStartPayment) return;
+    final account = _session.account!;
+    setState(() {
+      _paymentBusy = true;
+      _paymentMessage = null;
+      _cashbox = null;
+      _monthlyReport = null;
+      _historicalSnapshot = null;
+    });
+    String? message;
+    try {
+      final pending = await _session.readAuthorized((verified) async {
+        if (await _pendingCreation.load(verified) != null ||
+            await _pendingReversal.load(verified) != null) {
+          throw StateError('Unresolved operation');
+        }
+        return _pendingPayments.load(verified);
+      });
+      if (!_sameVisibleOwner(account)) return;
+      if (pending == null) {
+        message = 'لا توجد عملية تسديد معلقة.';
+        return;
+      }
+      if (!mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('إعادة إرسال التسديد الأصلي'),
+          content: Text(
+            'المشترك: ${pending.payload['subscriberId']}\n'
+            'المبلغ: ${pending.plan.received} د.ع\n'
+            'سيتم التحقق من السيرفر أولاً. إذا لم يُسجل التسديد سابقاً '
+            'فقد ينفذ الآن. لا تعِد استلام النقود.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('رجوع'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('تأكيد إعادة الإرسال'),
+            ),
+          ],
+        ),
+      );
+      if (!_sameVisibleOwner(account) || confirmed != true) return;
+      final receipt = await _collection.retryPending(
+        confirmed: pending,
+        lookup: _gateway.lookupPayment,
+      );
+      message = 'تم تأكيد الطلب الأصلي: ${receipt.receiptNumber}';
+    } catch (_) {
+      message = 'تعذر مطابقة الطلب الأصلي. لا تستلم مبلغاً جديداً.';
+    } finally {
+      if (mounted) {
+        setState(() {
+          _paymentBusy = false;
+          if (_sameVisibleOwner(account) && message != null) {
+            _paymentMessage = message;
+            _clearDraft();
+            _selectedSubscriberId = null;
+            _showSubscribers = false;
+          }
+        });
+      }
+    }
+  }
+
   Future<void> _recoverPayment() async {
     if (!_canStartPayment) return;
     final account = _session.account!;
@@ -927,6 +997,12 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                 onPressed: _canStartPayment ? _recoverPayment : null,
                 icon: const Icon(Icons.history),
                 label: const Text('التحقق من تسديد معلق'),
+              ),
+            if (StagingPaymentRpc.enabled && account.role == OperatorRole.owner)
+              OutlinedButton.icon(
+                onPressed: _canStartPayment ? _retryPendingPayment : null,
+                icon: const Icon(Icons.sync),
+                label: const Text('إعادة إرسال طلب تسديد معلق'),
               ),
             if (StagingPaymentRpc.createEnabled &&
                 account.role == OperatorRole.owner)

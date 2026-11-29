@@ -67,6 +67,61 @@ void main() {
     },
   );
 
+  test('explicit retry checks status and reuses the original request', () async {
+    final command = payment.command();
+    var calls = 0;
+    final coordinator = PaymentCollectionCoordinator(controller, store, (
+      _,
+      request,
+    ) async {
+      calls++;
+      expect(request.payload, command.payload);
+      if (calls == 1) throw StateError('Lost response');
+      return payment.response(request);
+    });
+    await expectLater(
+      coordinator.collect(command),
+      throwsA(isA<WriteOutcomeUnknown>()),
+    );
+    await controller.revalidate();
+    final receipt = await coordinator.retryPending(
+      confirmed: command,
+      lookup: (_, request) async => {
+        'requestId': request.payload['requestId'],
+        'state': 'unconfirmed',
+      },
+    );
+    expect(receipt.paymentId, payment.response(command)['paymentId']);
+    expect(calls, 2);
+    expect(await store.load(payment.owner), isNull);
+    await expectLater(coordinator.collect(command), throwsStateError);
+    expect(calls, 2);
+  });
+
+  test('committed status archives without new collection dispatch', () async {
+    final command = payment.command();
+    await store.stageNew(payment.owner, command);
+    var calls = 0;
+    final coordinator = PaymentCollectionCoordinator(controller, store, (
+      _,
+      request,
+    ) async {
+      calls++;
+      return payment.response(request);
+    });
+    final receipt = await coordinator.retryPending(
+      confirmed: command,
+      lookup: (_, request) async => {
+        'state': 'committed',
+        'requestId': request.payload['requestId'],
+        'receipt': payment.response(request),
+      },
+    );
+    expect(receipt.paymentId, payment.response(command)['paymentId']);
+    expect(calls, 0);
+    expect(await store.load(payment.owner), isNull);
+  });
+
   test('wrong receipt cannot clear pending operation', () async {
     final command = payment.command();
     final coordinator = PaymentCollectionCoordinator(
