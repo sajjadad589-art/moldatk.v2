@@ -1,0 +1,111 @@
+import 'dart:convert';
+
+import '../../auth/data/secure_session_store.dart';
+import '../../auth/data/staging_config.dart';
+import '../../auth/domain/operator_account.dart';
+import '../domain/subscriber_service_command.dart';
+
+/// One unresolved service edit per staging account. Preserve receipt before clearing.
+class PendingSubscriberServiceStore {
+  PendingSubscriberServiceStore(StagingConfig config, this._storage)
+    : _project = Uri.parse(config.url).host;
+
+  final String _project;
+  final SecretStorage _storage;
+  bool _busy = false;
+
+  String _key(OperatorAccount account) {
+    if (account.role != OperatorRole.owner) throw StateError('Owner required');
+    final scope = base64Url.encode(
+      utf8.encode(jsonEncode([account.generatorId, account.userId])),
+    );
+    return 'moldatk.subscriber-service.v1.$_project.$scope';
+  }
+
+  Future<T> _exclusive<T>(Future<T> Function() action) async {
+    if (_busy) throw StateError('Service edit storage busy');
+    _busy = true;
+    try {
+      return await action();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<SubscriberServiceCommand?> _read(OperatorAccount account) async {
+    final value = await _storage.read(_key(account));
+    if (value == null) return null;
+    if (value.length > 500000) {
+      throw const FormatException('Service edit record too large');
+    }
+    return SubscriberServiceCommand.restore(jsonDecode(value), account: account);
+  }
+
+  Future<SubscriberServiceCommand?> load(OperatorAccount account) =>
+      _exclusive(() => _read(account));
+
+  Future<void> stage(OperatorAccount account, SubscriberServiceCommand command) =>
+      _exclusive(() async {
+        command.assertAccount(account);
+        final key = _key(account);
+        if (await _read(account) != null ||
+            await _storage.read(
+                  '$key.receipt.${command.payload['requestId']}',
+                ) !=
+                null) {
+          throw StateError('Service edit already pending or archived');
+        }
+        final encoded = jsonEncode(command.toRecoveryJson());
+        SubscriberServiceCommand.restore(jsonDecode(encoded), account: account);
+        if (encoded.length > 500000) {
+          throw const FormatException('Service edit record too large');
+        }
+        await _storage.write(key, encoded);
+        if (await _storage.read(key) != encoded) {
+          throw StateError('Service edit record not verified');
+        }
+      });
+
+  Future<void> resolve(
+    OperatorAccount account,
+    SubscriberServiceCommand command,
+    Object? response,
+  ) => _exclusive(() async {
+    command.assertAccount(account);
+    final key = _key(account);
+    final saved = await _read(account);
+    final encoded = jsonEncode(command.toRecoveryJson());
+    if (saved == null || jsonEncode(saved.toRecoveryJson()) != encoded) {
+      throw StateError('Pending service edit changed');
+    }
+    command.verifyReceipt(account, response);
+    final archiveKey = '$key.receipt.${command.payload['requestId']}';
+    final archive = jsonEncode({
+      'command': command.toRecoveryJson(),
+      'receipt': response,
+    });
+    if (archive.length > 520000) {
+      throw const FormatException('Service edit archive too large');
+    }
+    final old = await _storage.read(archiveKey);
+    if (old != null) {
+      final value = jsonDecode(old);
+      if (value is! Map || jsonEncode(value['command']) != encoded) {
+        throw StateError('Service edit archive mismatch');
+      }
+      final previous = command.verifyReceipt(account, value['receipt']);
+      final current = command.verifyReceipt(account, response);
+      if (previous != current) {
+        throw StateError('Service edit receipt timestamp changed');
+      }
+    }
+    await _storage.write(archiveKey, archive);
+    if (await _storage.read(archiveKey) != archive) {
+      throw StateError('Service edit archive not verified');
+    }
+    await _storage.delete(key);
+    if (await _storage.read(key) != null) {
+      throw StateError('Service edit slot not cleared');
+    }
+  });
+}

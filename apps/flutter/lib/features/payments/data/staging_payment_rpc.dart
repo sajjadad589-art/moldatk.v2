@@ -10,6 +10,7 @@ import '../domain/payment_reversal_command.dart';
 import '../../subscribers/domain/subscriber_profile_command.dart';
 import '../../subscribers/domain/subscriber_create_intent.dart';
 import '../../subscribers/domain/subscriber_line_command.dart';
+import '../../subscribers/domain/subscriber_service_command.dart';
 
 enum PaymentRpcOperation { collect, status }
 
@@ -172,6 +173,25 @@ class StagingPaymentRpc {
     command.assertAccount(account);
     return _request(
       'flutter_stage_save_line_settings_v1',
+      command.headers,
+      command.arguments,
+      accessToken,
+    );
+  }
+
+  static const serviceEnabled = bool.fromEnvironment(
+    'ENABLE_STAGING_SERVICE_RPC',
+  );
+
+  Future<Object?> editService({
+    required OperatorAccount account,
+    required SubscriberServiceCommand command,
+    required String accessToken,
+  }) async {
+    if (!serviceEnabled) throw StateError('Staging service RPC disabled');
+    command.assertAccount(account);
+    return _request(
+      'flutter_stage_edit_service_v1',
       command.headers,
       command.arguments,
       accessToken,

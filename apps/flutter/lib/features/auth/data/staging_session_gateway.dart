@@ -17,6 +17,7 @@ import '../../subscribers/domain/subscriber_detail.dart';
 import '../../subscribers/domain/subscriber_profile_command.dart';
 import '../../subscribers/domain/subscriber_create_intent.dart';
 import '../../subscribers/domain/subscriber_line_command.dart';
+import '../../subscribers/domain/subscriber_service_command.dart';
 import '../../subscribers/domain/subscriber_draft.dart';
 import '../domain/operator_account.dart';
 import '../domain/session_controller.dart';
@@ -530,6 +531,31 @@ class StagingSessionGateway implements SessionGateway {
     if (!identical(client, _client) ||
         client.auth.currentUser?.id != account.userId) {
       throw StateError('Line settings session changed');
+    }
+    return value;
+  }
+
+  Future<Object?> editService(
+    OperatorAccount account,
+    SubscriberServiceCommand command,
+  ) async {
+    command.assertAccount(account);
+    final client = _client;
+    final session = client?.auth.currentSession;
+    if (client == null ||
+        session == null ||
+        session.isExpired ||
+        session.user.id != account.userId) {
+      throw StateError('Service edit session unavailable');
+    }
+    final value = await StagingPaymentRpc(_config).editService(
+      account: account,
+      command: command,
+      accessToken: session.accessToken,
+    );
+    if (!identical(client, _client) ||
+        client.auth.currentUser?.id != account.userId) {
+      throw StateError('Service edit session changed');
     }
     return value;
   }
