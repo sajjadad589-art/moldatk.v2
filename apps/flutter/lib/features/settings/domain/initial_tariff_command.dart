@@ -4,7 +4,12 @@ import '../../auth/domain/operator_account.dart';
 import '../../subscribers/domain/subscriber_draft.dart';
 
 class InitialTariffCommand {
-  InitialTariffCommand._(this.actorId, this.generatorId, this.epoch, this.payload);
+  InitialTariffCommand._(
+    this.actorId,
+    this.generatorId,
+    this.epoch,
+    this.payload,
+  );
 
   final String actorId;
   final String generatorId;
@@ -41,10 +46,13 @@ class InitialTariffCommand {
     bytes[6] = (bytes[6] & 15) | 64;
     bytes[8] = (bytes[8] & 63) | 128;
     final h = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-    final id = '${h.substring(0, 8)}-${h.substring(8, 12)}-'
+    final id =
+        '${h.substring(0, 8)}-${h.substring(8, 12)}-'
         '${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
     return InitialTariffCommand.restore({
-      'v': 1, 'actorId': account.userId, 'generatorId': account.generatorId,
+      'v': 1,
+      'actorId': account.userId,
+      'generatorId': account.generatorId,
       'epoch': options.syncEpoch,
       'payload': {'requestId': id, 'month': month, 'prices': prices},
     }, account: account);
@@ -70,7 +78,9 @@ class InitialTariffCommand {
     final prices = p['prices'];
     if (p.length != 3 ||
         id is! String ||
-        !RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$').hasMatch(id) ||
+        !RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        ).hasMatch(id) ||
         month is! String ||
         !RegExp(r'^[0-9]{4}-(0[1-9]|1[0-2])$').hasMatch(month) ||
         prices is! Map ||
@@ -86,9 +96,13 @@ class InitialTariffCommand {
       checked[type] = price;
     }
     return InitialTariffCommand._(
-      account.userId, account.generatorId, value['epoch'] as int,
+      account.userId,
+      account.generatorId,
+      value['epoch'] as int,
       Map.unmodifiable({
-        'requestId': id, 'month': month, 'prices': Map.unmodifiable(checked),
+        'requestId': id,
+        'month': month,
+        'prices': Map.unmodifiable(checked),
       }),
     );
   }
@@ -102,11 +116,17 @@ class InitialTariffCommand {
   }
 
   Map<String, Object?> toRecoveryJson() => {
-    'v': 1, 'actorId': actorId, 'generatorId': generatorId,
-    'epoch': epoch, 'payload': payload,
+    'v': 1,
+    'actorId': actorId,
+    'generatorId': generatorId,
+    'epoch': epoch,
+    'payload': payload,
   };
   Map<String, String> get headers => {'x-moldatk-sync-epoch': epoch.toString()};
-  Map<String, Object?> get arguments => {'p_command': payload, 'p_expected_epoch': epoch};
+  Map<String, Object?> get arguments => {
+    'p_command': payload,
+    'p_expected_epoch': epoch,
+  };
 
   DateTime verifyReceipt(OperatorAccount account, Object? value) {
     assertAccount(account);
@@ -119,7 +139,9 @@ class InitialTariffCommand {
         value['invoicesCreated'] != 0 ||
         value['replayed'] is! bool ||
         value['createdAt'] is! String ||
-        !RegExp(r'(Z|[+-]\d{2}:\d{2})$').hasMatch(value['createdAt'] as String) ||
+        !RegExp(
+          r'(Z|[+-]\d{2}:\d{2})$',
+        ).hasMatch(value['createdAt'] as String) ||
         value['tiers'] is! List ||
         (value['tiers'] as List).length != 4 ||
         value['prices'] is! Map ||
@@ -139,8 +161,10 @@ class InitialTariffCommand {
         throw const FormatException('Invalid tier receipt');
       }
       final type = row['type'] as String;
-      if (!labels.containsKey(type) || !seen.add(type) ||
-          row['id'] != 'tier-$type' || row['nameAr'] != labels[type] ||
+      if (!labels.containsKey(type) ||
+          !seen.add(type) ||
+          row['id'] != 'tier-$type' ||
+          row['nameAr'] != labels[type] ||
           row['fixedFee'] != 0 ||
           row['pricePerAmpere'] != (type == 'free' ? 0 : prices[type])) {
         throw const FormatException('Tier receipt mismatch');

@@ -14,9 +14,15 @@ InitialTariffCommand command({int normal = 10000}) =>
     InitialTariffCommand.prepare(
       account: fixture.owner,
       options: SubscriberDraftContext(
-        currentMonth: '', syncEpoch: 1, actorId: fixture.owner.userId,
-        generatorId: fixture.owner.generatorId, hasPricing: false,
-        canAdd: true, canApplyFree: true, tiers: const [], lines: const [],
+        currentMonth: '',
+        syncEpoch: 1,
+        actorId: fixture.owner.userId,
+        generatorId: fixture.owner.generatorId,
+        hasPricing: false,
+        canAdd: true,
+        canApplyFree: true,
+        tiers: const [],
+        lines: const [],
         history: const [],
       ),
       prices: {'normal': normal, 'commercial': 15000, 'golden': 20000},
@@ -24,18 +30,27 @@ InitialTariffCommand command({int normal = 10000}) =>
     );
 
 Map<String, Object?> receipt(InitialTariffCommand c) => {
-  'ok': true, 'generatorId': c.generatorId, 'epoch': c.epoch,
-  'requestId': c.payload['requestId'], 'month': c.payload['month'],
-  'prices': c.payload['prices'], 'invoicesCreated': 0,
+  'ok': true,
+  'generatorId': c.generatorId,
+  'epoch': c.epoch,
+  'requestId': c.payload['requestId'],
+  'month': c.payload['month'],
+  'prices': c.payload['prices'],
+  'invoicesCreated': 0,
   'tiers': [
     for (final type in InitialTariffCommand.labels.keys)
       {
-        'id': 'tier-$type', 'type': type,
-        'nameAr': InitialTariffCommand.labels[type], 'fixedFee': 0,
-        'pricePerAmpere': type == 'free' ? 0 : (c.payload['prices'] as Map)[type],
+        'id': 'tier-$type',
+        'type': type,
+        'nameAr': InitialTariffCommand.labels[type],
+        'fixedFee': 0,
+        'pricePerAmpere': type == 'free'
+            ? 0
+            : (c.payload['prices'] as Map)[type],
       },
   ],
-  'createdAt': '2026-12-01T00:00:00Z', 'replayed': true,
+  'createdAt': '2026-12-01T00:00:00Z',
+  'replayed': true,
 };
 
 void main() {
@@ -43,9 +58,13 @@ void main() {
     final c = command();
     expect(c.payload['month'], '2026-12');
     expect(() => command(normal: 0), throwsFormatException);
-    expect(c.verifyReceipt(fixture.owner, receipt(c)), DateTime.utc(2026, 12, 1));
     expect(
-      () => c.verifyReceipt(fixture.owner, {...receipt(c), 'invoicesCreated': 1}),
+      c.verifyReceipt(fixture.owner, receipt(c)),
+      DateTime.utc(2026, 12, 1),
+    );
+    expect(
+      () =>
+          c.verifyReceipt(fixture.owner, {...receipt(c), 'invoicesCreated': 1}),
       throwsFormatException,
     );
   });
@@ -55,16 +74,23 @@ void main() {
     addTearDown(controller.dispose);
     await session.login(controller);
     final store = PendingInitialTariffStore(
-      storage.config('abcdefghijklmnopqrst'), storage.MemoryStorage(),
+      storage.config('abcdefghijklmnopqrst'),
+      storage.MemoryStorage(),
     );
     final original = command();
     var calls = 0;
-    final coordinator = InitialTariffCoordinator(controller, store, (_, c) async {
+    final coordinator = InitialTariffCoordinator(controller, store, (
+      _,
+      c,
+    ) async {
       expect(c.payload, original.payload);
       if (++calls == 1) throw StateError('Lost response');
       return receipt(c);
     });
-    await expectLater(coordinator.save(original), throwsA(isA<WriteOutcomeUnknown>()));
+    await expectLater(
+      coordinator.save(original),
+      throwsA(isA<WriteOutcomeUnknown>()),
+    );
     await controller.revalidate();
     expect((await store.load(fixture.owner))?.payload, original.payload);
     expect(await coordinator.retry(original), DateTime.utc(2026, 12, 1));

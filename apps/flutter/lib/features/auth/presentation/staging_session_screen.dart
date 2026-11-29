@@ -263,7 +263,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
           message = 'استعد طلب التسعيرة الأولى المعلق.';
           return;
         }
-        final options = await _session.readAuthorized(_gateway.readDraftOptions);
+        final options = await _session.readAuthorized(
+          _gateway.readDraftOptions,
+        );
         if (!mounted || !_sameVisibleOwner(account)) return;
         if (options.hasPricing || options.history.isNotEmpty) {
           message = 'توجد تسعيرات سابقة. لا يمكن إنشاء تسعيرة أولى.';
@@ -271,7 +273,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         }
         final proposed = await showDialog<InitialTariffCommand>(
           context: context,
-          builder: (_) => InitialTariffDialog(account: account, options: options),
+          builder: (_) =>
+              InitialTariffDialog(account: account, options: options),
         );
         if (!_sameVisibleOwner(account) || proposed == null) return;
         command = proposed;
@@ -279,7 +282,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       if (!mounted || !_sameVisibleOwner(account)) return;
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (_) => InitialTariffConfirmation(command: command, retry: retry),
+        builder: (_) =>
+            InitialTariffConfirmation(command: command, retry: retry),
       );
       if (!_sameVisibleOwner(account) || confirmed != true) return;
       if (retry) {
@@ -367,7 +371,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         );
         if (!mounted || !_sameVisibleOwner(account)) return;
         if (!options.hasPricing) {
-          message = 'لا توجد تسعيرة نشطة. استخدم إعداد التسعيرة الأولى للحساب الجديد.';
+          message =
+              'لا توجد تسعيرة نشطة. استخدم إعداد التسعيرة الأولى للحساب الجديد.';
           return;
         }
         final request = await showDialog<MonthPreviewRequest>(

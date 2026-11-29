@@ -68,7 +68,8 @@ class _InitialTariffDialogState extends State<InitialTariffDialog> {
                   controller: _prices[type],
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
-                    labelText: '${InitialTariffCommand.labels[type]} — سعر الأمبير',
+                    labelText:
+                        '${InitialTariffCommand.labels[type]} — سعر الأمبير',
                   ),
                   validator: (value) {
                     final n = int.tryParse((value ?? '').trim());
@@ -118,7 +119,9 @@ class InitialTariffConfirmation extends StatelessWidget {
             for (final type in InitialTariffCommand.paidTypes)
               Text('${InitialTariffCommand.labels[type]}: ${prices[type]} د.ع'),
             const Text('المجاني: 0 د.ع'),
-            const Text('يتحقق السيرفر من خلو الحساب من المشتركين والسجل المالي.'),
+            const Text(
+              'يتحقق السيرفر من خلو الحساب من المشتركين والسجل المالي.',
+            ),
             if (retry)
               const Text('قد ينفذ الطلب الأصلي الآن إذا لم ينفذ سابقاً.'),
           ],
