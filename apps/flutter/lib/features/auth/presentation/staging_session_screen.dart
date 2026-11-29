@@ -1450,8 +1450,11 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                 account: account,
                 loadServiceOptions: () =>
                     _session.readAuthorized(_gateway.readDraftOptions),
-                onSaveService: StagingPaymentRpc.serviceEnabled ? _saveService : null,
-                serviceEnabled: !StagingPaymentRpc.serviceEnabled || _canSaveService,
+                onSaveService: StagingPaymentRpc.serviceEnabled
+                    ? _saveService
+                    : null,
+                serviceEnabled:
+                    !StagingPaymentRpc.serviceEnabled || _canSaveService,
                 onMove: StagingPaymentRpc.lineEnabled ? _moveSubscriber : null,
                 lineEnabled: _canMove,
                 loadLineOptions: StagingPaymentRpc.lineEnabled

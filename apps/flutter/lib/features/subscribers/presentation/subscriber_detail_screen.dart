@@ -224,7 +224,11 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
         Text('الأمبيرات: ${sub.amperes}'),
         if (widget.loadServiceOptions != null)
           OutlinedButton(
-            onPressed: !_moving && widget.paymentEnabled && widget.profileEnabled && widget.serviceEnabled
+            onPressed:
+                !_moving &&
+                    widget.paymentEnabled &&
+                    widget.profileEnabled &&
+                    widget.serviceEnabled
                 ? _previewService
                 : null,
             child: const Text('معاينة تعديل الأمبيرات والفئة'),

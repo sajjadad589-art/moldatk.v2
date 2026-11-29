@@ -99,9 +99,11 @@ class _ServicePreviewDialogState extends State<ServicePreviewDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(widget.detail.subscriber.name),
-            Text(widget.saveEnabled
-                ? 'احتسب الدين ثم أكد الحفظ صراحةً.'
-                : 'احتساب فقط — لا يحفظ أي تعديل.'),
+            Text(
+              widget.saveEnabled
+                  ? 'احتسب الدين ثم أكد الحفظ صراحةً.'
+                  : 'احتساب فقط — لا يحفظ أي تعديل.',
+            ),
             TextField(
               controller: _amps,
               decoration: const InputDecoration(labelText: 'الأمبيرات الجديدة'),
@@ -136,9 +138,11 @@ class _ServicePreviewDialogState extends State<ServicePreviewDialog> {
               Text('الدين المتوقع: ${p.plan.totalOutstanding} د.ع'),
               Text('فاتورة الشهر: ${p.plan.newCurrentTotal} د.ع'),
               Text('المسدد المحفوظ: ${p.plan.currentPaid} د.ع'),
-              Text(p.plan.reprice
-                  ? 'إعادة احتساب الشهر الحالي فقط.'
-                  : 'فاتورة الشهر محمية من التغيير.'),
+              Text(
+                p.plan.reprice
+                    ? 'إعادة احتساب الشهر الحالي فقط.'
+                    : 'فاتورة الشهر محمية من التغيير.',
+              ),
               if (widget.saveEnabled && command == null)
                 const Text('هذه الحالة غير قابلة للحفظ الآمن حالياً.'),
             ],
@@ -150,10 +154,7 @@ class _ServicePreviewDialogState extends State<ServicePreviewDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('إغلاق'),
         ),
-        FilledButton(
-          onPressed: _calculate,
-          child: const Text('احتساب'),
-        ),
+        FilledButton(onPressed: _calculate, child: const Text('احتساب')),
         if (command != null)
           FilledButton(
             onPressed: () => Navigator.pop(context, command),

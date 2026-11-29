@@ -9,7 +9,11 @@ import 'subscriber_service_preview.dart';
 /// Exact, immutable request for the restricted unpaid service edit RPC.
 class SubscriberServiceCommand {
   SubscriberServiceCommand._(
-    this.actorId, this.generatorId, this.epoch, this.payload, this.plan,
+    this.actorId,
+    this.generatorId,
+    this.epoch,
+    this.payload,
+    this.plan,
   );
 
   final String actorId;
@@ -23,7 +27,8 @@ class SubscriberServiceCommand {
   );
   static final _month = RegExp(r'^\d{4}-(0[1-9]|1[0-2])$');
   static bool _zoned(Object? value) =>
-      value is String && DateTime.tryParse(value) != null &&
+      value is String &&
+      DateTime.tryParse(value) != null &&
       RegExp(r'(Z|[+-]\d{2}:\d{2})$').hasMatch(value);
 
   factory SubscriberServiceCommand.prepare({
@@ -33,28 +38,40 @@ class SubscriberServiceCommand {
     required SubscriberServicePreview preview,
   }) {
     final checked = SubscriberServicePreview.prepare(
-      account: account, detail: detail, options: options,
-      tierId: preview.tier.id, amperes: preview.amperes,
+      account: account,
+      detail: detail,
+      options: options,
+      tierId: preview.tier.id,
+      amperes: preview.amperes,
       discountHalfAmperes: preview.discountHalfAmperes,
     );
     if (checked.plan.totalOutstanding != preview.plan.totalOutstanding ||
         checked.plan.newCurrentTotal != preview.plan.newCurrentTotal ||
-        !checked.plan.reprice || checked.plan.currentPaid != 0 ||
-        detail.tier == 'free' || checked.tier.type == 'free' ||
-        detail.invoices.singleWhere((i) => i.id == checked.plan.currentInvoiceId).status != 'unpaid') {
+        !checked.plan.reprice ||
+        checked.plan.currentPaid != 0 ||
+        detail.tier == 'free' ||
+        checked.tier.type == 'free' ||
+        detail.invoices
+                .singleWhere((i) => i.id == checked.plan.currentInvoiceId)
+                .status !=
+            'unpaid') {
       throw const FormatException('Protected service edit');
     }
-    final tariff = options.history.singleWhere(
-      (h) => h.tierId == checked.tier.id &&
-          h.tariff.monthId == options.currentMonth &&
-          h.tariff.tier == checked.tier.type,
-    ).tariff;
+    final tariff = options.history
+        .singleWhere(
+          (h) =>
+              h.tierId == checked.tier.id &&
+              h.tariff.monthId == options.currentMonth &&
+              h.tariff.tier == checked.tier.type,
+        )
+        .tariff;
     final random = Random.secure();
     final bytes = List.generate(16, (_) => random.nextInt(256));
     bytes[6] = (bytes[6] & 15) | 64;
     bytes[8] = (bytes[8] & 63) | 128;
     final h = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-    final id = '${h.substring(0, 8)}-${h.substring(8, 12)}-'
+    final id =
+        '${h.substring(0, 8)}-${h.substring(8, 12)}-'
         '${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
     final rows = detail.invoices.toList()
       ..sort((a, b) {
@@ -79,9 +96,15 @@ class SubscriberServiceCommand {
         'expectedDebt': checked.plan.totalOutstanding,
         'expectedLedger': [
           for (final i in rows)
-            {'id': i.id, 'month': i.month, 'status': i.status,
-             'total': i.total, 'paid': i.paid, 'remaining': i.remaining,
-             'notes': i.notes},
+            {
+              'id': i.id,
+              'month': i.month,
+              'status': i.status,
+              'total': i.total,
+              'paid': i.paid,
+              'remaining': i.remaining,
+              'notes': i.notes,
+            },
         ],
       },
     }, account: account);
@@ -91,11 +114,13 @@ class SubscriberServiceCommand {
     Object? value, {
     required OperatorAccount account,
   }) {
-    if (value is! Map || value['v'] != 1 ||
+    if (value is! Map ||
+        value['v'] != 1 ||
         account.role != OperatorRole.owner ||
         value['actorId'] != account.userId ||
         value['generatorId'] != account.generatorId ||
-        value['epoch'] is! int || (value['epoch'] as int) < 0 ||
+        value['epoch'] is! int ||
+        (value['epoch'] as int) < 0 ||
         value['payload'] is! Map) {
       throw const FormatException('Invalid stored service request');
     }
@@ -110,40 +135,67 @@ class SubscriberServiceCommand {
     final fee = p['expectedFee'];
     final debt = p['expectedDebt'];
     final ledger = p['expectedLedger'];
-    if (p.length != 11 || id is! String || !_uuid.hasMatch(id) ||
-        sid is! String || sid.isEmpty || sid.length > 200 ||
-        tier is! String || tier.isEmpty || tier.length > 200 ||
+    if (p.length != 11 ||
+        id is! String ||
+        !_uuid.hasMatch(id) ||
+        sid is! String ||
+        sid.isEmpty ||
+        sid.length > 200 ||
+        tier is! String ||
+        tier.isEmpty ||
+        tier.length > 200 ||
         !_zoned(p['expectedUpdatedAt']) ||
-        month is! String || !_month.hasMatch(month) ||
-        amps is! int || amps < 1 || amps > 999999 ||
-        discount is! int || discount < 0 || discount > amps * 2 ||
-        rate is! int || rate < 0 || rate > 999999999999 ||
-        fee is! int || fee < 0 || fee > 999999999999 ||
-        debt is! int || debt < 0 || ledger is! List ||
-        ledger.isEmpty || ledger.length > 100) {
+        month is! String ||
+        !_month.hasMatch(month) ||
+        amps is! int ||
+        amps < 1 ||
+        amps > 999999 ||
+        discount is! int ||
+        discount < 0 ||
+        discount > amps * 2 ||
+        rate is! int ||
+        rate < 0 ||
+        rate > 999999999999 ||
+        fee is! int ||
+        fee < 0 ||
+        fee > 999999999999 ||
+        debt is! int ||
+        debt < 0 ||
+        ledger is! List ||
+        ledger.isEmpty ||
+        ledger.length > 100) {
       throw const FormatException('Invalid service payload');
     }
     final invoices = <ServiceEditInvoice>[];
     final immutable = <Map<String, Object?>>[];
     for (final raw in ledger) {
-      if (raw is! Map || raw.length != 7 ||
-          raw['id'] is! String || raw['month'] is! String ||
-          raw['status'] is! String || raw['total'] is! int ||
-          raw['paid'] is! int || raw['remaining'] is! int ||
-          raw['notes'] is! String || (raw['notes'] as String).length > 4000) {
+      if (raw is! Map ||
+          raw.length != 7 ||
+          raw['id'] is! String ||
+          raw['month'] is! String ||
+          raw['status'] is! String ||
+          raw['total'] is! int ||
+          raw['paid'] is! int ||
+          raw['remaining'] is! int ||
+          raw['notes'] is! String ||
+          (raw['notes'] as String).length > 4000) {
         throw const FormatException('Invalid service ledger');
       }
       final row = Map<String, Object?>.from(raw);
       final invoice = ServiceEditInvoice(
-        id: row['id'] as String, month: row['month'] as String,
-        status: row['status'] as String, total: row['total'] as int,
-        paid: row['paid'] as int, remaining: row['remaining'] as int,
+        id: row['id'] as String,
+        month: row['month'] as String,
+        status: row['status'] as String,
+        total: row['total'] as int,
+        paid: row['paid'] as int,
+        remaining: row['remaining'] as int,
         notes: row['notes'] as String,
       );
       if (invoices.isNotEmpty) {
         final last = invoices.last;
         if (invoice.month.compareTo(last.month) < 0 ||
-            (invoice.month == last.month && invoice.id.compareTo(last.id) <= 0)) {
+            (invoice.month == last.month &&
+                invoice.id.compareTo(last.id) <= 0)) {
           throw const FormatException('Unsorted service ledger');
         }
       }
@@ -151,33 +203,48 @@ class SubscriberServiceCommand {
       immutable.add(Map.unmodifiable(row));
     }
     final plan = ServiceEditPlan.calculate(
-      currentMonth: month, existingTier: 'normal', newTier: 'normal',
-      amperes: amps, discountHalfAmperes: discount,
-      pricePerAmpere: rate, fixedFee: fee,
-      completeHistory: true, invoices: invoices,
+      currentMonth: month,
+      existingTier: 'normal',
+      newTier: 'normal',
+      amperes: amps,
+      discountHalfAmperes: discount,
+      pricePerAmpere: rate,
+      fixedFee: fee,
+      completeHistory: true,
+      invoices: invoices,
     );
-    if (!plan.reprice || plan.currentPaid != 0 || plan.newCurrentTotal <= 0 ||
+    if (!plan.reprice ||
+        plan.currentPaid != 0 ||
+        plan.newCurrentTotal <= 0 ||
         plan.totalOutstanding != debt ||
-        invoices.singleWhere((i) => i.id == plan.currentInvoiceId).status != 'unpaid') {
+        invoices.singleWhere((i) => i.id == plan.currentInvoiceId).status !=
+            'unpaid') {
       throw const FormatException('Invalid restored service plan');
     }
     p['expectedLedger'] = List.unmodifiable(immutable);
     return SubscriberServiceCommand._(
-      account.userId, account.generatorId, value['epoch'] as int,
-      Map.unmodifiable(p), plan,
+      account.userId,
+      account.generatorId,
+      value['epoch'] as int,
+      Map.unmodifiable(p),
+      plan,
     );
   }
 
   void assertAccount(OperatorAccount account) {
     if (account.role != OperatorRole.owner ||
-        account.userId != actorId || account.generatorId != generatorId) {
+        account.userId != actorId ||
+        account.generatorId != generatorId) {
       throw StateError('Service account mismatch');
     }
   }
 
   Map<String, Object?> toRecoveryJson() => Map.unmodifiable({
-    'v': 1, 'actorId': actorId, 'generatorId': generatorId,
-    'epoch': epoch, 'payload': payload,
+    'v': 1,
+    'actorId': actorId,
+    'generatorId': generatorId,
+    'epoch': epoch,
+    'payload': payload,
   });
   Map<String, String> get headers =>
       Map.unmodifiable({'x-moldatk-sync-epoch': epoch.toString()});
@@ -186,7 +253,8 @@ class SubscriberServiceCommand {
 
   DateTime verifyReceipt(OperatorAccount account, Object? response) {
     assertAccount(account);
-    if (response is! Map || response['ok'] != true ||
+    if (response is! Map ||
+        response['ok'] != true ||
         response['generatorId'] != generatorId ||
         response['subscriberId'] != payload['subscriberId'] ||
         response['requestId'] != payload['requestId'] ||
@@ -195,7 +263,8 @@ class SubscriberServiceCommand {
         response['tierId'] != payload['tierId'] ||
         response['debtAfter'] != plan.totalOutstanding ||
         response['currentTotal'] != plan.newCurrentTotal ||
-        response['replayed'] is! bool || !_zoned(response['updatedAt'])) {
+        response['replayed'] is! bool ||
+        !_zoned(response['updatedAt'])) {
       throw const FormatException('Invalid service receipt');
     }
     return DateTime.parse(response['updatedAt'] as String);
