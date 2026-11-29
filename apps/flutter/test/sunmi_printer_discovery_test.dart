@@ -76,9 +76,7 @@ void main() {
       calls++;
       return pending.future;
     });
-    const printer = SunmiPrinterDiscovery(
-      timeout: Duration(milliseconds: 10),
-    );
+    const printer = SunmiPrinterDiscovery(timeout: Duration(milliseconds: 10));
     try {
       expect(await printer.printDiagnostic(), SunmiDiagnosticResult.unknown);
       expect(calls, 1);
@@ -93,9 +91,7 @@ void main() {
       SunmiPrinterDiscovery.channel,
       (_) async => pending.future,
     );
-    const printer = SunmiPrinterDiscovery(
-      timeout: Duration(milliseconds: 10),
-    );
+    const printer = SunmiPrinterDiscovery(timeout: Duration(milliseconds: 10));
     try {
       expect(await printer.isAvailable(), isFalse);
     } finally {

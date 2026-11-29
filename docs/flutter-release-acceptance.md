@@ -36,3 +36,9 @@ Record actual workflow run IDs, staging test cases, hardware model and paper res
 ## Isolated build hardening
 
 Generated Android variants use com.mwaldatk.app.dev, and release generation is disabled. CI verifies APK package identity, signature validity and emits a SHA-256 checksum. A manual read-only staging workflow requires a separately provisioned project via repository configuration (MOLDATK_STAGING_PROJECT_REF variable and MOLDATK_STAGING_PUBLISHABLE_KEY secret). It does not deploy SQL or enable writes, production access, or publication. New build verification pending. Real staging and device acceptance remain blocking gates.
+
+## CI evidence update — 2026-11-29
+
+- Run 46278251429 at 85a4883b0804a30e0858cd1562f6ef1778cf8736: full CI success including package identity and APK signature verification.
+- Run 46278500978 at a0d5e82f1a2d2a2f756b9517f55f0dafa514438a: analysis, 165 tests, APK build, APK identity/signature and artifact upload passed; committed formatting failed on two constructor layouts in sunmi_printer_discovery_test.dart. Applied the CI formatter's exact correction in the next commit; re-verification required.
+- No physical printer output verified. A debug APK is not a signed production AAB. The release gate remains closed.
