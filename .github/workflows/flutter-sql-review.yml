@@ -70,6 +70,10 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/subscriber_service_v1.review.sql
       - name: Service edit regression
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/subscriber_service_regression.sql
+      - name: Compile next month preview candidate
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/month_preview_v1.review.sql
+      - name: Next month preview regression
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/month_preview_regression.sql
       - name: Compile fixture-only authenticated RPC wrappers
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/fixture_rpc_wrappers.sql
       - name: Authenticated RPC permission regression

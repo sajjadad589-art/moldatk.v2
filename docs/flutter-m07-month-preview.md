@@ -1,0 +1,3 @@
+# Next monthly tariff preview
+
+Read-only owner-scoped server candidate computes next-month charges, discounts, exemptions and carried debt under sync epoch lock. Existing tier identities are retained; ambiguous types, nonpositive paid rates, fractional IQD, missing closing invoices, debt mismatch and existing/future month rows are rejected. No historical backfill, no cashbox movement or tariff activation. Preview is not an authorization for billing. Activation requires atomic locked recalculation and full invoice/projection writes. Fixture-only wrapper and regression; production unchanged. CI pending.

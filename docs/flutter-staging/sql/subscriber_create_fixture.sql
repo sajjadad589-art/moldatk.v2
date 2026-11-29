@@ -36,6 +36,7 @@ create table public.generator_subscribers(
   line_id text, line_name text, payment_status text not null,
   amount_due bigint not null check(amount_due>=0), amount_paid bigint not null,
   joining_date date, last_payment_date date, updated_at timestamptz not null default clock_timestamp(),
+  is_exempted boolean not null default false,
   primary key(generator_id,id), unique(generator_id,code)
 );
 create table public.generator_invoices(
