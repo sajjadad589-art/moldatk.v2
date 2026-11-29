@@ -272,7 +272,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         if (pending == null) {
           message = 'لا يوجد طلب إضافة معلق.';
         } else {
-          if (!mounted || !_foreground ||
+          if (!mounted ||
+              !_foreground ||
               _session.account?.userId != account.userId ||
               _session.account?.generatorId != account.generatorId) {
             return;
@@ -298,7 +299,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
               ],
             ),
           );
-          if (!mounted || !_foreground || confirmed != true ||
+          if (!mounted ||
+              !_foreground ||
+              confirmed != true ||
               _session.account?.userId != account.userId ||
               _session.account?.generatorId != account.generatorId) {
             return;
@@ -497,7 +500,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                   options: _draftOptions!,
                   verify: _loadDraft,
                   enabled: !_session.busy && !_paymentBusy,
-                  onSave: StagingPaymentRpc.createEnabled &&
+                  onSave:
+                      StagingPaymentRpc.createEnabled &&
                           account.role == OperatorRole.owner
                       ? _saveSubscriber
                       : null,
@@ -552,10 +556,12 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
               OutlinedButton.icon(
                 onPressed: _session.busy ? null : _openDraft,
                 icon: const Icon(Icons.person_add_outlined),
-                label: Text(StagingPaymentRpc.createEnabled &&
-                    account.role == OperatorRole.owner
-                    ? 'إضافة مشترك — اختبار'
-                    : 'إضافة مشترك — معاينة'),
+                label: Text(
+                  StagingPaymentRpc.createEnabled &&
+                          account.role == OperatorRole.owner
+                      ? 'إضافة مشترك — اختبار'
+                      : 'إضافة مشترك — معاينة',
+                ),
               ),
             ],
             TextButton(

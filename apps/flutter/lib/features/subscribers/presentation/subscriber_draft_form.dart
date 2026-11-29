@@ -192,7 +192,11 @@ class _SubscriberDraftFormState extends State<SubscriberDraftForm> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(widget.onSave == null ? 'إضافة مشترك — معاينة فقط' : 'إضافة مشترك — اختبار'),
+          Text(
+            widget.onSave == null
+                ? 'إضافة مشترك — معاينة فقط'
+                : 'إضافة مشترك — اختبار',
+          ),
           _field('اسم المشترك', _name),
           _field('كود المشترك', _code),
           _field('رقم الهاتف', _phone, keyboard: TextInputType.phone),
