@@ -22,6 +22,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Test isolated staging acceptance utility (no network)
+        run: python3 -m unittest discover -s tool -p test_staging_readonly_acceptance.py
       - name: Install pinned Flutter
         run: |
           git clone --depth 1 --branch 3.38.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
