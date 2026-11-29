@@ -65,3 +65,59 @@ jobs:
       - name: Verify committed formatting
         if: always()
         run: git diff --exit-code -- lib test
+
+  android-launch-smoke:
+    needs: android-debug
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: moldatk-flutter-m01-debug
+          path: smoke-artifact
+      - name: Verify downloaded APK checksum
+        working-directory: smoke-artifact
+        run: |
+          set -euo pipefail
+          expected="$(cut -d ' ' -f1 app-debug.apk.sha256)"
+          printf '%s  app-debug.apk\n' "$expected" | sha256sum -c -
+      - name: Install and launch isolated APK on Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm || { echo "KVM unavailable; device smoke not verified"; exit 1; }
+          sudo chmod a+rw /dev/kvm
+          sdkmanager --install "emulator" "system-images;android-34;google_apis;x86_64" "platform-tools"
+          echo no | avdmanager create avd --force -n moldatk_ci -k "system-images;android-34;google_apis;x86_64"
+          "$ANDROID_HOME/emulator/emulator" -avd moldatk_ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/moldatk-emulator.log" 2>&1 &
+          trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+          timeout 300 adb wait-for-device
+          for i in $(seq 1 120); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb logcat -c
+          adb install smoke-artifact/app-debug.apk
+          adb shell am start -W -n com.mwaldatk.app.dev/com.mwaldatk.app.MainActivity | tee "$RUNNER_TEMP/moldatk-launch.log"
+          grep -F 'Status: ok' "$RUNNER_TEMP/moldatk-launch.log"
+          sleep 8
+          adb shell pidof com.mwaldatk.app.dev
+          adb shell dumpsys activity activities > "$RUNNER_TEMP/moldatk-activities.log"
+          grep -E '(mResumedActivity|topResumedActivity).*com\.mwaldatk\.app\.dev/' "$RUNNER_TEMP/moldatk-activities.log"
+          adb logcat -b crash -d > "$RUNNER_TEMP/moldatk-crash.log"
+          if grep -F 'Process: com.mwaldatk.app.dev' "$RUNNER_TEMP/moldatk-crash.log"; then
+            echo "App crashed"; exit 1
+          fi
+      - name: Upload launch diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: moldatk-android-launch-diagnostics
+          path: |
+            ${{ runner.temp }}/moldatk-emulator.log
+            ${{ runner.temp }}/moldatk-launch.log
+            ${{ runner.temp }}/moldatk-activities.log
+            ${{ runner.temp }}/moldatk-crash.log
+          if-no-files-found: ignore

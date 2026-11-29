@@ -34,17 +34,14 @@ class BootstrapScreen extends ConsumerWidget {
                   ),
                   Text('البيئة: $environment'),
                   const SizedBox(height: 12),
-                  Text(
-                    switch (config.environment) {
-                      AppEnvironment.development =>
-                        'نسخة هندسية داخلية. لا تتصل ببيانات المشتركين.',
-                      AppEnvironment.staging =>
-                        'إعدادات السيرفر التجريبي غير مكتملة أو غير صالحة.',
-                      AppEnvironment.production =>
-                        'الإطلاق الرسمي غير معتمد. الاتصال بالإنتاج معطل.',
-                    },
-                    textAlign: TextAlign.center,
-                  ),
+                  Text(switch (config.environment) {
+                    AppEnvironment.development =>
+                      'نسخة هندسية داخلية. لا تتصل ببيانات المشتركين.',
+                    AppEnvironment.staging =>
+                      'إعدادات السيرفر التجريبي غير مكتملة أو غير صالحة.',
+                    AppEnvironment.production =>
+                      'الإطلاق الرسمي غير معتمد. الاتصال بالإنتاج معطل.',
+                  }, textAlign: TextAlign.center),
                   if (config.environment == AppEnvironment.development) ...[
                     const SizedBox(height: 24),
                     const SunmiDiagnosticPanel(),

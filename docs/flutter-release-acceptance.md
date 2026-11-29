@@ -42,3 +42,7 @@ Generated Android variants use com.mwaldatk.app.dev, and release generation is d
 - Run 46278251429 at 85a4883b0804a30e0858cd1562f6ef1778cf8736: full CI success including package identity and APK signature verification.
 - Run 46278500978 at a0d5e82f1a2d2a2f756b9517f55f0dafa514438a: analysis, 165 tests, APK build, APK identity/signature and artifact upload passed; committed formatting failed on two constructor layouts in sunmi_printer_discovery_test.dart. Applied the CI formatter's exact correction in the next commit; re-verification required.
 - No physical printer output verified. A debug APK is not a signed production AAB. The release gate remains closed.
+
+## Android runtime smoke gate
+
+CI now includes an independent emulator job after successful debug build/formatting. It verifies the downloaded checksum, installs the isolated APK, launches the activity, checks its foreground state and process survival, and collects crash/launch diagnostics. No network credentials, real subscriber data, or physical printing. The first emulator run is pending; emulator boot/runtime acceptance does not replace device or hosted staging tests.

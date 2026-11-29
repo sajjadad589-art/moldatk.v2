@@ -24,9 +24,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('production stays locked and exposes no printer', (
-    tester,
-  ) async {
+  testWidgets('production stays locked and exposes no printer', (tester) async {
     await tester.pumpWidget(app(AppEnvironment.production));
     await tester.pumpAndSettle();
     expect(
