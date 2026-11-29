@@ -1,0 +1,3 @@
+# Paid-invoice repricing safety gate
+
+Legacy repricing caps paid amount at a reduced charge; Flutter must not replicate a reduction of recorded cash. Until a separate adjustment/credit and reversal-compatible policy is implemented and verified, accounts with payment history must remain blocked for same-month repricing. The existing reversal endpoint compares the complete original ledger and must not be weakened to allow price changes after payment without a versioned adjustment model. A new month can use different rates without rewriting past charges. No production change. Hardware and hosted acceptance remain mandatory.
