@@ -4,6 +4,7 @@ import 'dart:io';
 import '../../auth/data/staging_config.dart';
 import '../../auth/domain/operator_account.dart';
 import '../domain/payment_command.dart';
+import '../domain/payment_reversal_command.dart';
 import '../../subscribers/domain/subscriber_profile_command.dart';
 import '../../subscribers/domain/subscriber_create_intent.dart';
 import '../../subscribers/domain/subscriber_line_command.dart';
@@ -90,6 +91,25 @@ class StagingPaymentRpc {
     command.assertAccount(account);
     return _request(
       'flutter_stage_move_subscriber_line_v1',
+      command.headers,
+      command.arguments,
+      accessToken,
+    );
+  }
+
+  static const reversalEnabled = bool.fromEnvironment(
+    'ENABLE_STAGING_REVERSAL_RPC',
+  );
+
+  Future<Object?> reversePayment({
+    required OperatorAccount account,
+    required PaymentReversalCommand command,
+    required String accessToken,
+  }) async {
+    if (!reversalEnabled) throw StateError('Staging reversal RPC disabled');
+    command.assertAccount(account);
+    return _request(
+      'flutter_stage_reverse_payment_v1',
       command.headers,
       command.arguments,
       accessToken,

@@ -90,6 +90,51 @@ class PaymentReversalCommand {
     );
   }
 
+  Map<String, Object?> toRecoveryJson() => Map.unmodifiable({
+    'v': 1,
+    'original': original.toRecoveryJson(),
+    'payload': payload,
+  });
+
+  /// Restoration never grants authorization to dispatch.
+  factory PaymentReversalCommand.restore(
+    Object? value, {
+    required OperatorAccount account,
+  }) {
+    if (value is! Map ||
+        value['v'] != 1 ||
+        value['payload'] is! Map) {
+      throw const FormatException('Invalid stored reversal');
+    }
+    final original = PaymentCommand.restore(
+      value['original'],
+      account: account,
+    );
+    final p = value['payload'] as Map;
+    final id = p['requestId'];
+    final reason = p['reason'];
+    final version = p['expectedUpdatedAt'];
+    if (p.length != 4 ||
+        id is! String ||
+        !RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        ).hasMatch(id) ||
+        p['paymentId'] != 'flutter-pay-${original.payload['requestId']}' ||
+        reason is! String ||
+        reason.trim() != reason ||
+        reason.isEmpty ||
+        reason.runes.length > 500 ||
+        version is! String ||
+        DateTime.tryParse(version) == null ||
+        !RegExp(r'(Z|[+-]\d{2}:\d{2})$').hasMatch(version)) {
+      throw const FormatException('Invalid stored reversal payload');
+    }
+    return PaymentReversalCommand._(
+      original,
+      Map.unmodifiable(Map<String, Object?>.from(p)),
+    );
+  }
+
   Map<String, String> get headers => original.headers;
 
   Map<String, Object?> get arguments => Map.unmodifiable({

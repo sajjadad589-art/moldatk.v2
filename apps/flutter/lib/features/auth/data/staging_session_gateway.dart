@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../payments/data/staging_payment_rpc.dart';
 import '../../payments/domain/payment_command.dart';
+import '../../payments/domain/payment_reversal_command.dart';
 import '../../subscribers/data/subscriber_detail_reader.dart';
 import '../../subscribers/data/subscriber_draft_reader.dart';
 import '../../subscribers/data/subscriber_reader.dart';
@@ -366,6 +367,31 @@ class StagingSessionGateway implements SessionGateway {
     if (!identical(client, _client) ||
         client.auth.currentUser?.id != account.userId) {
       throw StateError('Line session changed');
+    }
+    return value;
+  }
+
+  Future<Object?> reversePayment(
+    OperatorAccount account,
+    PaymentReversalCommand command,
+  ) async {
+    command.assertAccount(account);
+    final client = _client;
+    final session = client?.auth.currentSession;
+    if (client == null ||
+        session == null ||
+        session.isExpired ||
+        session.user.id != account.userId) {
+      throw StateError('Reversal session unavailable');
+    }
+    final value = await StagingPaymentRpc(_config).reversePayment(
+      account: account,
+      command: command,
+      accessToken: session.accessToken,
+    );
+    if (!identical(client, _client) ||
+        client.auth.currentUser?.id != account.userId) {
+      throw StateError('Reversal session changed');
     }
     return value;
   }
