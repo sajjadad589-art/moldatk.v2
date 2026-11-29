@@ -9,3 +9,5 @@ The device build is deliberately separate from the simulator build. Only changes
 ## First build result
 
 Run 46309040640: analysis and all 177 Flutter tests passed; physical iOS release compilation succeeded (19.6 MB Runner.app). Packaging stopped because Apple's lipo interprets the input path after -verify_arch as an architecture name. Corrected the command to put the binary before -verify_arch. Device platform validation, IPA archive upload, and local signing/install remain unverified.
+
+Run 46316268352 rejected workflow syntax before allocating a runner. Restored the known runnable workflow from 42e7030, applied the lipo input-first fix and an anchored platform check using literal replacement, and verified no duplicated artifact steps. New packaging run required.
