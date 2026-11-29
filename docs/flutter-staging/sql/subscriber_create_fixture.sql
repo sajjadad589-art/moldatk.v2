@@ -118,6 +118,10 @@ create table public.generator_cashbox_entries(
  sequence bigint generated always as identity, generator_id uuid, source_id text,
  occurred_at timestamptz not null, amount bigint not null, unique(generator_id,source_id)
 );
+create table public.generator_cashbox_resets(
+ generator_id uuid not null, request_id uuid not null, reset_at timestamptz not null,
+ baseline_sequence bigint not null, primary key(generator_id,request_id)
+);
 create function public.fixture_capture_cash() returns trigger language plpgsql as $$
 begin
  if new.category in ('payment','cancellation') then

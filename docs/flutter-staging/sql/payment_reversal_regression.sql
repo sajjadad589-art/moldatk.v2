@@ -123,6 +123,22 @@ begin
  pid:=response->>'paymentId';
  reversal:=jsonb_build_object('requestId','abababab-0000-4000-8000-abababababab',
    'paymentId',pid,'reason','Fixture refund','expectedUpdatedAt',(select updated_at from generator_subscribers where id=sid));
+ -- Reset baseline excludes the original payment. Reversal must not deduct
+ -- that old money from the newly reset cashbox.
+ insert into generator_cashbox_resets(generator_id,request_id,reset_at,baseline_sequence)
+ select generator_id,'cccccccc-cccc-4ccc-8ccc-cccccccccccc',clock_timestamp(),sequence
+ from generator_cashbox_entries where source_id=pid;
+ caught:=false;
+ begin
+   perform moldatk_private.flutter_reverse_payment_v1(reversal,0);
+ exception when others then
+   if sqlerrm<>'payment_precedes_cashbox_reset' then raise; end if;
+   caught:=true;
+ end;
+ if not caught or (select count(*) from generator_cashbox_entries)<>1
+   or (select amount_due from generator_subscribers where id=sid)<>40000
+ then raise exception 'cashbox reset reversal guard failed'; end if;
+ delete from generator_cashbox_resets;
  perform set_config('fixture.fail_invoice','yes',true);
  caught:=false;
  begin

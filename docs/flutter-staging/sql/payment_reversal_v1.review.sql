@@ -52,6 +52,10 @@ begin
      raise exception 'payment_already_reversed'; end if;
    return prior.receipt||jsonb_build_object('replayed',true);
  end if;
+ -- Match the legacy cashbox reset/capture lock. Refuse cancellation of
+ -- money already excluded by the latest reset baseline. Existing confirmed
+ -- reversal replays returned above do not create another cashbox entry.
+ perform pg_advisory_xact_lock(hashtextextended(gid::text,71632));
  select * into strict original from moldatk_private.flutter_payment_requests where generator_id=gid and payment_id=pid;
  if original.epoch<>epoch_now then raise exception 'MOLDATK_STALE_SYNC_EPOCH'; end if;
  select * into strict pay from public.generator_payments where generator_id=gid and id=pid for update;
@@ -59,6 +63,13 @@ begin
  if pay.subscriber_id<>sid or pay.amount is distinct from (original.receipt->>'amountIqd')::bigint
     or not exists(select 1 from public.generator_cashbox_entries where generator_id=gid and source_id=pid and amount=pay.amount)
     then raise exception 'original_payment_mismatch'; end if;
+ if exists (
+   select 1 from (
+     select baseline_sequence,reset_at from public.generator_cashbox_resets
+     where generator_id=gid order by reset_at desc,request_id desc limit 1
+   ) r join public.generator_cashbox_entries c on c.generator_id=gid and c.source_id=pid
+   where c.sequence<=r.baseline_sequence or c.occurred_at<=r.reset_at
+ ) then raise exception 'payment_precedes_cashbox_reset'; end if;
  select * into strict sub from public.generator_subscribers where generator_id=gid and id=sid for update;
  if sub.updated_at is distinct from (p_command->>'expectedUpdatedAt')::timestamptz then raise exception 'subscriber_changed'; end if;
  -- Never reverse a receipt after a later collection or independent ledger change.
