@@ -49,6 +49,31 @@ class PendingPaymentStore {
   Future<PaymentCommand?> load(OperatorAccount account) =>
       _exclusive(() => _read(account));
 
+  /// Historical archive only. Current server status is still required.
+  Future<PaymentCommand?> readArchivedCommand(
+    OperatorAccount account,
+    String requestId,
+  ) => _exclusive(() async {
+    if (!RegExp(
+      r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+    ).hasMatch(requestId)) {
+      throw const FormatException('Invalid archived request id');
+    }
+    final raw = await _storage.read('${_key(account)}.receipt.$requestId');
+    if (raw == null) return null;
+    if (raw.length > 256000) {
+      throw const FormatException('Receipt archive too large');
+    }
+    final value = jsonDecode(raw);
+    if (value is! Map) throw const FormatException('Invalid receipt archive');
+    final command = PaymentCommand.restore(value['command'], account: account);
+    if (command.payload['requestId'] != requestId) {
+      throw const FormatException('Archive request mismatch');
+    }
+    VerifiedPaymentReceipt.decode(value['receipt'], command: command);
+    return command;
+  });
+
   /// Start a new collection only when no unresolved request exists.
   /// Unlike stage(), even an identical pending request is not a new payment.
   Future<void> stageNew(OperatorAccount account, PaymentCommand command) =>
