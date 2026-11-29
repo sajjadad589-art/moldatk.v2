@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/storage/encrypted_subscriber_cache.dart';
+import '../../../core/storage/local_subscriber_cache_file.dart';
+import '../../subscribers/data/subscriber_snapshot_sync.dart';
 import '../../payments/data/pending_payment_store.dart';
 import '../../payments/data/pending_reversal_store.dart';
 import '../../payments/data/staging_payment_rpc.dart';
@@ -47,6 +50,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   late final SubscriberCreationCoordinator _creation;
   late final PendingReversalStore _pendingReversal;
   late final PaymentReversalCoordinator _reversal;
+  late final LocalSubscriberCacheFile _cacheFile;
+  CachedSubscriberSnapshot? _historicalSnapshot;
+  static const _cacheEnabled = bool.fromEnvironment('ENABLE_STAGING_LOCAL_CACHE');
   bool _paymentBusy = false;
   String? _paymentMessage;
   final _form = GlobalKey<FormState>();
@@ -99,6 +105,10 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _pendingReversal,
       _gateway.reversePayment,
     );
+    _cacheFile = LocalSubscriberCacheFile(
+      widget.config,
+      const PlatformSecretStorage(),
+    );
     _session.addListener(_changed);
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -124,9 +134,61 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       if (_session.phase == SessionPhase.signedOut) _paymentMessage = null;
       if (_session.phase != SessionPhase.active &&
           _session.phase != SessionPhase.checking) {
+        _historicalSnapshot = null;
         _showSubscribers = false;
         _selectedSubscriberId = null;
         _clearDraft();
+      }
+    });
+  }
+
+  bool get _canCache =>
+      _cacheEnabled &&
+      _foreground &&
+      !_session.busy &&
+      !_paymentBusy &&
+      _session.account?.role == OperatorRole.owner;
+
+  Future<void> _runCache({required bool refresh}) async {
+    if (!_canCache) return;
+    final account = _session.account!;
+    setState(() {
+      _paymentBusy = true;
+      _paymentMessage = null;
+      _historicalSnapshot = null;
+      _showSubscribers = false;
+      _selectedSubscriberId = null;
+      _clearDraft();
+    });
+    CachedSubscriberSnapshot? result;
+    String message;
+    try {
+      result = await _cacheFile.use((cache) async {
+        final sync = SubscriberSnapshotSync(
+          _session,
+          cache,
+          _gateway.readCreationEpoch,
+          (account, cursor, size) => _gateway.readSubscribers(
+            account,
+            cursor,
+            pageSize: size,
+          ),
+        );
+        if (refresh) await sync.refresh();
+        return sync.readHistorical();
+      });
+      message = result == null
+          ? 'لا توجد نسخة محلية صالحة.'
+          : 'تم التحقق من النسخة المحلية: ${result.subscribers.length} مشترك.';
+    } catch (_) {
+      message = 'تعذر التحقق من النسخة المحلية. لم يتم تفعيل العمل دون اتصال.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _paymentBusy = false;
+      if (_sameVisibleOwner(account)) {
+        _historicalSnapshot = result;
+        _paymentMessage = message;
       }
     });
   }
@@ -578,6 +640,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         state == AppLifecycleState.detached) {
       setState(() {
         _foreground = false;
+        _historicalSnapshot = null;
         _showSubscribers = false;
         _selectedSubscriberId = null;
         _clearDraft();
@@ -701,7 +764,34 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                 label: const Text('استعادة طلب إلغاء معلق'),
               ),
             ],
-            if (_showDraft) ...[
+            if (_cacheEnabled && account.role == OperatorRole.owner) ...[
+              OutlinedButton.icon(
+                onPressed: _canCache ? () => _runCache(refresh: true) : null,
+                icon: const Icon(Icons.sync),
+                label: const Text('مزامنة نسخة محلية مشفرة'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _canCache ? () => _runCache(refresh: false) : null,
+                icon: const Icon(Icons.storage),
+                label: const Text('عرض النسخة المحلية'),
+              ),
+            ],
+            if (_historicalSnapshot != null) ...[
+              OutlinedButton(
+                onPressed: () => setState(() => _historicalSnapshot = null),
+                child: const Text('إغلاق النسخة المحلية'),
+              ),
+              Text('نسخة تاريخية فقط — ليست بيانات مباشرة.'),
+              Text('وقت الحفظ: ${_historicalSnapshot!.capturedAt.toLocal()}'),
+              Text('عدد المشتركين: ${_historicalSnapshot!.subscribers.length}'),
+              for (final sub in _historicalSnapshot!.subscribers.take(50))
+                ListTile(
+                  title: Text(sub.name),
+                  subtitle: Text('${sub.code} — ${sub.amperes} أمبير'),
+                ),
+              if (_historicalSnapshot!.subscribers.length > 50)
+                const Text('يتم عرض أول 50 مشتركاً من النسخة المحلية.'),
+            ] else if (_showDraft) ...[
               OutlinedButton(
                 onPressed: _paymentBusy ? null : () => setState(_clearDraft),
                 child: const Text('الرجوع'),

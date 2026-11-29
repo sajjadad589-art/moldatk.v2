@@ -1,0 +1,3 @@
+# M05 persistent device cache
+
+Adds a private SQLite file in application support storage and a 256-bit key in platform secure storage. Reopens the same file per operation; refuses missing key for existing file. Android template already disables backup. Owner-only staging cache actions require ENABLE_STAGING_LOCAL_CACHE=true (off by default), fresh online authorization and epoch validation. Displays historical first 50 entries and full count, not a live or offline financial view. Clears displayed snapshot on background or denial. Direct SQLite retained; no financial offline permissions. A disk-reopen and missing-key test is added. CI/device testing pending; no hosted staging or production changes.
