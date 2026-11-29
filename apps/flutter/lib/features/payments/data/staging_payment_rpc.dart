@@ -12,6 +12,7 @@ import '../../subscribers/domain/subscriber_create_intent.dart';
 import '../../subscribers/domain/subscriber_line_command.dart';
 import '../../subscribers/domain/subscriber_service_command.dart';
 import '../../settings/domain/month_activation_command.dart';
+import '../../settings/domain/initial_tariff_command.dart';
 
 enum PaymentRpcOperation { collect, status }
 
@@ -232,6 +233,25 @@ class StagingPaymentRpc {
     command.assertAccount(account);
     return _request(
       'flutter_stage_activate_month_v1',
+      command.headers,
+      command.arguments,
+      accessToken,
+    );
+  }
+
+  static const initialTariffEnabled = bool.fromEnvironment(
+    'ENABLE_STAGING_INITIAL_TARIFF_RPC',
+  );
+
+  Future<Object?> initialTariff({
+    required OperatorAccount account,
+    required InitialTariffCommand command,
+    required String accessToken,
+  }) async {
+    if (!initialTariffEnabled) throw StateError('Initial tariff disabled');
+    command.assertAccount(account);
+    return _request(
+      'flutter_stage_initial_tariff_v1',
       command.headers,
       command.arguments,
       accessToken,
