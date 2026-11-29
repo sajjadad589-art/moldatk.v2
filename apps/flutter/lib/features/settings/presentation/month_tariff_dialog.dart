@@ -5,7 +5,11 @@ import '../../subscribers/domain/subscriber_draft.dart';
 import '../domain/month_activation_command.dart';
 
 class MonthTariffDialog extends StatefulWidget {
-  const MonthTariffDialog({required this.account, required this.options, super.key});
+  const MonthTariffDialog({
+    required this.account,
+    required this.options,
+    super.key,
+  });
 
   final OperatorAccount account;
   final SubscriberDraftContext options;
@@ -24,12 +28,23 @@ class _MonthTariffDialogState extends State<MonthTariffDialog> {
   void initState() {
     super.initState();
     for (final tier in widget.options.tiers) {
-      final matches = widget.options.history.where((item) =>
-          item.tierId == tier.id && item.tariff.monthId == widget.options.currentMonth);
-      final rate = matches.length == 1 ? matches.single.tariff.pricePerAmpere.toString() : '';
-      final fee = matches.length == 1 ? matches.single.tariff.fixedFee.toString() : '';
-      _rate[tier.id] = TextEditingController(text: tier.type == 'free' ? '0' : rate);
-      _fee[tier.id] = TextEditingController(text: tier.type == 'free' ? '0' : fee);
+      final matches = widget.options.history.where(
+        (item) =>
+            item.tierId == tier.id &&
+            item.tariff.monthId == widget.options.currentMonth,
+      );
+      final rate = matches.length == 1
+          ? matches.single.tariff.pricePerAmpere.toString()
+          : '';
+      final fee = matches.length == 1
+          ? matches.single.tariff.fixedFee.toString()
+          : '';
+      _rate[tier.id] = TextEditingController(
+        text: tier.type == 'free' ? '0' : rate,
+      );
+      _fee[tier.id] = TextEditingController(
+        text: tier.type == 'free' ? '0' : fee,
+      );
     }
   }
 
@@ -80,7 +95,9 @@ class _MonthTariffDialogState extends State<MonthTariffDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text('الشهر الحالي: ${widget.options.currentMonth}'),
-              const Text('إدخال الأسعار لا يصدر فواتير. سيتم الاحتساب من السيرفر أولاً.'),
+              const Text(
+                'إدخال الأسعار لا يصدر فواتير. سيتم الاحتساب من السيرفر أولاً.',
+              ),
               for (final tier in widget.options.tiers) ...[
                 const Divider(),
                 Text(tier.name, style: Theme.of(context).textTheme.titleMedium),
@@ -88,26 +105,38 @@ class _MonthTariffDialogState extends State<MonthTariffDialog> {
                   controller: _rate[tier.id],
                   readOnly: tier.type == 'free',
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'سعر الأمبير بالدينار'),
-                  validator: (value) => _validate(value, positive: tier.type != 'free'),
+                  decoration: const InputDecoration(
+                    labelText: 'سعر الأمبير بالدينار',
+                  ),
+                  validator: (value) =>
+                      _validate(value, positive: tier.type != 'free'),
                 ),
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _fee[tier.id],
                   readOnly: tier.type == 'free',
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'الرسم الثابت بالدينار'),
+                  decoration: const InputDecoration(
+                    labelText: 'الرسم الثابت بالدينار',
+                  ),
                   validator: (value) => _validate(value, positive: false),
                 ),
               ],
-              if (_failed) const Text('تعذر مطابقة فئات التسعيرة. راجع الإعدادات.'),
+              if (_failed)
+                const Text('تعذر مطابقة فئات التسعيرة. راجع الإعدادات.'),
             ],
           ),
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('رجوع')),
-        FilledButton(onPressed: _submit, child: const Text('احتساب من السيرفر')),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('رجوع'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('احتساب من السيرفر'),
+        ),
       ],
     );
   }
@@ -115,7 +144,10 @@ class _MonthTariffDialogState extends State<MonthTariffDialog> {
 
 class MonthBillingConfirmation extends StatelessWidget {
   const MonthBillingConfirmation({
-    required this.preview, required this.canActivate, this.retry = false, super.key,
+    required this.preview,
+    required this.canActivate,
+    this.retry = false,
+    super.key,
   });
 
   final MonthBillingPreview preview;
@@ -125,7 +157,9 @@ class MonthBillingConfirmation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(retry ? 'استعادة اعتماد الشهر' : 'معاينة شهر ${preview.month}'),
+      title: Text(
+        retry ? 'استعادة اعتماد الشهر' : 'معاينة شهر ${preview.month}',
+      ),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -138,24 +172,35 @@ class MonthBillingConfirmation extends StatelessWidget {
             Text('الخصومات: ${preview.discounts} د.ع'),
             Text('الدين المرحل: ${preview.carried} د.ع'),
             const Divider(),
-            Text('إجمالي الدين المتوقع: ${preview.outstanding} د.ع',
-              style: Theme.of(context).textTheme.titleMedium),
-            Text(retry
-              ? 'إعادة الطلب الأصلي قد تنفذ الاعتماد إذا لم يتم سابقاً.'
-              : 'سيصدر الاعتماد فاتورة لكل مشترك دون قبض نقدي أو تعديل الفواتير السابقة.'),
+            Text(
+              'إجمالي الدين المتوقع: ${preview.outstanding} د.ع',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            Text(
+              retry
+                  ? 'إعادة الطلب الأصلي قد تنفذ الاعتماد إذا لم يتم سابقاً.'
+                  : 'سيصدر الاعتماد فاتورة لكل مشترك دون قبض نقدي أو تعديل الفواتير السابقة.',
+            ),
             if (preview.zeroCharge > 0)
               const Text('توجد فواتير صفرية تحتاج مراجعة.'),
             if (!canActivate)
-              const Text('المعاينة فقط متاحة. الاعتماد معطل أو الشهر لم يبدأ بعد.'),
+              const Text(
+                'المعاينة فقط متاحة. الاعتماد معطل أو الشهر لم يبدأ بعد.',
+              ),
           ],
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context,false), child: const Text('إغلاق')),
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('إغلاق'),
+        ),
         if (canActivate)
           FilledButton(
-            onPressed: () => Navigator.pop(context,true),
-            child: Text(retry ? 'استعادة الطلب الأصلي' : 'تأكيد إصدار الفواتير'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(
+              retry ? 'استعادة الطلب الأصلي' : 'تأكيد إصدار الفواتير',
+            ),
           ),
       ],
     );

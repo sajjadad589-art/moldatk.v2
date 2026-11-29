@@ -260,7 +260,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
           message = 'استعد اعتماد الشهر المعلق أولاً.';
           return;
         }
-        final options = await _session.readAuthorized(_gateway.readDraftOptions);
+        final options = await _session.readAuthorized(
+          _gateway.readDraftOptions,
+        );
         if (!mounted || !_sameVisibleOwner(account)) return;
         if (!options.hasPricing) {
           message = 'لا توجد تسعيرة نشطة. إنشاء أول تسعيرة غير متاح بعد.';
@@ -276,18 +278,20 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         );
         if (!mounted || !_sameVisibleOwner(account)) return;
         final now = DateTime.now().toUtc().add(const Duration(hours: 3));
-        final todayMonth = '${now.year}-${now.month.toString().padLeft(2, '0')}';
-        final allowed = StagingPaymentRpc.monthActivationEnabled &&
+        final todayMonth =
+            '${now.year}-${now.month.toString().padLeft(2, '0')}';
+        final allowed =
+            StagingPaymentRpc.monthActivationEnabled &&
             preview.zeroCharge == 0 &&
             preview.month.compareTo(todayMonth) <= 0;
         final confirmed = await showDialog<bool>(
           context: context,
-          builder: (_) => MonthBillingConfirmation(
-            preview: preview,
-            canActivate: allowed,
-          ),
+          builder: (_) =>
+              MonthBillingConfirmation(preview: preview, canActivate: allowed),
         );
-        if (!_sameVisibleOwner(account) || confirmed != true || !allowed) return;
+        if (!_sameVisibleOwner(account) || confirmed != true || !allowed) {
+          return;
+        }
         command = MonthActivationCommand.prepare(account, preview);
       }
       if (retry) {
@@ -295,10 +299,12 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       } else {
         await _monthActivation.save(command);
       }
-      message = 'تم تأكيد اعتماد شهر ${command.preview.month}. '
+      message =
+          'تم تأكيد اعتماد شهر ${command.preview.month}. '
           'أعد قراءة الحسابات والتسعيرة الحالية.';
     } catch (_) {
-      message = 'تعذر تأكيد معاينة أو اعتماد الشهر. '
+      message =
+          'تعذر تأكيد معاينة أو اعتماد الشهر. '
           'راجع الطلب المعلق قبل إنشاء اعتماد جديد.';
     } finally {
       if (mounted) {
@@ -1713,7 +1719,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                   label: 'استعادة اعتماد الشهر',
                   description: 'إعادة الطلب الأصلي فقط',
                   icon: Icons.restore,
-                  onPressed: _canActivateMonth ? () => _runMonth(retry: true) : null,
+                  onPressed: _canActivateMonth
+                      ? () => _runMonth(retry: true)
+                      : null,
                 ),
               if (StagingPaymentRpc.serviceEnabled)
                 OperationAction(
@@ -1773,7 +1781,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                   label: 'تسعيرة الشهر الجديد',
                   description: 'معاينة الاستحقاق قبل الاعتماد',
                   icon: Icons.calendar_month_outlined,
-                  onPressed: _canPreviewMonth ? () => _runMonth(retry: false) : null,
+                  onPressed: _canPreviewMonth
+                      ? () => _runMonth(retry: false)
+                      : null,
                 ),
               OperationAction(
                 label: 'التسعيرات والكابينات',
