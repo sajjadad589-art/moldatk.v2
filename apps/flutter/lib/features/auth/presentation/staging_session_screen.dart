@@ -10,6 +10,8 @@ import '../../cashbox/data/pending_cashbox_reset_store.dart';
 import '../../reports/domain/monthly_report.dart';
 import 'operations_dashboard.dart';
 import 'generator_settings_overview.dart';
+import '../../settings/domain/line_settings_command.dart';
+import '../../settings/presentation/line_settings_dialog.dart';
 import '../../printing/data/sunmi_printer_discovery.dart';
 import '../../printing/domain/confirmed_receipt_payload.dart';
 import '../../../core/storage/local_subscriber_cache_file.dart';
@@ -211,6 +213,75 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
           _paymentBusy = false;
           if (_sameVisibleOwner(account)) {
             _settingsOverview = options;
+            _paymentMessage = message;
+          }
+        });
+      }
+    }
+  }
+
+  Future<void> _editLineSettings(SubscriberLineOption? line) async {
+    final account = _session.account;
+    final options = _settingsOverview;
+    if (!StagingPaymentRpc.lineSettingsEnabled ||
+        account == null ||
+        account.role != OperatorRole.owner ||
+        options == null ||
+        !_foreground ||
+        _session.busy ||
+        _paymentBusy) {
+      return;
+    }
+    setState(() {
+      _paymentBusy = true;
+      _paymentMessage = null;
+    });
+    SubscriberDraftContext? refreshed;
+    String? message;
+    try {
+      final command = await showDialog<LineSettingsCommand>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => LineSettingsDialog(
+          account: account,
+          options: options,
+          line: line,
+        ),
+      );
+      if (!_sameVisibleOwner(account) || command == null) return;
+      // Recheck authorization and all pending financial operations before
+      // dispatch. The server validates the optimistic version and live load.
+      await _session.writeAuthorized((verified) async {
+        command.assertAccount(verified);
+        if (await _pendingPayments.load(verified) != null ||
+            await _pendingCreation.load(verified) != null ||
+            await _pendingReversal.load(verified) != null ||
+            await _pendingReset.load(verified) != null) {
+          throw StateError('Unresolved operation');
+        }
+        final reply = await _gateway.saveLineSettings(verified, command);
+        command.verifyReceipt(reply);
+      });
+      message = 'تم حفظ الكابينة في الاختبار دون تغيير الحسابات المالية.';
+      try {
+        final next = await _session.readAuthorized(_gateway.readDraftOptions);
+        if (next.actorId != account.userId ||
+            next.generatorId != account.generatorId ||
+            next.syncEpoch == null) {
+          throw StateError('Settings scope changed');
+        }
+        refreshed = next;
+      } catch (_) {
+        message = 'تم الحفظ، لكن تعذر تحديث قائمة الكابينات.';
+      }
+    } catch (_) {
+      message = 'تعذر تأكيد الحفظ. أعد قراءة الكابينات قبل أي محاولة جديدة.';
+    } finally {
+      if (mounted) {
+        setState(() {
+          _paymentBusy = false;
+          if (_sameVisibleOwner(account) && message != null) {
+            _settingsOverview = refreshed;
             _paymentMessage = message;
           }
         });
@@ -1173,7 +1244,13 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                     : () => setState(() => _settingsOverview = null),
                 child: const Text('الرجوع'),
               ),
-              GeneratorSettingsOverview(options: _settingsOverview!),
+              GeneratorSettingsOverview(
+                options: _settingsOverview!,
+                enabled: !_session.busy && !_paymentBusy,
+                onEditLine: StagingPaymentRpc.lineSettingsEnabled
+                    ? _editLineSettings
+                    : null,
+              ),
             ] else if (_monthlyReport != null) ...[
               OutlinedButton(
                 onPressed: () => setState(() => _monthlyReport = null),

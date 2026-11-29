@@ -4,7 +4,15 @@ import '../../subscribers/domain/subscriber_draft.dart';
 
 /// Historical observation of the verified options, not a tariff editor.
 class GeneratorSettingsOverview extends StatelessWidget {
-  const GeneratorSettingsOverview({required this.options, super.key});
+  const GeneratorSettingsOverview({
+    required this.options,
+    this.onEditLine,
+    this.enabled = true,
+    super.key,
+  });
+
+  final ValueChanged<SubscriberLineOption?>? onEditLine;
+  final bool enabled;
 
   final SubscriberDraftContext options;
 
@@ -54,6 +62,12 @@ class GeneratorSettingsOverview extends StatelessWidget {
           'الكابينات المسجلة (${options.lines.length})',
           style: Theme.of(context).textTheme.titleLarge,
         ),
+        if (onEditLine != null)
+          OutlinedButton.icon(
+            onPressed: enabled ? () => onEditLine!(null) : null,
+            icon: const Icon(Icons.add),
+            label: const Text('إضافة كابينة'),
+          ),
         if (options.lines.isEmpty)
           const Text('لا توجد كابينات مسجلة.')
         else
@@ -62,6 +76,13 @@ class GeneratorSettingsOverview extends StatelessWidget {
               child: ListTile(
                 leading: const Icon(Icons.electrical_services_outlined),
                 title: Text(line.name),
+                trailing: onEditLine != null && line.metadata != null
+                    ? IconButton(
+                        tooltip: 'تعديل بيانات الكابينة',
+                        onPressed: enabled ? () => onEditLine!(line) : null,
+                        icon: const Icon(Icons.edit_outlined),
+                      )
+                    : null,
                 subtitle: Text(
                   line.metadata == null
                       ? line.id
@@ -73,8 +94,10 @@ class GeneratorSettingsOverview extends StatelessWidget {
               ),
             ),
         const SizedBox(height: 12),
-        const Text(
-          'قراءة فقط من السيرفر. لا يتم تعديل التسعيرة أو الكابينات هنا.',
+        Text(
+          onEditLine == null
+              ? 'قراءة فقط من السيرفر. لا يتم تعديل الإعدادات هنا.'
+              : 'تعديل المنطقة والفني والسعة فقط. التسعيرة والاسم والحذف غير متاحة للتعديل.',
         ),
       ],
     );

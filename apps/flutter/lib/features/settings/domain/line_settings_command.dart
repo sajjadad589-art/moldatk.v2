@@ -57,9 +57,7 @@ class LineSettingsCommand {
       }
       final line = matches.single;
       final metadata = line.metadata;
-      if (metadata == null ||
-          label != line.name ||
-          capacity < metadata.load) {
+      if (metadata == null || label != line.name || capacity < metadata.load) {
         throw const FormatException('Line edit requires review');
       }
       version = metadata.updatedAt;
