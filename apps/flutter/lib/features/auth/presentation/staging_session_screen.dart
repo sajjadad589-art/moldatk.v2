@@ -19,6 +19,8 @@ import '../../settings/presentation/initial_tariff_dialog.dart';
 import '../../settings/domain/month_activation_coordinator.dart';
 import '../../settings/data/pending_month_activation_store.dart';
 import '../../settings/presentation/month_tariff_dialog.dart';
+import '../../settings/domain/active_tariff_preview_request.dart';
+import '../../settings/presentation/active_tariff_dialog.dart';
 import '../../settings/presentation/line_settings_dialog.dart';
 import '../../printing/data/sunmi_printer_discovery.dart';
 import '../../printing/domain/confirmed_receipt_payload.dart';
@@ -294,6 +296,65 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       message = 'تم تأكيد التسعيرة الأولى. لم تصدر أي فواتير.';
     } catch (_) {
       message = 'تعذر تأكيد التسعيرة الأولى. راجع الطلب المعلق.';
+    } finally {
+      if (mounted) {
+        setState(() {
+          _paymentBusy = false;
+          if (_sameVisibleOwner(account)) _paymentMessage = message;
+        });
+      }
+    }
+  }
+
+  bool get _canPreviewActiveTariff =>
+      StagingPaymentRpc.activeTariffPreviewEnabled &&
+      _foreground &&
+      !_session.busy &&
+      !_paymentBusy &&
+      _session.account?.role == OperatorRole.owner;
+
+  Future<void> _runActiveTariffPreview() async {
+    if (!_canPreviewActiveTariff) return;
+    final account = _session.account!;
+    setState(() {
+      _paymentBusy = true;
+      _paymentMessage = null;
+    });
+    String? message;
+    try {
+      final options = await _session.readAuthorized((verified) async {
+        if (await _pendingPayments.load(verified) != null ||
+            await _pendingCreation.load(verified) != null ||
+            await _pendingReversal.load(verified) != null ||
+            await _pendingReset.load(verified) != null ||
+            await _pendingService.load(verified) != null ||
+            await _pendingInitial.load(verified) != null ||
+            await _pendingMonth.load(verified) != null) {
+          throw StateError('Unresolved operation');
+        }
+        return _gateway.readDraftOptions(verified);
+      });
+      if (!mounted || !_sameVisibleOwner(account)) return;
+      if (!options.hasPricing) {
+        message = 'لا توجد تسعيرة نشطة.';
+        return;
+      }
+      final request = await showDialog<ActiveTariffPreviewRequest>(
+        context: context,
+        builder: (_) => ActiveTariffDialog(account: account, options: options),
+      );
+      if (!mounted || !_sameVisibleOwner(account) || request == null) return;
+      final preview = await _session.readAuthorized(
+        (verified) => _gateway.previewActiveTariff(verified, request),
+      );
+      if (!mounted || !_sameVisibleOwner(account)) return;
+      await showDialog<void>(
+        context: context,
+        builder: (_) => ActiveTariffPreviewDialog(preview: preview),
+      );
+      message = 'تمت المعاينة فقط دون تغيير الحسابات.';
+    } catch (_) {
+      message = 'تعذرت معاينة التسعيرة. راجع الاتصال والعمليات المعلقة.';
     } finally {
       if (mounted) {
         setState(() {
@@ -1910,6 +1971,15 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                   icon: Icons.price_change_outlined,
                   onPressed: _canInitialTariff
                       ? () => _runInitialTariff(retry: false)
+                      : null,
+                ),
+              if (StagingPaymentRpc.activeTariffPreviewEnabled)
+                OperationAction(
+                  label: 'معاينة تعديل التسعيرة النشطة',
+                  description: 'مراجعة الأرصدة دون حفظ',
+                  icon: Icons.price_change_outlined,
+                  onPressed: _canPreviewActiveTariff
+                      ? _runActiveTariffPreview
                       : null,
                 ),
               if (StagingPaymentRpc.monthPreviewEnabled)
