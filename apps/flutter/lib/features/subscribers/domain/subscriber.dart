@@ -53,6 +53,18 @@ class Subscriber {
     );
   }
 
+  Map<String, Object?> toCacheRow() => {
+    'id': id,
+    'generator_id': generatorId,
+    'code': code,
+    'full_name': name,
+    'phone': phone,
+    'amperes': amperes,
+    'line_id': lineId,
+    'line_name': lineName,
+    'is_exempted': isExempted,
+  };
+
   static String _text(
     Map<String, dynamic> row,
     String key, {

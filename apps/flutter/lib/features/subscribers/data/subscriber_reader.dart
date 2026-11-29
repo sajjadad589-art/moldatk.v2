@@ -27,7 +27,7 @@ class SubscriberReader {
       var query = client
           .from('generator_subscribers')
           .select(
-            'id,generator_id,code,full_name,phone,amperes,line_name,is_exempted',
+            'id,generator_id,code,full_name,phone,amperes,line_id,line_name,is_exempted',
           )
           .eq('generator_id', generatorId);
       if (afterId != null) query = query.gt('id', afterId);

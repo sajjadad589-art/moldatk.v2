@@ -191,15 +191,16 @@ class StagingSessionGateway implements SessionGateway {
   /// Call only through SessionController.readAuthorized.
   Future<SubscriberPage> readSubscribers(
     OperatorAccount account,
-    String? afterId,
-  ) async {
+    String? afterId, {
+    int pageSize = 50,
+  }) async {
     final client = _client;
     if (client == null || client.auth.currentUser?.id != account.userId) {
       throw StateError('Session unavailable');
     }
     final page = await SubscriberReader.authenticated(
       client,
-    ).readPage(account: account, afterId: afterId);
+    ).readPage(account: account, afterId: afterId, pageSize: pageSize);
     if (!identical(client, _client) ||
         client.auth.currentUser?.id != account.userId) {
       throw StateError('Session changed');

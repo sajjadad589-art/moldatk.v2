@@ -168,18 +168,7 @@ class EncryptedSubscriberCache {
     }
     final scope = await _scope(account);
     final rows = [
-      for (final s in subscribers)
-        {
-          'id': s.id,
-          'generator_id': s.generatorId,
-          'code': s.code,
-          'full_name': s.name,
-          'phone': s.phone,
-          'amperes': s.amperes,
-          'line_id': s.lineId,
-          'line_name': s.lineName,
-          'is_exempted': s.isExempted,
-        },
+      for (final s in subscribers) s.toCacheRow(),
     ];
     _decodeRows(rows, account);
     final existing = await _read(account, scope);
