@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../auth/domain/operator_account.dart';
 import '../../subscribers/domain/subscriber_draft.dart';
 import '../domain/active_tariff_preview_request.dart';
+import '../domain/empty_active_tariff_command.dart';
 
 class ActiveTariffDialog extends StatefulWidget {
   const ActiveTariffDialog({
@@ -141,9 +142,14 @@ class _ActiveTariffDialogState extends State<ActiveTariffDialog> {
 }
 
 class ActiveTariffPreviewDialog extends StatelessWidget {
-  const ActiveTariffPreviewDialog({required this.preview, super.key});
+  const ActiveTariffPreviewDialog({
+    required this.preview,
+    this.canSave = false,
+    super.key,
+  });
 
   final ActiveTariffPreview preview;
+  final bool canSave;
 
   @override
   Widget build(BuildContext context) {
@@ -165,14 +171,61 @@ class ActiveTariffPreviewDialog extends StatelessWidget {
             const Text(
               'هذه معاينة للأرصدة الحالية وليست احتساباً للأرصدة الجديدة.',
             ),
-            const Text('الحفظ معطل. لم تتغير أي تسعيرة أو فاتورة.'),
+            Text(
+              canSave
+                  ? 'الحفظ متاح للحساب الخالي فقط. يعيد السيرفر التحقق.'
+                  : 'الحفظ معطل. لم تتغير أي تسعيرة أو فاتورة.',
+            ),
           ],
         ),
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Navigator.pop(context, false),
           child: const Text('إغلاق'),
+        ),
+        if (canSave && !preview.financialReviewRequired)
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('تأكيد الحفظ'),
+          ),
+      ],
+    );
+  }
+}
+
+class EmptyActiveTariffConfirmation extends StatelessWidget {
+  const EmptyActiveTariffConfirmation({required this.command, super.key});
+
+  final EmptyActiveTariffCommand command;
+
+  @override
+  Widget build(BuildContext context) {
+    final request = command.payload['previewCommand'] as Map;
+    final prices = request['prices'] as Map;
+    return AlertDialog(
+      title: const Text('استعادة تعديل التسعيرة'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('الشهر: ${request['expectedActiveMonth']}'),
+            for (final entry in prices.entries)
+              Text('${entry.key}: ${(entry.value as Map)['pricePerAmpere']} د.ع'),
+            const Text(
+              'يعيد النظام الطلب الأصلي وقد ينفذه إذا لم ينفذ سابقاً.',
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('رجوع'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('استعادة'),
         ),
       ],
     );

@@ -14,6 +14,7 @@ import '../../subscribers/domain/subscriber_service_command.dart';
 import '../../settings/domain/month_activation_command.dart';
 import '../../settings/domain/initial_tariff_command.dart';
 import '../../settings/domain/active_tariff_preview_request.dart';
+import '../../settings/domain/empty_active_tariff_command.dart';
 
 enum PaymentRpcOperation { collect, status }
 
@@ -274,6 +275,27 @@ class StagingPaymentRpc {
     command.assertAccount(account);
     return _request(
       'flutter_stage_preview_active_tariff_v1',
+      command.headers,
+      command.arguments,
+      accessToken,
+    );
+  }
+
+  static const emptyActiveTariffEditEnabled = bool.fromEnvironment(
+    'ENABLE_STAGING_EMPTY_ACTIVE_TARIFF_EDIT_RPC',
+  );
+
+  Future<Object?> editEmptyActiveTariff({
+    required OperatorAccount account,
+    required EmptyActiveTariffCommand command,
+    required String accessToken,
+  }) async {
+    if (!activeTariffPreviewEnabled || !emptyActiveTariffEditEnabled) {
+      throw StateError('Active tariff edit disabled');
+    }
+    command.assertAccount(account);
+    return _request(
+      'flutter_stage_edit_empty_active_tariff_v1',
       command.headers,
       command.arguments,
       accessToken,

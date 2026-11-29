@@ -124,6 +124,8 @@ class ActiveTariffPreviewRequest {
 /// Validated read-only result; never authorizes a financial write.
 class ActiveTariffPreview {
   const ActiveTariffPreview._({
+    required this.request,
+    required this.tariffFingerprint,
     required this.subscribers,
     required this.currentInvoices,
     required this.currentAccounts,
@@ -132,6 +134,8 @@ class ActiveTariffPreview {
     required this.financialReviewRequired,
   });
 
+  final ActiveTariffPreviewRequest request;
+  final String tariffFingerprint;
   final int subscribers;
   final int currentInvoices;
   final int currentAccounts;
@@ -193,6 +197,8 @@ class ActiveTariffPreview {
       throw const FormatException('Inconsistent active tariff preview');
     }
     return ActiveTariffPreview._(
+      request: request,
+      tariffFingerprint: value['tariffFingerprint'] as String,
       subscribers: subscribers,
       currentInvoices: invoices,
       currentAccounts: accounts,
