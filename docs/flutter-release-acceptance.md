@@ -52,3 +52,8 @@ CI now includes an independent emulator job after successful debug build/formatt
 - Run 46300872605: debug build passed, SDK discovery fixed, emulator connection timed out before installation (exit 124). Next revision reports emulator acceleration and startup logs directly, checks that the emulator process survives, and bounds the device connection wait. Root cause of startup timeout not confirmed; do not claim runtime acceptance.
 
 - Run 46302145168: isolated SQL suite passed including the paid scope regression. Run 46302145254: debug build, formatting, tests, package signature and artifact 15326233835 verified; emulator acceleration usable but startup failed with unknown AVD name and missing AVD registry file. Next revision explicitly shares ANDROID_USER_HOME and ANDROID_AVD_HOME, sets the AVD data path, and checks registry/config and emulator discovery before launch. Re-verification pending. APK is development-only.
+
+## Verified engineering runtime and mobile download
+
+- Run 46302749039 passed all Flutter checks (174 tests), signed debug package verification and Android API 34 emulator installation/foreground/crash smoke. Universal artifact 15327350504. Run 46303521254 passed isolated SQL, including payment/cashbox provenance. Neither is production acceptance.
+- New CI step creates a separate development-only ARM64 phone APK, verifies its package, signature, exact native ABI set, checksum and smaller size. Universal APK remains available for x86 emulator verification and compatibility. ARM64 build and actual phone launch still require verification. No hosted staging or production connection was enabled.
