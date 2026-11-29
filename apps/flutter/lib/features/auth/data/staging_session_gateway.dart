@@ -4,6 +4,8 @@ import '../../payments/data/staging_payment_rpc.dart';
 import '../../payments/domain/payment_command.dart';
 import '../../cashbox/data/cashbox_reader.dart';
 import '../../cashbox/domain/cashbox_snapshot.dart';
+import '../../reports/data/monthly_report_reader.dart';
+import '../../reports/domain/monthly_report.dart';
 import '../../payments/domain/payment_reversal_command.dart';
 import '../../subscribers/data/subscriber_detail_reader.dart';
 import '../../subscribers/data/subscriber_draft_reader.dart';
@@ -414,6 +416,32 @@ class StagingSessionGateway implements SessionGateway {
     if (!identical(client, _client) ||
         client.auth.currentUser?.id != account.userId) {
       throw StateError('Cashbox session changed');
+    }
+    return result;
+  }
+
+  Future<MonthlyReport?> readMonthlyReport(
+    OperatorAccount account,
+    String month,
+  ) async {
+    final client = _client;
+    if (client == null || client.auth.currentUser?.id != account.userId) {
+      throw StateError('Report session unavailable');
+    }
+    final result = await MonthlyReportReader(
+      readCreationEpoch,
+      (verified, month, cursor, limit) async {
+        var query = client.from('generator_monthly_accounts').select(
+          'id,generator_id,subscriber_id,month_id,amperes,month_charge,'
+          'carried_debt,paid_amount,remaining_amount,status,is_exempted',
+        ).eq('generator_id', verified.generatorId).eq('month_id', month);
+        if (cursor != null) query = query.gt('id', cursor);
+        return await query.order('id').limit(limit);
+      },
+    ).read(account, month);
+    if (!identical(client, _client) ||
+        client.auth.currentUser?.id != account.userId) {
+      throw StateError('Report session changed');
     }
     return result;
   }

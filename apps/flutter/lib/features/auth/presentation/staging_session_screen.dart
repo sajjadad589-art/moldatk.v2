@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/storage/encrypted_subscriber_cache.dart';
 import '../../cashbox/domain/cashbox_snapshot.dart';
+import '../../reports/domain/monthly_report.dart';
 import '../../../core/storage/local_subscriber_cache_file.dart';
 import '../../subscribers/data/subscriber_snapshot_sync.dart';
 import '../../payments/data/pending_payment_store.dart';
@@ -54,6 +55,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   late final LocalSubscriberCacheFile _cacheFile;
   CachedSubscriberSnapshot? _historicalSnapshot;
   CashboxSnapshot? _cashbox;
+  MonthlyReport? _monthlyReport;
   static const _cacheEnabled = bool.fromEnvironment(
     'ENABLE_STAGING_LOCAL_CACHE',
   );
@@ -139,6 +141,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       if (_session.phase != SessionPhase.active &&
           _session.phase != SessionPhase.checking) {
         _cashbox = null;
+      _monthlyReport = null;
         _historicalSnapshot = null;
         _showSubscribers = false;
         _selectedSubscriberId = null;
@@ -159,6 +162,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentBusy = true;
       _paymentMessage = null;
       _cashbox = null;
+      _monthlyReport = null;
       _historicalSnapshot = null;
       _selectedSubscriberId = null;
       _showSubscribers = false;
@@ -182,6 +186,64 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     });
   }
 
+  Future<void> _openMonthlyReport() async {
+    final account = _session.account;
+    if (account == null || account.role != OperatorRole.owner ||
+        !_foreground || _session.busy || _paymentBusy) {
+      return;
+    }
+    setState(() {
+      _paymentBusy = true;
+      _cashbox = null;
+      _monthlyReport = null;
+      _historicalSnapshot = null;
+      _paymentMessage = null;
+      _selectedSubscriberId = null;
+      _showSubscribers = false;
+      _clearDraft();
+    });
+    String? message;
+    MonthlyReport? report;
+    try {
+      final now = DateTime.now().toUtc().add(const Duration(hours: 3));
+      final months = List.generate(36, (i) {
+        final month = DateTime(now.year, now.month - i);
+        return '${month.year}-${month.month.toString().padLeft(2, '0')}';
+      });
+      if (!mounted) return;
+      final month = await showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: const Text('اختر شهر التقرير'),
+          children: [
+            for (final month in months)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, month),
+                child: Text(month),
+              ),
+          ],
+        ),
+      );
+      if (!_sameVisibleOwner(account) || month == null) return;
+      report = await _session.readAuthorized(
+        (verified) => _gateway.readMonthlyReport(verified, month),
+      );
+      if (report == null) message = 'لا توجد حسابات شهرية مسجلة لهذا الشهر.';
+    } catch (_) {
+      message = 'تعذر مطابقة الحسابات الشهرية. لم يتم عرض أرقام تقديرية.';
+    } finally {
+      if (mounted) {
+        setState(() {
+          _paymentBusy = false;
+          if (_sameVisibleOwner(account)) {
+            _monthlyReport = report;
+            _paymentMessage = message;
+          }
+        });
+      }
+    }
+  }
+
   bool get _canCache =>
       _cacheEnabled &&
       _foreground &&
@@ -196,6 +258,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentBusy = true;
       _paymentMessage = null;
       _cashbox = null;
+      _monthlyReport = null;
       _historicalSnapshot = null;
       _showSubscribers = false;
       _selectedSubscriberId = null;
@@ -246,6 +309,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentBusy = true;
       _paymentMessage = null;
       _cashbox = null;
+      _monthlyReport = null;
     });
     String message;
     try {
@@ -291,6 +355,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentBusy = true;
       _paymentMessage = null;
       _cashbox = null;
+      _monthlyReport = null;
     });
     String message;
     try {
@@ -340,6 +405,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentBusy = true;
       _paymentMessage = null;
       _cashbox = null;
+      _monthlyReport = null;
     });
     String message;
     try {
@@ -380,6 +446,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentBusy = true;
       _paymentMessage = null;
       _cashbox = null;
+      _monthlyReport = null;
     });
     String message;
     try {
@@ -428,6 +495,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentBusy = true;
       _paymentMessage = null;
       _cashbox = null;
+      _monthlyReport = null;
     });
     String? message;
     try {
@@ -524,6 +592,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentBusy = true;
       _paymentMessage = null;
       _cashbox = null;
+      _monthlyReport = null;
     });
     String? message;
     try {
@@ -685,6 +754,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       setState(() {
         _foreground = false;
         _cashbox = null;
+      _monthlyReport = null;
         _historicalSnapshot = null;
         _showSubscribers = false;
         _selectedSubscriberId = null;
@@ -827,7 +897,19 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                 icon: const Icon(Icons.account_balance_wallet_outlined),
                 label: const Text('الصندوق المالي — قراءة'),
               ),
-            if (_cashbox != null) ...[
+            if (account.role == OperatorRole.owner)
+              OutlinedButton.icon(
+                onPressed: _session.busy || _paymentBusy ? null : _openMonthlyReport,
+                icon: const Icon(Icons.bar_chart),
+                label: const Text('الحسابات الشهرية — قراءة'),
+              ),
+            if (_monthlyReport != null) ...[
+              OutlinedButton(
+                onPressed: () => setState(() => _monthlyReport = null),
+                child: const Text('إغلاق التقرير'),
+              ),
+              _MonthlyReportCard(report: _monthlyReport!),
+            ] else if (_cashbox != null) ...[
               OutlinedButton(
                 onPressed: () => setState(() => _cashbox = null),
                 child: const Text('إغلاق الصندوق'),
@@ -1093,6 +1175,47 @@ class _ReversalInputDialogState extends State<_ReversalInputDialog> {
           child: const Text('التحقق من الإيصال'),
         ),
       ],
+    );
+  }
+}
+
+class _MonthlyReportCard extends StatelessWidget {
+  const _MonthlyReportCard({required this.report});
+
+  final MonthlyReport report;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <(String, String)>[
+      ('عدد المشتركين المسجلين', '${report.subscribers}'),
+      ('مجموع الأمبيرات', '${report.amperes}'),
+      ('استحقاق الشهر', '${report.charges} د.ع'),
+      ('الدين المرحل', '${report.carriedDebt} د.ع'),
+      ('المسدد من استحقاق الشهر', '${report.paid} د.ع'),
+      ('إجمالي المتبقي شاملاً الدين المرحل', '${report.outstanding} د.ع'),
+      ('مسدد', '${report.paidCount}'),
+      ('جزئي', '${report.partialCount}'),
+      ('غير مسدد', '${report.unpaidCount}'),
+      ('إعفاء', '${report.freeCount}'),
+    ];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(report.month, style: Theme.of(context).textTheme.headlineSmall),
+            const Text('حسابات الشهر المسجلة — ليست رصيد الصندوق'),
+            const Divider(),
+            for (final (label, value) in rows)
+              ListTile(dense: true, title: Text(label), trailing: Text(value)),
+            const Text(
+              'عرض مراجعة للحسابات الشهرية الموجودة فقط؛ '
+              'لا يشمل تصفير التقارير السنوية أو الفواتير غير المرحلة.',
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
