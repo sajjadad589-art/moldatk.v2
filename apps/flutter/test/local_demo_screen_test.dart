@@ -15,7 +15,13 @@ void main() {
     expect(find.text('للشهر الحالي: 10000 د.ع'), findsOneWidget);
     final confirm = find.text('تأكيد المحاكاة فقط');
     await tester.ensureVisible(confirm);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -160));
+    await tester.pumpAndSettle();
+    expect(confirm.hitTestable(), findsOneWidget);
     await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, 500));
     await tester.pumpAndSettle();
     expect(find.text('المتبقي: 40000 د.ع'), findsOneWidget);
     expect(find.text('المقبوض التجريبي: 40000 د.ع'), findsOneWidget);

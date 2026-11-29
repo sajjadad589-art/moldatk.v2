@@ -47,6 +47,7 @@ class _LocalDemoScreenState extends State<LocalDemoScreen> {
   }
 
   void _calculate() {
+    FocusScope.of(context).unfocus();
     setState(() {
       _preview = null;
       _error = null;
