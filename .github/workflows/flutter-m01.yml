@@ -45,10 +45,22 @@ jobs:
       - run: flutter analyze
       - run: flutter test
       - run: flutter build apk --debug --dart-define=APP_ENV=development
+      - name: Verify APK identity and signature
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          tools="$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -x "$tools/aapt"
+          test -x "$tools/apksigner"
+          "$tools/aapt" dump badging "$apk" | grep "^package: name='com.mwaldatk.app.dev'"
+          "$tools/apksigner" verify "$apk"
+          sha256sum "$apk" > build/app/outputs/flutter-apk/app-debug.apk.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: moldatk-flutter-m01-debug
-          path: apps/flutter/build/app/outputs/flutter-apk/app-debug.apk
+          path: |
+            apps/flutter/build/app/outputs/flutter-apk/app-debug.apk
+            apps/flutter/build/app/outputs/flutter-apk/app-debug.apk.sha256
           if-no-files-found: error
       - name: Verify committed formatting
         if: always()

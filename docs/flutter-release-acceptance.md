@@ -32,3 +32,7 @@ Record actual workflow run IDs, staging test cases, hardware model and paper res
 - Isolated SQL/PostgREST run 46275808255 at d6a4975cc46e54a3fc154df0ef375fe4477e6961: passed, including unpaid tariff repricing and authenticated HTTP replay/isolation tests.
 - Same-month repricing with any recorded payments remains intentionally blocked. Full parity and actual payment adjustment/reversal policy are not complete.
 - New snapshot regression covers reset during persistence and duplicate subscriber pagination; CI pending for this change. Hosted staging credentials, actual SUNMI paper acceptance and signed production AAB have not been verified. Do not publish based on debug artifacts.
+
+## Isolated build hardening
+
+Generated Android variants use com.mwaldatk.app.dev, and release generation is disabled. CI verifies APK package identity, signature validity and emits a SHA-256 checksum. A manual read-only staging workflow requires a separately provisioned project via repository configuration (MOLDATK_STAGING_PROJECT_REF variable and MOLDATK_STAGING_PUBLISHABLE_KEY secret). It does not deploy SQL or enable writes, production access, or publication. New build verification pending. Real staging and device acceptance remain blocking gates.

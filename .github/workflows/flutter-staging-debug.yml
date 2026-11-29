@@ -1,0 +1,58 @@
+name: Flutter read-only staging APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  staging-debug:
+    if: github.ref == 'refs/heads/flutter/m01-foundation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/flutter
+    env:
+      STAGING_PROJECT_REF: ${{ vars.MOLDATK_STAGING_PROJECT_REF }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ secrets.MOLDATK_STAGING_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require isolated staging configuration
+        run: |
+          python3 - <<'PY'
+          import os, re
+          ref = os.environ.get("STAGING_PROJECT_REF", "")
+          key = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "")
+          if not re.fullmatch(r"[a-z0-9]{20}", ref) or ref == "adluynhkikoodjljoxeu":
+              raise SystemExit("A separate staging project is required.")
+          if not re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+", key):
+              raise SystemExit("A staging publishable key is required.")
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install pinned Flutter
+        run: |
+          git clone --depth 1 --branch 3.38.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Accept Android SDK licenses
+        run: |
+          set +o pipefail
+          yes | flutter doctor --android-licenses
+      - name: Build read-only staging APK
+        run: python3 tool/build_staging.py
+      - name: Verify package and signature
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          tools="$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$tools/aapt" dump badging "$apk" | grep "^package: name='com.mwaldatk.app.dev'"
+          "$tools/apksigner" verify "$apk"
+          sha256sum "$apk" > build/app/outputs/flutter-apk/app-debug.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moldatk-readonly-staging-debug
+          path: |
+            apps/flutter/build/app/outputs/flutter-apk/app-debug.apk
+            apps/flutter/build/app/outputs/flutter-apk/app-debug.apk.sha256
+          if-no-files-found: error

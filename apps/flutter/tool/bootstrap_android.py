@@ -32,7 +32,11 @@ with tempfile.TemporaryDirectory() as temp:
     marker = "buildTypes {"
     if source.count(marker) != 1:
         raise SystemExit("Unexpected Android build types; review manually.")
-    source = source.replace(marker, marker + '\n        getByName("debug") {\n            applicationIdSuffix = ".dev"\n        }', 1)
+    # Every generated variant is isolated from the installed legacy production app.
+    source = source.replace('applicationId = "com.mwaldatk.app"', 'applicationId = "com.mwaldatk.app.dev"', 1)
+    # Flutter's default release template uses debug signing. Do not generate a
+    # release variant until the signing and migration acceptance gate is approved.
+    source += '\n\nandroidComponents {\n    beforeVariants(selector().withBuildType("release")) {\n        it.enable = false\n    }\n}\n'
     gradle.write_text(source, encoding="utf-8")
     manifest = android / "app" / "src" / "main" / "AndroidManifest.xml"
     xml = manifest.read_text(encoding="utf-8")
@@ -64,4 +68,4 @@ with tempfile.TemporaryDirectory() as temp:
     drawable.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(native / "ic_moldatk_launcher.xml", drawable / "ic_moldatk_launcher.xml")
     shutil.copytree(android, DEST)
-print("Generated Android platform. Debug ID: com.mwaldatk.app.dev.")
+print("Generated isolated Android platform. Package ID: com.mwaldatk.app.dev; release disabled.")
