@@ -3,7 +3,11 @@ import '../../../core/config/app_config.dart';
 /// A separate staging project must be explicitly configured. Production is
 /// deliberately blocked until release and tenant isolation tests are complete.
 class StagingConfig {
-  const StagingConfig._(this.url, this.publishableKey, {this.liveReadOnly = false});
+  const StagingConfig._(
+    this.url,
+    this.publishableKey, {
+    this.liveReadOnly = false,
+  });
 
   final bool liveReadOnly;
 
@@ -50,14 +54,7 @@ class StagingConfig {
         !enabled ||
         projectRef != productionRef ||
         url != 'https://$productionRef.supabase.co' ||
-        !RegExp(r'^sb_publishable_[A-Za-z0-9_-]+ => StagingConfig.validate(
-    environment: AppConfig.fromBuild().environment,
-    projectRef: const String.fromEnvironment('STAGING_PROJECT_REF'),
-    url: const String.fromEnvironment('SUPABASE_URL'),
-    publishableKey: const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'),
-  );
-}
-).hasMatch(publishableKey)) {
+        !RegExp(r'^sb_publishable_[A-Za-z0-9_-]+$').hasMatch(publishableKey)) {
       throw const FormatException('Invalid live read-only configuration');
     }
     return StagingConfig._(url, publishableKey, liveReadOnly: true);
