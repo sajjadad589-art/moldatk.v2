@@ -1,0 +1,47 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:moldatk_flutter/main.dart' as app;
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('Arabic startup and isolated partial collection on iOS', (
+    tester,
+  ) async {
+    app.main();
+    await tester.pumpAndSettle();
+    expect(find.text('تأسيس التطبيق'), findsOneWidget);
+    expect(
+      find.text('نسخة هندسية داخلية. لا تتصل ببيانات المشتركين.'),
+      findsOneWidget,
+    );
+    final demo = find.text('تجربة التحصيل ببيانات وهمية');
+    await tester.ensureVisible(demo);
+    await tester.tap(demo);
+    await tester.pumpAndSettle();
+    expect(find.text('المتبقي: 80000 د.ع'), findsOneWidget);
+
+    final amount = find.byType(TextField);
+    final list = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(amount, 150, scrollable: list);
+    await tester.enterText(amount, '40000');
+    final preview = find.text('معاينة التسديد');
+    await tester.scrollUntilVisible(preview, 150, scrollable: list);
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    final confirm = find.text('تأكيد المحاكاة فقط');
+    await tester.scrollUntilVisible(confirm, 150, scrollable: list);
+    await tester.pumpAndSettle();
+    expect(confirm.hitTestable(), findsOneWidget);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    final remaining = find.text('المتبقي: 40000 د.ع');
+    await tester.scrollUntilVisible(remaining, -150, scrollable: list);
+    expect(remaining, findsOneWidget);
+    expect(find.text('المقبوض التجريبي: 40000 د.ع'), findsOneWidget);
+    await tester.tap(find.byTooltip('إعادة بيانات المثال'));
+    await tester.pumpAndSettle();
+    expect(find.text('المتبقي: 80000 د.ع'), findsOneWidget);
+  });
+}
