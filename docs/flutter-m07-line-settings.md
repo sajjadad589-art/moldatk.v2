@@ -1,0 +1,3 @@
+# M07 line settings candidate
+
+Private owner-only SQL for creation and editing zone, technician and capacity. Scope, subscription, explicit epoch, immutable request identity, duplicate-name check and optimistic version checked. Refuses capacity below existing load; does not rename/delete, alter subscribers or write financial rows. Counts remain server-managed. Existing legacy schema field names derived from cloudSyncRows.ts; fixture expanded for those fields, hosted defaults and mixed-client concurrency still require validation. Candidate and wrapper are fixture-only. Regression added, pending CI. UI and durable request handling are not yet implemented.

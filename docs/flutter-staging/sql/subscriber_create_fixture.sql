@@ -18,6 +18,9 @@ create table public.generator_sync_state(
 create table public.generator_lines(
   generator_id uuid references generators(id), id text, name text not null,
   subscribers_count integer default 0, current_load_amperes integer default 0,
+  zone text not null default '', technician_name text not null default '',
+  max_capacity_amperes integer not null default 0,
+  sort_order integer not null default 0, updated_at timestamptz not null default clock_timestamp(),
   primary key(generator_id,id)
 );
 create table public.generator_monthly_tariffs(

@@ -62,6 +62,10 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/cashbox_reset_v1.review.sql
       - name: Cashbox reset regression
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/cashbox_reset_regression.sql
+      - name: Compile private line settings candidate
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/line_settings_v1.review.sql
+      - name: Line settings regression
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/line_settings_regression.sql
       - name: Compile fixture-only authenticated RPC wrappers
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/fixture_rpc_wrappers.sql
       - name: Authenticated RPC permission regression
