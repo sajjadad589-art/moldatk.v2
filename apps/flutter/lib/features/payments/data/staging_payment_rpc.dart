@@ -199,8 +199,12 @@ class StagingPaymentRpc {
     );
   }
 
-  static const monthPreviewEnabled = bool.fromEnvironment('ENABLE_STAGING_MONTH_PREVIEW_RPC');
-  static const monthActivationEnabled = bool.fromEnvironment('ENABLE_STAGING_MONTH_ACTIVATION_RPC');
+  static const monthPreviewEnabled = bool.fromEnvironment(
+    'ENABLE_STAGING_MONTH_PREVIEW_RPC',
+  );
+  static const monthActivationEnabled = bool.fromEnvironment(
+    'ENABLE_STAGING_MONTH_ACTIVATION_RPC',
+  );
 
   Future<Object?> previewMonth({
     required OperatorAccount account,
@@ -209,7 +213,12 @@ class StagingPaymentRpc {
   }) async {
     if (!monthPreviewEnabled) throw StateError('Month preview disabled');
     command.assertAccount(account);
-    return _request('flutter_stage_preview_month_v1', command.headers, command.arguments, accessToken);
+    return _request(
+      'flutter_stage_preview_month_v1',
+      command.headers,
+      command.arguments,
+      accessToken,
+    );
   }
 
   Future<Object?> activateMonth({
@@ -221,7 +230,12 @@ class StagingPaymentRpc {
       throw StateError('Month activation disabled');
     }
     command.assertAccount(account);
-    return _request('flutter_stage_activate_month_v1', command.headers, command.arguments, accessToken);
+    return _request(
+      'flutter_stage_activate_month_v1',
+      command.headers,
+      command.arguments,
+      accessToken,
+    );
   }
 
   Future<Object?> _request(

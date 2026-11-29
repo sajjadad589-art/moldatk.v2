@@ -38,36 +38,33 @@ class PendingMonthActivationStore {
     if (value.length > 64000) {
       throw const FormatException('Month activation record too large');
     }
-    return MonthActivationCommand.restore(
-      jsonDecode(value),
-      account: account,
-    );
+    return MonthActivationCommand.restore(jsonDecode(value), account: account);
   }
 
   Future<MonthActivationCommand?> load(OperatorAccount account) =>
       _exclusive(() => _read(account));
 
-  Future<void> stage(
-    OperatorAccount account,
-    MonthActivationCommand command,
-  ) => _exclusive(() async {
-    command.assertAccount(account);
-    final key = _key(account);
-    if (await _read(account) != null ||
-        await _storage.read('$key.receipt.${command.payload['requestId']}') !=
-            null) {
-      throw StateError('Month activation already pending or archived');
-    }
-    final encoded = jsonEncode(command.toRecoveryJson());
-    MonthActivationCommand.restore(jsonDecode(encoded), account: account);
-    if (encoded.length > 64000) {
-      throw const FormatException('Month activation record too large');
-    }
-    await _storage.write(key, encoded);
-    if (await _storage.read(key) != encoded) {
-      throw StateError('Month activation record not verified');
-    }
-  });
+  Future<void> stage(OperatorAccount account, MonthActivationCommand command) =>
+      _exclusive(() async {
+        command.assertAccount(account);
+        final key = _key(account);
+        if (await _read(account) != null ||
+            await _storage.read(
+                  '$key.receipt.${command.payload['requestId']}',
+                ) !=
+                null) {
+          throw StateError('Month activation already pending or archived');
+        }
+        final encoded = jsonEncode(command.toRecoveryJson());
+        MonthActivationCommand.restore(jsonDecode(encoded), account: account);
+        if (encoded.length > 64000) {
+          throw const FormatException('Month activation record too large');
+        }
+        await _storage.write(key, encoded);
+        if (await _storage.read(key) != encoded) {
+          throw StateError('Month activation record not verified');
+        }
+      });
 
   Future<void> resolve(
     OperatorAccount account,
