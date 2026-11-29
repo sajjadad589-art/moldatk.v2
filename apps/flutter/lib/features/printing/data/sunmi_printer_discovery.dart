@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 import '../domain/confirmed_receipt_payload.dart';
@@ -6,13 +8,17 @@ enum SunmiDiagnosticResult { unavailable, busy, submitted, unknown }
 
 /// Diagnostic only. Financial receipt submission remains disabled.
 class SunmiPrinterDiscovery {
-  const SunmiPrinterDiscovery();
+  const SunmiPrinterDiscovery({this.timeout = const Duration(seconds: 20)});
+
+  final Duration timeout;
 
   static const channel = MethodChannel('moldatk/sunmi');
 
   Future<SunmiDiagnosticResult> printDiagnostic() async {
     try {
-      final response = await channel.invokeMethod<String>('printDiagnostic');
+      final response = await channel
+          .invokeMethod<String>('printDiagnostic')
+          .timeout(timeout);
       return switch (response) {
         'unavailable' => SunmiDiagnosticResult.unavailable,
         'busy' => SunmiDiagnosticResult.busy,
@@ -21,6 +27,9 @@ class SunmiPrinterDiscovery {
       };
     } on MissingPluginException {
       return SunmiDiagnosticResult.unavailable;
+    } on TimeoutException {
+      // The native operation may still complete; never retry automatically.
+      return SunmiDiagnosticResult.unknown;
     } on PlatformException {
       return SunmiDiagnosticResult.unknown;
     }
@@ -35,10 +44,9 @@ class SunmiPrinterDiscovery {
   ) async {
     if (!stagingReceiptEnabled) return SunmiDiagnosticResult.unavailable;
     try {
-      final response = await channel.invokeMethod<String>(
-        'printStagingReceipt',
-        payload.fields,
-      );
+      final response = await channel
+          .invokeMethod<String>('printStagingReceipt', payload.fields)
+          .timeout(timeout);
       return switch (response) {
         'unavailable' => SunmiDiagnosticResult.unavailable,
         'busy' => SunmiDiagnosticResult.busy,
@@ -47,6 +55,9 @@ class SunmiPrinterDiscovery {
       };
     } on MissingPluginException {
       return SunmiDiagnosticResult.unavailable;
+    } on TimeoutException {
+      // The native operation may still complete; never retry automatically.
+      return SunmiDiagnosticResult.unknown;
     } on PlatformException {
       return SunmiDiagnosticResult.unknown;
     }
@@ -54,7 +65,10 @@ class SunmiPrinterDiscovery {
 
   Future<bool> isAvailable() async {
     try {
-      return await channel.invokeMethod<bool>('isAvailable') == true;
+      return await channel.invokeMethod<bool>('isAvailable').timeout(timeout) ==
+          true;
+    } on TimeoutException {
+      return false;
     } on PlatformException {
       return false;
     } on MissingPluginException {

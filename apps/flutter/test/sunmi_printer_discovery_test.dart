@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moldatk_flutter/features/printing/data/sunmi_printer_discovery.dart';
@@ -62,5 +64,42 @@ void main() {
       throw PlatformException(code: 'unavailable');
     });
     expect(await const SunmiPrinterDiscovery().isAvailable(), isFalse);
+  });
+
+  test('stalled native diagnostic times out without retry', () async {
+    final pending = Completer<Object?>();
+    var calls = 0;
+    messenger.setMockMethodCallHandler(SunmiPrinterDiscovery.channel, (
+      call,
+    ) async {
+      expect(call.method, 'printDiagnostic');
+      calls++;
+      return pending.future;
+    });
+    const printer = SunmiPrinterDiscovery(
+      timeout: Duration(milliseconds: 10),
+    );
+    try {
+      expect(await printer.printDiagnostic(), SunmiDiagnosticResult.unknown);
+      expect(calls, 1);
+    } finally {
+      pending.complete('submitted');
+    }
+  });
+
+  test('stalled availability check fails closed', () async {
+    final pending = Completer<Object?>();
+    messenger.setMockMethodCallHandler(
+      SunmiPrinterDiscovery.channel,
+      (_) async => pending.future,
+    );
+    const printer = SunmiPrinterDiscovery(
+      timeout: Duration(milliseconds: 10),
+    );
+    try {
+      expect(await printer.isAvailable(), isFalse);
+    } finally {
+      pending.complete(true);
+    }
   });
 }
