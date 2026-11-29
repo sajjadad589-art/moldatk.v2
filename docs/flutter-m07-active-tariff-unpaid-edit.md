@@ -1,0 +1,3 @@
+# Repricing a populated unpaid account
+
+Private fixture-only projection and atomic confirmation for accounts with reconciled wholly unpaid current invoices and no recorded payments or cashbox history. Preserves historical invoices/tariffs, free tiers and carried debt. Rejects paid/partial history, onboarding markers, inconsistent projections, stale fingerprint and fractional IQD. Exact replay; transaction rollback regression. Not a public endpoint; UI and actual hosted staging pending. Paid-history repricing requires a separate payment allocation and reversal policy; never clamp paid cash to a lower charge.
