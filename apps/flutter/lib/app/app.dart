@@ -21,15 +21,25 @@ class MoldatkApp extends ConsumerWidget {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF126A65)),
+        scaffoldBackgroundColor: const Color(0xFFF7F9FC),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFF0B1F3B),
+          foregroundColor: Colors.white,
+        ),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B1F3B)),
         inputDecorationTheme: const InputDecorationTheme(
           border: OutlineInputBorder(),
         ),
       ),
       darkTheme: ThemeData(
         useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFF081521),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFF0B1F3B),
+          foregroundColor: Colors.white,
+        ),
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF126A65),
+          seedColor: const Color(0xFF0B1F3B),
           brightness: Brightness.dark,
         ),
         inputDecorationTheme: const InputDecorationTheme(
@@ -45,7 +55,9 @@ class MoldatkApp extends ConsumerWidget {
     if (environment == AppEnvironment.production &&
         StagingConfig.liveReadOnlyEnabled) {
       try {
-        return LiveReadOnlyScreen(config: StagingConfig.liveReadOnlyFromBuild());
+        return LiveReadOnlyScreen(
+          config: StagingConfig.liveReadOnlyFromBuild(),
+        );
       } on FormatException {
         return const BootstrapScreen();
       }

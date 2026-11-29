@@ -24,6 +24,7 @@ class _LiveReadOnlyScreenState extends State<LiveReadOnlyScreen>
   final _password = TextEditingController();
   SubscriberPage? _page;
   String? _message;
+  String _search = '';
 
   @override
   void initState() {
@@ -40,7 +41,10 @@ class _LiveReadOnlyScreenState extends State<LiveReadOnlyScreen>
   void _changed() {
     if (!mounted) return;
     setState(() {
-      if (_session.account == null) _page = null;
+      if (!_session.hasSession) {
+        _page = null;
+        _search = '';
+      }
     });
   }
 
@@ -84,7 +88,10 @@ class _LiveReadOnlyScreenState extends State<LiveReadOnlyScreen>
 
   Future<void> _load([String? cursor]) async {
     if (_session.busy || _session.account == null) return;
-    setState(() => _message = null);
+    setState(() {
+      _message = null;
+      _search = '';
+    });
     try {
       final result = await _session.readAuthorized(
         (account) => _gateway.readSubscribers(account, cursor),
@@ -104,9 +111,24 @@ class _LiveReadOnlyScreenState extends State<LiveReadOnlyScreen>
   Widget build(BuildContext context) {
     final account = _session.account;
     final page = _page;
+    final needle = _search.trim().toLowerCase();
+    final visible = page?.items.where((subscriber) {
+      return [
+        subscriber.name,
+        subscriber.code,
+        subscriber.phone,
+        subscriber.lineName ?? '',
+      ].any((value) => value.toLowerCase().contains(needle));
+    }).toList();
     return Scaffold(
       appBar: AppBar(
-        title: const Text('مولدتك V2'),
+        title: const Row(
+          children: [
+            Icon(Icons.bolt, color: Color(0xFFF2B544)),
+            SizedBox(width: 8),
+            Text('نظام مولدتك'),
+          ],
+        ),
         actions: [
           if (_session.hasSession)
             IconButton(
@@ -150,14 +172,30 @@ class _LiveReadOnlyScreenState extends State<LiveReadOnlyScreen>
               ),
               if (page != null) ...[
                 Text('عدد المشتركين في الصفحة: ${page.items.length}'),
-                if (page.items.isEmpty) const Text('لا توجد سجلات متاحة.'),
-                for (final subscriber in page.items)
-                  ListTile(
-                    title: Text(subscriber.name),
-                    subtitle: Text(
-                      '${subscriber.code} — ${subscriber.lineName ?? 'غير محدد'}',
+                const SizedBox(height: 8),
+                TextFormField(
+                  key: ValueKey(page),
+                  initialValue: _search,
+                  onChanged: (value) => setState(() => _search = value),
+                  decoration: const InputDecoration(
+                    labelText: 'بحث في الصفحة الحالية',
+                    hintText: 'الاسم، الهاتف، الكود أو القاطع',
+                    prefixIcon: Icon(Icons.search),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (visible!.isEmpty)
+                  const Text('لا توجد سجلات مطابقة في هذه الصفحة.'),
+                for (final subscriber in visible)
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.person_outline),
+                      title: Text(subscriber.name),
+                      subtitle: Text(
+                        '${subscriber.code} — ${subscriber.lineName ?? 'غير محدد'}',
+                      ),
+                      trailing: Text('${subscriber.amperes} A'),
                     ),
-                    trailing: Text('${subscriber.amperes} A'),
                   ),
                 if (page.nextCursor != null)
                   OutlinedButton(

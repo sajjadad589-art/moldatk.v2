@@ -12,7 +12,9 @@ class StagingConfig {
   final bool liveReadOnly;
 
   static const productionRef = 'adluynhkikoodjljoxeu';
-  static const liveReadOnlyEnabled = bool.fromEnvironment('ENABLE_LIVE_READONLY');
+  static const liveReadOnlyEnabled = bool.fromEnvironment(
+    'ENABLE_LIVE_READONLY',
+  );
 
   final String url;
   final String publishableKey;
@@ -66,7 +68,9 @@ class StagingConfig {
         enabled: liveReadOnlyEnabled,
         projectRef: const String.fromEnvironment('LIVE_PROJECT_REF'),
         url: const String.fromEnvironment('SUPABASE_URL'),
-        publishableKey: const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'),
+        publishableKey: const String.fromEnvironment(
+          'SUPABASE_PUBLISHABLE_KEY',
+        ),
       );
 
   void assertStagingRpcAllowed() {
