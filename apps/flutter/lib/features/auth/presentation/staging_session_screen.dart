@@ -242,11 +242,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       final command = await showDialog<LineSettingsCommand>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => LineSettingsDialog(
-          account: account,
-          options: options,
-          line: line,
-        ),
+        builder: (_) =>
+            LineSettingsDialog(account: account, options: options, line: line),
       );
       if (!_sameVisibleOwner(account) || command == null) return;
       // Recheck authorization and all pending financial operations before

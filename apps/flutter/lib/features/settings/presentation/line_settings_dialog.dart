@@ -83,7 +83,8 @@ class _LineSettingsDialogState extends State<LineSettingsDialog> {
                 readOnly: widget.line != null,
                 maxLength: 100,
                 decoration: const InputDecoration(labelText: 'اسم الكابينة'),
-                validator: (v) => v == null || v.trim().isEmpty ? 'مطلوب' : null,
+                validator: (v) =>
+                    v == null || v.trim().isEmpty ? 'مطلوب' : null,
               ),
               TextFormField(
                 controller: _zone,
@@ -102,15 +103,19 @@ class _LineSettingsDialogState extends State<LineSettingsDialog> {
                 validator: (v) {
                   final capacity = int.tryParse(v?.trim() ?? '');
                   final load = widget.line?.metadata?.load ?? 0;
-                  if (capacity == null || capacity <= 0 ||
-                      capacity > 999999 || capacity < load) {
+                  if (capacity == null ||
+                      capacity <= 0 ||
+                      capacity > 999999 ||
+                      capacity < load) {
                     return 'السعة غير صالحة أو أقل من الحمل الحالي';
                   }
                   return null;
                 },
               ),
               const SizedBox(height: 12),
-              const Text('لن يتم تعديل الفواتير أو الديون أو أسماء الكابينات القائمة.'),
+              const Text(
+                'لن يتم تعديل الفواتير أو الديون أو أسماء الكابينات القائمة.',
+              ),
               if (_error != null) Text(_error!),
             ],
           ),
@@ -121,10 +126,7 @@ class _LineSettingsDialogState extends State<LineSettingsDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('رجوع'),
         ),
-        FilledButton(
-          onPressed: _confirm,
-          child: const Text('تأكيد الحفظ'),
-        ),
+        FilledButton(onPressed: _confirm, child: const Text('تأكيد الحفظ')),
       ],
     );
   }

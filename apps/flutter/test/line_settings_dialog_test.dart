@@ -70,8 +70,17 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    expect(tester.widget<TextFormField>(find.byType(TextFormField).first).controller?.text, 'Line A');
-    expect(tester.widget<EditableText>(find.byType(EditableText).first).readOnly, isTrue);
+    expect(
+      tester
+          .widget<TextFormField>(find.byType(TextFormField).first)
+          .controller
+          ?.text,
+      'Line A',
+    );
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText).first).readOnly,
+      isTrue,
+    );
     final capacity = find.byType(TextFormField).last;
     await tester.ensureVisible(capacity);
     await tester.enterText(capacity, '89');
