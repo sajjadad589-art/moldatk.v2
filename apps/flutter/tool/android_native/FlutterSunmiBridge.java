@@ -372,6 +372,11 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
             lines.add(new DrawLine(subscriberName, 31f, true, Layout.Alignment.ALIGN_NORMAL, 9));
         }
 
+        String subscriberCode = raw(r, "subscriberCode");
+        if (!subscriberCode.isEmpty()) {
+            addField(lines, "رمز المشترك", subscriberCode, false);
+        }
+
         String phone = raw(r, "phone");
         if (showPhone && !phone.isEmpty()) addField(lines, val(r, "phoneLabel", "رقم الهاتف"), phone, false);
 
