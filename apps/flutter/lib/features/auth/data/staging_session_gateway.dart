@@ -9,6 +9,7 @@ import '../../subscribers/domain/subscriber.dart';
 import '../../subscribers/domain/subscriber_detail.dart';
 import '../../subscribers/domain/subscriber_profile_command.dart';
 import '../../subscribers/domain/subscriber_create_intent.dart';
+import '../../subscribers/domain/subscriber_line_command.dart';
 import '../../subscribers/domain/subscriber_draft.dart';
 import '../domain/operator_account.dart';
 import '../domain/session_controller.dart';
@@ -340,6 +341,31 @@ class StagingSessionGateway implements SessionGateway {
     if (!identical(client, _client) ||
         client.auth.currentUser?.id != account.userId) {
       throw StateError('Creation session changed');
+    }
+    return value;
+  }
+
+  Future<Object?> moveSubscriber(
+    OperatorAccount account,
+    SubscriberLineCommand command,
+  ) async {
+    command.assertAccount(account);
+    final client = _client;
+    final session = client?.auth.currentSession;
+    if (client == null ||
+        session == null ||
+        session.isExpired ||
+        session.user.id != account.userId) {
+      throw StateError('Line session unavailable');
+    }
+    final value = await StagingPaymentRpc(_config).moveSubscriber(
+      account: account,
+      command: command,
+      accessToken: session.accessToken,
+    );
+    if (!identical(client, _client) ||
+        client.auth.currentUser?.id != account.userId) {
+      throw StateError('Line session changed');
     }
     return value;
   }

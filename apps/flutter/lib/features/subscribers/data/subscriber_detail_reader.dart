@@ -27,7 +27,7 @@ class SubscriberDetailReader {
     final row = await _client
         .from('generator_subscribers')
         .select(
-          'id,generator_id,code,full_name,phone,amperes,line_name,'
+          'id,generator_id,code,full_name,phone,amperes,line_id,line_name,'
           'is_exempted,tier,payment_status,amount_due,updated_at',
         )
         .eq('generator_id', account.generatorId)

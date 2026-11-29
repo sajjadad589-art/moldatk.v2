@@ -12,6 +12,7 @@ import '../../subscribers/domain/subscriber_create_command.dart';
 import '../../subscribers/domain/subscriber_creation_coordinator.dart';
 import '../../subscribers/domain/subscriber_draft.dart';
 import '../../subscribers/domain/subscriber_profile_command.dart';
+import '../../subscribers/domain/subscriber_line_command.dart';
 import '../../subscribers/presentation/subscriber_detail_screen.dart';
 import '../../subscribers/presentation/subscriber_draft_form.dart';
 import '../../subscribers/presentation/subscribers_screen.dart';
@@ -192,6 +193,52 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       message = 'تم تأكيد تعديل بيانات المشترك في الاختبار.';
     } catch (_) {
       message = 'تعذر تأكيد التعديل. أعد قراءة بيانات المشترك قبل أي محاولة.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _paymentBusy = false;
+      if (_foreground &&
+          _session.account?.userId == account.userId &&
+          _session.account?.generatorId == account.generatorId) {
+        _paymentMessage = message;
+        _selectedSubscriberId = null;
+        _showSubscribers = false;
+      }
+    });
+  }
+
+  bool get _canMove =>
+      StagingPaymentRpc.lineEnabled &&
+      _foreground &&
+      !_session.busy &&
+      !_paymentBusy &&
+      _session.account?.role == OperatorRole.owner;
+
+  Future<void> _moveSubscriber(SubscriberLineCommand command) async {
+    if (!_canMove) return;
+    final account = _session.account!;
+    command.assertAccount(account);
+    setState(() {
+      _paymentBusy = true;
+      _paymentMessage = null;
+    });
+    String message;
+    try {
+      await _session.readAuthorized((verified) async {
+        command.assertAccount(verified);
+        if (await _pendingPayments.load(verified) != null ||
+            await _pendingCreation.load(verified) != null) {
+          throw StateError('Unresolved operation');
+        }
+      });
+      await _session.writeAuthorized((verified) async {
+        command.assertAccount(verified);
+        final response = await _gateway.moveSubscriber(verified, command);
+        return command.verifyReceipt(response);
+      });
+      message = 'تم تأكيد نقل المشترك في الاختبار.';
+    } catch (_) {
+      message = 'تعذر تأكيد النقل. أعد قراءة بيانات المشترك قبل المحاولة.';
     }
     if (!mounted) return;
     setState(() {
@@ -516,6 +563,11 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
               ),
               SubscriberDetailScreen(
                 account: account,
+                onMove: StagingPaymentRpc.lineEnabled ? _moveSubscriber : null,
+                lineEnabled: _canMove,
+                loadLineOptions: StagingPaymentRpc.lineEnabled
+                    ? () => _session.readAuthorized(_gateway.readDraftOptions)
+                    : null,
                 onCollect: StagingPaymentRpc.enabled ? _collectPayment : null,
                 paymentEnabled: !StagingPaymentRpc.enabled || _canStartPayment,
                 onSaveProfile: StagingPaymentRpc.profileEnabled

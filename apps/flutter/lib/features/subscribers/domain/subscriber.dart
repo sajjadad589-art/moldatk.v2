@@ -7,6 +7,7 @@ class Subscriber {
     required this.phone,
     required this.amperes,
     required this.lineName,
+    required this.lineId,
     required this.isExempted,
   });
 
@@ -17,6 +18,7 @@ class Subscriber {
   final String phone;
   final int amperes;
   final String? lineName;
+  final String? lineId;
   final bool isExempted;
 
   factory Subscriber.fromRow(
@@ -30,10 +32,12 @@ class Subscriber {
     final amperes = row['amperes'];
     final exempted = row['is_exempted'];
     final line = row['line_name'];
+    final lineId = row['line_id'];
     if (amperes is! int ||
         amperes < 0 ||
         exempted is! bool ||
-        (line != null && line is! String)) {
+        (line != null && line is! String) ||
+        (lineId != null && (lineId is! String || lineId.isEmpty))) {
       throw const FormatException('Invalid subscriber fields');
     }
     return Subscriber._(
@@ -44,6 +48,7 @@ class Subscriber {
       phone: _text(row, 'phone', allowEmpty: true),
       amperes: amperes,
       lineName: line as String?,
+      lineId: lineId as String?,
       isExempted: exempted,
     );
   }

@@ -1,0 +1,3 @@
+# M03 subscriber line move
+
+Owner-only, default-disabled ENABLE_STAGING_LINE_RPC connects the existing tested private line move candidate to a scoped immutable command, authenticated transport, and explicit two-step selection/confirmation. Detail reads line_id; options are fetched under the same account and reset epoch. Pending financial/creation records block move. Server version check protects stale detail; old and new line counters are handled by the existing atomic SQL candidate. Uncertain response requires a fresh read; no automatic resend. Two domain tests added; no hosted staging or production write; CI and hardware validation pending.

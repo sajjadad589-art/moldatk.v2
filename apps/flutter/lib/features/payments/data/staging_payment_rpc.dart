@@ -6,6 +6,7 @@ import '../../auth/domain/operator_account.dart';
 import '../domain/payment_command.dart';
 import '../../subscribers/domain/subscriber_profile_command.dart';
 import '../../subscribers/domain/subscriber_create_intent.dart';
+import '../../subscribers/domain/subscriber_line_command.dart';
 
 enum PaymentRpcOperation { collect, status }
 
@@ -74,6 +75,25 @@ class StagingPaymentRpc {
       'flutter_stage_create_subscriber_v1',
       intent.headers,
       intent.arguments,
+      accessToken,
+    );
+  }
+
+  static const lineEnabled = bool.fromEnvironment(
+    'ENABLE_STAGING_LINE_RPC',
+  );
+
+  Future<Object?> moveSubscriber({
+    required OperatorAccount account,
+    required SubscriberLineCommand command,
+    required String accessToken,
+  }) async {
+    if (!lineEnabled) throw StateError('Staging line RPC disabled');
+    command.assertAccount(account);
+    return _request(
+      'flutter_stage_move_subscriber_line_v1',
+      command.headers,
+      command.arguments,
       accessToken,
     );
   }

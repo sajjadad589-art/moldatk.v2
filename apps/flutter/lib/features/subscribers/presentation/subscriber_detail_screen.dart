@@ -5,6 +5,8 @@ import '../../payments/domain/payment_command.dart';
 import '../../payments/presentation/payment_preview.dart';
 import '../domain/subscriber_detail.dart';
 import '../domain/subscriber_profile_command.dart';
+import '../domain/subscriber_line_command.dart';
+import '../domain/subscriber_draft.dart';
 import 'subscriber_profile_preview.dart';
 
 class SubscriberDetailScreen extends StatefulWidget {
@@ -13,6 +15,9 @@ class SubscriberDetailScreen extends StatefulWidget {
     this.account,
     this.onCollect,
     this.onSaveProfile,
+    this.onMove,
+    this.loadLineOptions,
+    this.lineEnabled = true,
     this.paymentEnabled = true,
     this.profileEnabled = true,
     super.key,
@@ -23,6 +28,9 @@ class SubscriberDetailScreen extends StatefulWidget {
   final Future<void> Function(PaymentCommand)? onCollect;
   final bool paymentEnabled;
   final bool profileEnabled;
+  final bool lineEnabled;
+  final Future<SubscriberDraftContext> Function()? loadLineOptions;
+  final Future<void> Function(SubscriberLineCommand)? onMove;
   final Future<void> Function(SubscriberProfileCommand)? onSaveProfile;
 
   @override
@@ -54,6 +62,84 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
     }
   }
 
+  bool _moving = false;
+
+  Future<void> _move() async {
+    final detail = _detail;
+    final account = widget.account;
+    final load = widget.loadLineOptions;
+    final move = widget.onMove;
+    if (detail == null || account == null || load == null || move == null ||
+        !widget.lineEnabled || _moving) {
+      return;
+    }
+    setState(() => _moving = true);
+    try {
+      final options = await load();
+      if (!mounted || !widget.lineEnabled) return;
+      final choices = options.lines
+          .where((line) => line.id != detail.subscriber.lineId)
+          .toList();
+      if (choices.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('لا توجد كابينة أخرى متاحة.')),
+        );
+        return;
+      }
+      final lineId = await showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: const Text('اختر الكابينة الجديدة'),
+          children: [
+            for (final line in choices)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, line.id),
+                child: Text(line.name),
+              ),
+          ],
+        ),
+      );
+      if (!mounted || lineId == null || !widget.lineEnabled) return;
+      final command = SubscriberLineCommand.prepare(
+        account: account,
+        detail: detail,
+        options: options,
+        lineId: lineId,
+      );
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('تأكيد نقل المشترك'),
+          content: Text(
+            '${detail.subscriber.name}\n'
+            'إلى: ${choices.singleWhere((line) => line.id == lineId).name}\n'
+            'لن تتغير الديون والفواتير.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('تأكيد النقل'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true || !widget.lineEnabled) return;
+      await move(command);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر تجهيز النقل. أعد قراءة البيانات.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _moving = false);
+    }
+  }
+
   String _status(String value) => switch (value) {
     'paid' => 'مسدد',
     'partial' => 'مسدد جزئياً',
@@ -76,6 +162,11 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
         Text('الكود: ${sub.code}'),
         Text('الهاتف: ${sub.phone}'),
         Text('الكابينة: ${sub.lineName ?? 'بدون خط'}'),
+        if (widget.onMove != null && widget.loadLineOptions != null)
+          OutlinedButton(
+            onPressed: widget.lineEnabled && !_moving ? _move : null,
+            child: const Text('نقل المشترك إلى كابينة أخرى'),
+          ),
         Text('الأمبيرات: ${sub.amperes}'),
         Text('حالة الاشتراك: ${_status(detail.paymentStatus)}'),
         Card(
