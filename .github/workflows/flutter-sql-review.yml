@@ -102,6 +102,10 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/paid_tariff_adjustment_preview_v1.review.sql
       - name: Paid tariff arithmetic regression
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/paid_tariff_adjustment_preview_regression.sql
+      - name: Compile private paid invoice scope preview
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/paid_tariff_scope_preview_v1.review.sql
+      - name: Paid invoice scope regression
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/paid_tariff_scope_preview_regression.sql
       - name: Compile unpaid tariff authenticated wrappers
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/active_tariff_unpaid_wrapper.review.sql
       - name: Compile fixture-only authenticated RPC wrappers
