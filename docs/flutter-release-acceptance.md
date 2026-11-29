@@ -25,3 +25,10 @@ This checklist distinguishes implementation from verified production readiness.
 ## Evidence requirement
 
 Record actual workflow run IDs, staging test cases, hardware model and paper result, and the approved migration/rollback plan. Do not equate unit-test count with production readiness. Do not reuse another product's database or incur hosting charges without approval.
+
+## Verified CI evidence — 2026-11-29
+
+- Flutter run 46277132785 at 2fa684f172e8d216015b9b23bbde99bb1089ce45: analyze, 161 tests, debug APK, committed formatting all passed. Artifact 15316488448.
+- Isolated SQL/PostgREST run 46275808255 at d6a4975cc46e54a3fc154df0ef375fe4477e6961: passed, including unpaid tariff repricing and authenticated HTTP replay/isolation tests.
+- Same-month repricing with any recorded payments remains intentionally blocked. Full parity and actual payment adjustment/reversal policy are not complete.
+- New snapshot regression covers reset during persistence and duplicate subscriber pagination; CI pending for this change. Hosted staging credentials, actual SUNMI paper acceptance and signed production AAB have not been verified. Do not publish based on debug artifacts.

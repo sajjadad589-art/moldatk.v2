@@ -113,6 +113,12 @@ class SubscriberSnapshotSync {
         capturedAt: capturedAt,
         subscribers: rows,
       );
+      // A reset may occur while encryption and persistence are in progress.
+      // Do not report a successful refresh or retain the obsolete snapshot.
+      if (await _epoch(account) != epoch) {
+        await _cache.purge(account);
+        throw StateError('Reset during snapshot persistence');
+      }
       return rows.length;
     });
   });
@@ -120,6 +126,9 @@ class SubscriberSnapshotSync {
   /// Requires online access and current reset epoch. Never an offline grant.
   Future<CachedSubscriberSnapshot?> readHistorical() => _exclusive(
     () => _session.readAuthorized((account) async {
+      if (account.role != OperatorRole.owner) {
+        throw StateError('Owner required');
+      }
       final epoch = await _epoch(account);
       final result = await _cache.read(
         account: account,

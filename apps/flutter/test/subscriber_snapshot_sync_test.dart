@@ -94,6 +94,46 @@ void main() {
     expect(saved?.subscribers.single.id, 'old');
   });
 
+  test('reset during persistence purges obsolete snapshot', () async {
+    var reads = 0;
+    final sync = SubscriberSnapshotSync(
+      controller,
+      cache,
+      (_) async => {'authorized': true, 'epoch': ++reads < 5 ? 1 : 2},
+      (_, _, _) async => SubscriberPage([sub('s')], nextCursor: null),
+      clock: () => time,
+    );
+    await expectLater(sync.refresh(), throwsStateError);
+    expect(reads, 5);
+    expect(db.select('SELECT * FROM subscriber_snapshot'), isEmpty);
+  });
+
+  test('repeated subscriber rejects scan and preserves cache', () async {
+    await cache.replace(
+      account: fixture.owner,
+      epoch: 1,
+      capturedAt: time,
+      subscribers: [sub('old')],
+    );
+    final rows = List.generate(100, (i) => sub(i.toString().padLeft(3, '0')));
+    final sync = SubscriberSnapshotSync(
+      controller,
+      cache,
+      (_) async => {'authorized': true, 'epoch': 1},
+      (_, cursor, _) async => cursor == null
+          ? SubscriberPage(rows, nextCursor: '099')
+          : SubscriberPage([rows.last], nextCursor: null),
+      clock: () => time,
+    );
+    await expectLater(sync.refresh(), throwsFormatException);
+    final saved = await cache.read(
+      account: fixture.owner,
+      expectedEpoch: 1,
+      now: time,
+    );
+    expect(saved?.subscribers.single.id, 'old');
+  });
+
   test(
     'epoch reset interrupts refresh without publishing partial pages',
     () async {
