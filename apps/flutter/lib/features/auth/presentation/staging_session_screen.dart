@@ -429,7 +429,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         return _pendingReversal.load(verified);
       });
       if (!_sameVisibleOwner(account)) return;
-      PaymentReversalCommand? command;
+      final PaymentReversalCommand command;
       if (retry) {
         if (pending == null) {
           message = 'لا يوجد طلب إلغاء معلق.';
@@ -441,6 +441,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
           message = 'استعد طلب الإلغاء المعلق قبل تنفيذ إلغاء جديد.';
           return;
         }
+        if (!mounted) return;
         final input = await showDialog<(String, String)>(
           context: context,
           builder: (_) => const _ReversalInputDialog(),
@@ -520,7 +521,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
               ),
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),
-                child: Text(retry ? 'إعادة إرسال الطلب الأصلي' : 'تنفيذ الإلغاء'),
+                child: Text(
+                  retry ? 'إعادة إرسال الطلب الأصلي' : 'تنفيذ الإلغاء',
+                ),
               ),
             ],
           ),
@@ -686,7 +689,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                 StagingPaymentRpc.reversalEnabled &&
                 account.role == OperatorRole.owner) ...[
               OutlinedButton.icon(
-                onPressed: _canReverse ? () => _runReversal(retry: false) : null,
+                onPressed: _canReverse
+                    ? () => _runReversal(retry: false)
+                    : null,
                 icon: const Icon(Icons.undo),
                 label: const Text('إلغاء تسديد بإيصال مؤكد'),
               ),
@@ -889,9 +894,10 @@ class _ReversalInputDialogState extends State<_ReversalInputDialog> {
                 decoration: const InputDecoration(labelText: 'رقم الإيصال'),
                 autocorrect: false,
                 onChanged: (value) => _receipt = value,
-                validator: (_) => RegExp(
-                  r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
-                ).hasMatch(_requestId)
+                validator: (_) =>
+                    RegExp(
+                      r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+                    ).hasMatch(_requestId)
                     ? null
                     : 'رقم الإيصال غير صحيح',
               ),

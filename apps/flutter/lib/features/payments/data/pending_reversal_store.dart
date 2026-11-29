@@ -44,24 +44,22 @@ class PendingReversalStore {
   Future<PaymentReversalCommand?> load(OperatorAccount account) =>
       _exclusive(() => _read(account));
 
-  Future<void> stage(
-    OperatorAccount account,
-    PaymentReversalCommand command,
-  ) => _exclusive(() async {
-    command.assertAccount(account);
-    if (await _read(account) != null) {
-      throw StateError('Recover previous reversal first');
-    }
-    final encoded = jsonEncode(command.toRecoveryJson());
-    PaymentReversalCommand.restore(jsonDecode(encoded), account: account);
-    if (encoded.length > 140000) {
-      throw const FormatException('Reversal record too large');
-    }
-    await _storage.write(_key(account), encoded);
-    if (await _storage.read(_key(account)) != encoded) {
-      throw StateError('Reversal not saved');
-    }
-  });
+  Future<void> stage(OperatorAccount account, PaymentReversalCommand command) =>
+      _exclusive(() async {
+        command.assertAccount(account);
+        if (await _read(account) != null) {
+          throw StateError('Recover previous reversal first');
+        }
+        final encoded = jsonEncode(command.toRecoveryJson());
+        PaymentReversalCommand.restore(jsonDecode(encoded), account: account);
+        if (encoded.length > 140000) {
+          throw const FormatException('Reversal record too large');
+        }
+        await _storage.write(_key(account), encoded);
+        if (await _storage.read(_key(account)) != encoded) {
+          throw StateError('Reversal not saved');
+        }
+      });
 
   Future<void> resolve(
     OperatorAccount account,
@@ -76,7 +74,8 @@ class PendingReversalStore {
     }
     command.verifyReceipt(receipt);
     // Preserve the confirmed reversal separately from the original receipt.
-    final archiveKey = '${_key(account)}.receipt.${command.payload['requestId']}';
+    final archiveKey =
+        '${_key(account)}.receipt.${command.payload['requestId']}';
     final archive = jsonEncode({
       'command': command.toRecoveryJson(),
       'receipt': receipt,

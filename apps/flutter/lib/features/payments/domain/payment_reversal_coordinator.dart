@@ -18,14 +18,13 @@ class PaymentReversalCoordinator {
   final ReversalDispatch _dispatch;
   bool _busy = false;
 
-  Future<bool> reverse(PaymentReversalCommand command) =>
-      _exclusive(() async {
-        await _session.readAuthorized((account) async {
-          command.assertAccount(account);
-          await _store.stage(account, command);
-        });
-        return _send(command);
-      });
+  Future<bool> reverse(PaymentReversalCommand command) => _exclusive(() async {
+    await _session.readAuthorized((account) async {
+      command.assertAccount(account);
+      await _store.stage(account, command);
+    });
+    return _send(command);
+  });
 
   /// A retry may perform the reversal if the previous request never committed.
   /// It never constructs a new command or silently retries on network errors.

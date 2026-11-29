@@ -51,31 +51,34 @@ void main() {
 
   tearDown(() => controller.dispose());
 
-  test('lost reply retains original reversal; retry uses same request', () async {
-    final original = command();
-    var calls = 0;
-    final coordinator = PaymentReversalCoordinator(controller, store, (
-      account,
-      request,
-    ) async {
-      calls++;
-      expect((await store.load(account))?.payload, original.payload);
-      expect(request.payload, original.payload);
-      if (calls == 1) throw StateError('Lost reply');
-      return response(request);
-    });
-    await expectLater(
-      coordinator.reverse(original),
-      throwsA(isA<WriteOutcomeUnknown>()),
-    );
-    await controller.revalidate();
-    await expectLater(coordinator.reverse(command()), throwsStateError);
-    expect(calls, 1);
-    await controller.revalidate();
-    expect(await coordinator.retryPending(), isTrue);
-    expect(calls, 2);
-    expect(await store.load(fixture.owner), isNull);
-  });
+  test(
+    'lost reply retains original reversal; retry uses same request',
+    () async {
+      final original = command();
+      var calls = 0;
+      final coordinator = PaymentReversalCoordinator(controller, store, (
+        account,
+        request,
+      ) async {
+        calls++;
+        expect((await store.load(account))?.payload, original.payload);
+        expect(request.payload, original.payload);
+        if (calls == 1) throw StateError('Lost reply');
+        return response(request);
+      });
+      await expectLater(
+        coordinator.reverse(original),
+        throwsA(isA<WriteOutcomeUnknown>()),
+      );
+      await controller.revalidate();
+      await expectLater(coordinator.reverse(command()), throwsStateError);
+      expect(calls, 1);
+      await controller.revalidate();
+      expect(await coordinator.retryPending(), isTrue);
+      expect(calls, 2);
+      expect(await store.load(fixture.owner), isNull);
+    },
+  );
 
   test('invalid reversal receipt retains encrypted command', () async {
     final value = command();

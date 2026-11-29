@@ -101,9 +101,7 @@ class PaymentReversalCommand {
     Object? value, {
     required OperatorAccount account,
   }) {
-    if (value is! Map ||
-        value['v'] != 1 ||
-        value['payload'] is! Map) {
+    if (value is! Map || value['v'] != 1 || value['payload'] is! Map) {
       throw const FormatException('Invalid stored reversal');
     }
     final original = PaymentCommand.restore(
