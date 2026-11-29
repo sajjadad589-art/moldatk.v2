@@ -29,7 +29,9 @@ class CashboxResetCoordinator {
 
   Future<CashboxSnapshot> reset(CashboxResetCommand command) =>
       _exclusive(() async {
-        await _session.readAuthorized((account) => _store.stage(account, command));
+        await _session.readAuthorized(
+          (account) => _store.stage(account, command),
+        );
         return _send(command);
       });
 

@@ -402,14 +402,20 @@ class StagingSessionGateway implements SessionGateway {
     return value;
   }
 
-  Future<CashboxResetCommand> prepareCashboxReset(OperatorAccount account) async {
+  Future<CashboxResetCommand> prepareCashboxReset(
+    OperatorAccount account,
+  ) async {
     final client = _client;
     final session = client?.auth.currentSession;
-    if (client == null || session == null || session.isExpired ||
+    if (client == null ||
+        session == null ||
+        session.isExpired ||
         session.user.id != account.userId) {
       throw StateError('Cashbox reset session unavailable');
     }
-    final epoch = SubscriberDraftReader.decodeEpoch(await readCreationEpoch(account));
+    final epoch = SubscriberDraftReader.decodeEpoch(
+      await readCreationEpoch(account),
+    );
     final value = await StagingPaymentRpc(_config).observeCashbox(
       account: account,
       epoch: epoch,
@@ -419,7 +425,11 @@ class StagingSessionGateway implements SessionGateway {
         client.auth.currentUser?.id != account.userId) {
       throw StateError('Cashbox reset session changed');
     }
-    return CashboxResetCommand.prepare(account: account, epoch: epoch, observation: value);
+    return CashboxResetCommand.prepare(
+      account: account,
+      epoch: epoch,
+      observation: value,
+    );
   }
 
   Future<Object?> resetCashbox(
@@ -429,7 +439,9 @@ class StagingSessionGateway implements SessionGateway {
     command.assertAccount(account);
     final client = _client;
     final session = client?.auth.currentSession;
-    if (client == null || session == null || session.isExpired ||
+    if (client == null ||
+        session == null ||
+        session.isExpired ||
         session.user.id != account.userId) {
       throw StateError('Cashbox reset session unavailable');
     }

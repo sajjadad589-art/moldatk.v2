@@ -126,7 +126,9 @@ class StagingPaymentRpc {
     required int epoch,
     required String accessToken,
   }) async {
-    if (!cashboxResetEnabled || account.role != OperatorRole.owner || epoch < 0) {
+    if (!cashboxResetEnabled ||
+        account.role != OperatorRole.owner ||
+        epoch < 0) {
       throw StateError('Staging cashbox observation disabled');
     }
     return _request(
@@ -142,7 +144,9 @@ class StagingPaymentRpc {
     required CashboxResetCommand command,
     required String accessToken,
   }) async {
-    if (!cashboxResetEnabled) throw StateError('Staging cashbox reset disabled');
+    if (!cashboxResetEnabled) {
+      throw StateError('Staging cashbox reset disabled');
+    }
     command.assertAccount(account);
     return _request(
       'flutter_stage_reset_cashbox_v1',

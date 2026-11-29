@@ -44,23 +44,24 @@ class PendingCashboxResetStore {
   Future<CashboxResetCommand?> load(OperatorAccount account) =>
       _exclusive(() => _read(account));
 
-  Future<void> stage(
-    OperatorAccount account,
-    CashboxResetCommand command,
-  ) => _exclusive(() async {
-    command.assertAccount(account);
-    final key = _key(account);
-    if (await _read(account) != null ||
-        await _storage.read('$key.receipt.${command.payload['requestId']}') != null) {
-      throw StateError('Reset already pending or archived');
-    }
-    final encoded = jsonEncode(command.toRecoveryJson());
-    CashboxResetCommand.restore(jsonDecode(encoded), account: account);
-    await _storage.write(key, encoded);
-    if (await _storage.read(key) != encoded) {
-      throw StateError('Reset record not verified');
-    }
-  });
+  Future<void> stage(OperatorAccount account, CashboxResetCommand command) =>
+      _exclusive(() async {
+        command.assertAccount(account);
+        final key = _key(account);
+        if (await _read(account) != null ||
+            await _storage.read(
+                  '$key.receipt.${command.payload['requestId']}',
+                ) !=
+                null) {
+          throw StateError('Reset already pending or archived');
+        }
+        final encoded = jsonEncode(command.toRecoveryJson());
+        CashboxResetCommand.restore(jsonDecode(encoded), account: account);
+        await _storage.write(key, encoded);
+        if (await _storage.read(key) != encoded) {
+          throw StateError('Reset record not verified');
+        }
+      });
 
   Future<void> resolve(
     OperatorAccount account,
@@ -76,8 +77,13 @@ class PendingCashboxResetStore {
     }
     command.verifyReceipt(account, response);
     final archiveKey = '$key.receipt.${command.payload['requestId']}';
-    final archive = jsonEncode({'command': command.toRecoveryJson(), 'receipt': response});
-    if (archive.length > 16384) throw const FormatException('Reset archive too large');
+    final archive = jsonEncode({
+      'command': command.toRecoveryJson(),
+      'receipt': response,
+    });
+    if (archive.length > 16384) {
+      throw const FormatException('Reset archive too large');
+    }
     final old = await _storage.read(archiveKey);
     if (old != null) {
       final value = jsonDecode(old);

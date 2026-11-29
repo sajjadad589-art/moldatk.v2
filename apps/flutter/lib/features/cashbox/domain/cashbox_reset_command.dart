@@ -5,7 +5,12 @@ import 'cashbox_snapshot.dart';
 
 /// Unlike the legacy balance read, the reset observation binds a sequence.
 class CashboxResetCommand {
-  CashboxResetCommand._(this.actorId, this.generatorId, this.epoch, this.payload);
+  CashboxResetCommand._(
+    this.actorId,
+    this.generatorId,
+    this.epoch,
+    this.payload,
+  );
 
   final String actorId;
   final String generatorId;
@@ -40,7 +45,8 @@ class CashboxResetCommand {
     bytes[6] = (bytes[6] & 15) | 64;
     bytes[8] = (bytes[8] & 63) | 128;
     final h = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-    final id = '${h.substring(0, 8)}-${h.substring(8, 12)}-'
+    final id =
+        '${h.substring(0, 8)}-${h.substring(8, 12)}-'
         '${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
     return CashboxResetCommand._(
       account.userId,
@@ -82,7 +88,9 @@ class CashboxResetCommand {
         (p['expectedLastSequence'] as int) <= 0 ||
         (marker != null &&
             (marker is! String ||
-                !RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$').hasMatch(marker)))) {
+                !RegExp(
+                  r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+                ).hasMatch(marker)))) {
       throw const FormatException('Invalid reset payload');
     }
     return CashboxResetCommand._(

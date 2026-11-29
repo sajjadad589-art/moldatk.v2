@@ -44,7 +44,10 @@ void main() {
     expect(value.payload['expectedLastSequence'], 9);
     expect(value.verifyReceipt(fixture.owner, receipt(value)).balance, 0);
     expect(
-      () => value.verifyReceipt(fixture.owner, {...receipt(value), 'baselineSequence': 8}),
+      () => value.verifyReceipt(fixture.owner, {
+        ...receipt(value),
+        'baselineSequence': 8,
+      }),
       throwsFormatException,
     );
     expect(
@@ -68,7 +71,8 @@ void main() {
     final original = command();
     var calls = 0;
     final coordinator = CashboxResetCoordinator(controller, store, (
-      account, request,
+      account,
+      request,
     ) async {
       calls++;
       expect(request.payload, original.payload);
