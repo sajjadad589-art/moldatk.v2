@@ -31,9 +31,7 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(
-          body: GeneratorSettingsOverview(options: options),
-        ),
+        home: Scaffold(body: GeneratorSettingsOverview(options: options)),
       ),
     );
     expect(find.text('العادي'), findsOneWidget);

@@ -193,12 +193,15 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     SubscriberDraftContext? options;
     String? message;
     try {
-      options = await _session.readAuthorized(_gateway.readDraftOptions);
-      if (options.actorId != account.userId ||
-          options.generatorId != account.generatorId ||
-          options.syncEpoch == null) {
+      final verifiedOptions = await _session.readAuthorized(
+        _gateway.readDraftOptions,
+      );
+      if (verifiedOptions.actorId != account.userId ||
+          verifiedOptions.generatorId != account.generatorId ||
+          verifiedOptions.syncEpoch == null) {
         throw StateError('Settings scope mismatch');
       }
+      options = verifiedOptions;
     } catch (_) {
       options = null;
       message = 'تعذر التحقق من إعدادات المولدة.';
@@ -1197,7 +1200,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                         'آخر تصفير: ${_cashbox!.resetAt?.toLocal() ?? 'لم يُصفّر'}',
                       ),
                       Text('وقت القراءة: ${_cashbox!.observedAt.toLocal()}'),
-                      const Text('الرصيد عند وقت القراءة، وليس تحديثاً لحظياً.'),
+                      const Text(
+                        'الرصيد عند وقت القراءة، وليس تحديثاً لحظياً.',
+                      ),
                       if (StagingPaymentRpc.cashboxResetEnabled)
                         OutlinedButton.icon(
                           onPressed: _canResetCashbox && _cashbox!.balance > 0

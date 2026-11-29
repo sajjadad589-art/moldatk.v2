@@ -16,10 +16,7 @@ class GeneratorSettingsOverview extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'التسعيرة الحالية',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
+        Text('التسعيرة الحالية', style: Theme.of(context).textTheme.titleLarge),
         if (!options.hasPricing)
           const Card(
             child: Padding(
