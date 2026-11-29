@@ -4,6 +4,7 @@ import '../../payments/data/staging_payment_rpc.dart';
 import '../../payments/domain/payment_command.dart';
 import '../../cashbox/data/cashbox_reader.dart';
 import '../../cashbox/domain/cashbox_snapshot.dart';
+import '../../cashbox/domain/cashbox_reset_command.dart';
 import '../../reports/data/monthly_report_reader.dart';
 import '../../reports/domain/monthly_report.dart';
 import '../../payments/domain/payment_reversal_command.dart';
@@ -397,6 +398,49 @@ class StagingSessionGateway implements SessionGateway {
     if (!identical(client, _client) ||
         client.auth.currentUser?.id != account.userId) {
       throw StateError('Reversal session changed');
+    }
+    return value;
+  }
+
+  Future<CashboxResetCommand> prepareCashboxReset(OperatorAccount account) async {
+    final client = _client;
+    final session = client?.auth.currentSession;
+    if (client == null || session == null || session.isExpired ||
+        session.user.id != account.userId) {
+      throw StateError('Cashbox reset session unavailable');
+    }
+    final epoch = SubscriberDraftReader.decodeEpoch(await readCreationEpoch(account));
+    final value = await StagingPaymentRpc(_config).observeCashbox(
+      account: account,
+      epoch: epoch,
+      accessToken: session.accessToken,
+    );
+    if (!identical(client, _client) ||
+        client.auth.currentUser?.id != account.userId) {
+      throw StateError('Cashbox reset session changed');
+    }
+    return CashboxResetCommand.prepare(account: account, epoch: epoch, observation: value);
+  }
+
+  Future<Object?> resetCashbox(
+    OperatorAccount account,
+    CashboxResetCommand command,
+  ) async {
+    command.assertAccount(account);
+    final client = _client;
+    final session = client?.auth.currentSession;
+    if (client == null || session == null || session.isExpired ||
+        session.user.id != account.userId) {
+      throw StateError('Cashbox reset session unavailable');
+    }
+    final value = await StagingPaymentRpc(_config).resetCashbox(
+      account: account,
+      command: command,
+      accessToken: session.accessToken,
+    );
+    if (!identical(client, _client) ||
+        client.auth.currentUser?.id != account.userId) {
+      throw StateError('Cashbox reset session changed');
     }
     return value;
   }

@@ -4,6 +4,7 @@ import 'dart:io';
 import '../../auth/data/staging_config.dart';
 import '../../auth/domain/operator_account.dart';
 import '../domain/payment_command.dart';
+import '../../cashbox/domain/cashbox_reset_command.dart';
 import '../domain/payment_reversal_command.dart';
 import '../../subscribers/domain/subscriber_profile_command.dart';
 import '../../subscribers/domain/subscriber_create_intent.dart';
@@ -110,6 +111,41 @@ class StagingPaymentRpc {
     command.assertAccount(account);
     return _request(
       'flutter_stage_reverse_payment_v1',
+      command.headers,
+      command.arguments,
+      accessToken,
+    );
+  }
+
+  static const cashboxResetEnabled = bool.fromEnvironment(
+    'ENABLE_STAGING_CASHBOX_RESET_RPC',
+  );
+
+  Future<Object?> observeCashbox({
+    required OperatorAccount account,
+    required int epoch,
+    required String accessToken,
+  }) async {
+    if (!cashboxResetEnabled || account.role != OperatorRole.owner || epoch < 0) {
+      throw StateError('Staging cashbox observation disabled');
+    }
+    return _request(
+      'flutter_stage_cashbox_observation_v1',
+      {'x-moldatk-sync-epoch': epoch.toString()},
+      {'p_expected_epoch': epoch},
+      accessToken,
+    );
+  }
+
+  Future<Object?> resetCashbox({
+    required OperatorAccount account,
+    required CashboxResetCommand command,
+    required String accessToken,
+  }) async {
+    if (!cashboxResetEnabled) throw StateError('Staging cashbox reset disabled');
+    command.assertAccount(account);
+    return _request(
+      'flutter_stage_reset_cashbox_v1',
       command.headers,
       command.arguments,
       accessToken,
