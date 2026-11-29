@@ -1,6 +1,6 @@
-# Moldatk Flutter — M01 foundation
+# Moldatk Flutter — isolated V2 development
 
-This is the first isolated engineering increment, not a production-ready application. The existing React/Vite website and Capacitor Android sources are untouched. There are no production credentials, database writes, fake accounts, or store submissions in M01.
+This branch contains the isolated Flutter V2 implementation, not a production-ready application. The existing React/Vite website and Capacitor Android sources are untouched. There are no production credentials, database writes, fake accounts, or store submissions in M01.
 
 ## Toolchain and local verification
 
@@ -28,3 +28,9 @@ Run bootstrap only once; it refuses to overwrite existing platform files. The ge
 - M07+: notifications, reports, release management, platform support and quality gates. No replacement of Capacitor Android or release to Play before acceptance tests.
 
 CI is intended to verify the shell and debug build; its result must be checked, not assumed. No data deletion is necessary.
+
+## Staging APK and release gate
+
+Run `python3 tool/build_staging.py` with `STAGING_PROJECT_REF` and `SUPABASE_PUBLISHABLE_KEY` supplied through the environment. The script rejects the production project, accepts only publishable keys and builds a debug-only read-only staging APK after analysis and tests. It does not create a project or enable mutations. The existing CI development APK is a bootstrap diagnostic, not a live subscriber-management APK.
+
+See [release acceptance](../../docs/flutter-release-acceptance.md). Do not merge or publish the Flutter V2 application until each acceptance gate has evidence. Fixture RPC wrappers intentionally require the isolated moldatk_fixture database; they are not deployable hosted RPCs as-is.

@@ -1,0 +1,27 @@
+# Moldatk Flutter V2 release acceptance
+
+This checklist distinguishes implementation from verified production readiness.
+
+| Gate | Current evidence / outstanding acceptance |
+|---|---|
+| Native build and code quality | CI on the Flutter branch; a green debug build does not validate a signed store release. |
+| Authorization and tenant isolation | Session unit tests and isolated Postgres/PostgREST JWT fixture tests; repeat with actual staging Auth, RLS, revoked users, expired subscriptions and collector permissions. |
+| Subscriber operations | Verify add, name/phone edit, line move, duplicate handling, service changes, deletion policy and parity with the current app. |
+| Financial operations | Verify collection, partial allocation, reversal, interrupted reply/retry, receipt integrity and legacy-client concurrent sync in separate staging. |
+| Cashbox / reports | Read-only cashbox and monthly account projection; validate cashbox reset policy, annual report reset markers, all ledger coverage, and historical accounting parity. |
+| Device storage | Persistent encrypted SQLite subscriber snapshot with online access checks. Full offline authorization and offline financial capture remain unimplemented; do not advertise them. |
+| SUNMI | Debug-only watermarked staging receipts and hardware diagnostic; verify Arabic RTL, paper width, line breaks, service disconnect, retry and actual paper output on supported devices. |
+| UI | Grouped responsive operations, light/dark theme; device visual and accessibility acceptance required. |
+| Portal and settings | Confirm cancelled-payment visibility, tariff management, remaining administrative workflows and any existing product features before switching clients. |
+| Release | Real staging environment, full migration/RLS review, rollback rehearsal, signed AAB, signing identity and version code verification, target SDK and Play Console review. |
+
+## Safe build paths
+
+- Existing CI debug build: development bootstrap, no production credentials.
+- Local read-only staging build: `apps/flutter/tool/build_staging.py`. Requires an independently configured staging project and its publishable key.
+- Write and printer flags: disabled by default. Only enable for isolated staging after hosted endpoint and hardware acceptance setup.
+- Production: not enabled, not deployed. No modification of existing React/Capacitor application or live data is required for this checklist.
+
+## Evidence requirement
+
+Record actual workflow run IDs, staging test cases, hardware model and paper result, and the approved migration/rollback plan. Do not equate unit-test count with production readiness. Do not reuse another product's database or incur hosting charges without approval.
