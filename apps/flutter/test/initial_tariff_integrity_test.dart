@@ -13,7 +13,9 @@ void main() {
       {'requestId': 'different-request'},
       {'month': '2026-11'},
       {'generatorId': 'different-generator'},
-      {'prices': {'normal': 1, 'commercial': 15000, 'golden': 20000}},
+      {
+        'prices': {'normal': 1, 'commercial': 15000, 'golden': 20000},
+      },
     ]) {
       expect(
         () => command.verifyReceipt(fixture.owner, {...receipt, ...change}),
@@ -35,20 +37,23 @@ void main() {
     );
   });
 
-  test('initial tariff recovery rejects cross-generator and negative epoch', () {
-    final command = initial.command();
-    for (final change in <Map<String, Object?>>[
-      {'generatorId': 'different-generator'},
-      {'actorId': 'different-actor'},
-      {'epoch': -1},
-    ]) {
-      expect(
-        () => InitialTariffCommand.restore(
-          {...command.toRecoveryJson(), ...change},
-          account: fixture.owner,
-        ),
-        throwsFormatException,
-      );
-    }
-  });
+  test(
+    'initial tariff recovery rejects cross-generator and negative epoch',
+    () {
+      final command = initial.command();
+      for (final change in <Map<String, Object?>>[
+        {'generatorId': 'different-generator'},
+        {'actorId': 'different-actor'},
+        {'epoch': -1},
+      ]) {
+        expect(
+          () => InitialTariffCommand.restore({
+            ...command.toRecoveryJson(),
+            ...change,
+          }, account: fixture.owner),
+          throwsFormatException,
+        );
+      }
+    },
+  );
 }
