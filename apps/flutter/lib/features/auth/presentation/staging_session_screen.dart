@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/storage/encrypted_subscriber_cache.dart';
 import '../../cashbox/domain/cashbox_snapshot.dart';
 import '../../reports/domain/monthly_report.dart';
+import 'operations_dashboard.dart';
 import '../../printing/data/sunmi_printer_discovery.dart';
 import '../../printing/domain/confirmed_receipt_payload.dart';
 import '../../../core/storage/local_subscriber_cache_file.dart';
@@ -948,7 +949,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
+              constraints: const BoxConstraints(maxWidth: 680),
               child: _body(),
             ),
           ),
@@ -982,9 +983,10 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '${account.generatorName}\n$role',
-              textAlign: TextAlign.center,
+            OperationsHeader(
+              generator: account.generatorName,
+              role: role,
+              busy: _session.busy || _paymentBusy,
             ),
             const SizedBox(height: 16),
             if (_paymentBusy) const LinearProgressIndicator(),
@@ -992,73 +994,6 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
               Text(_paymentMessage!, textAlign: TextAlign.center),
               const SizedBox(height: 12),
             ],
-            if (StagingPaymentRpc.enabled && account.role == OperatorRole.owner)
-              OutlinedButton.icon(
-                onPressed: _canStartPayment ? _recoverPayment : null,
-                icon: const Icon(Icons.history),
-                label: const Text('التحقق من تسديد معلق'),
-              ),
-            if (StagingPaymentRpc.enabled && account.role == OperatorRole.owner)
-              OutlinedButton.icon(
-                onPressed: _canStartPayment ? _retryPendingPayment : null,
-                icon: const Icon(Icons.sync),
-                label: const Text('إعادة إرسال طلب تسديد معلق'),
-              ),
-            if (StagingPaymentRpc.createEnabled &&
-                account.role == OperatorRole.owner)
-              OutlinedButton.icon(
-                onPressed: _canCreate ? _retryCreation : null,
-                icon: const Icon(Icons.restore),
-                label: const Text('استعادة طلب إضافة معلق'),
-              ),
-            if (StagingPaymentRpc.enabled &&
-                StagingPaymentRpc.reversalEnabled &&
-                account.role == OperatorRole.owner) ...[
-              OutlinedButton.icon(
-                onPressed: _canReverse
-                    ? () => _runReversal(retry: false)
-                    : null,
-                icon: const Icon(Icons.undo),
-                label: const Text('إلغاء تسديد بإيصال مؤكد'),
-              ),
-              OutlinedButton.icon(
-                onPressed: _canReverse ? () => _runReversal(retry: true) : null,
-                icon: const Icon(Icons.restore),
-                label: const Text('استعادة طلب إلغاء معلق'),
-              ),
-            ],
-            if (StagingPaymentRpc.enabled &&
-                SunmiPrinterDiscovery.stagingReceiptEnabled &&
-                account.role == OperatorRole.owner)
-              OutlinedButton.icon(
-                onPressed: _canPrint ? _printConfirmedReceipt : null,
-                icon: const Icon(Icons.print_outlined),
-                label: const Text('طباعة إيصال اختبار مؤكد'),
-              ),
-            if (_cacheEnabled && account.role == OperatorRole.owner) ...[
-              OutlinedButton.icon(
-                onPressed: _canCache ? () => _runCache(refresh: true) : null,
-                icon: const Icon(Icons.sync),
-                label: const Text('مزامنة نسخة محلية مشفرة'),
-              ),
-              OutlinedButton.icon(
-                onPressed: _canCache ? () => _runCache(refresh: false) : null,
-                icon: const Icon(Icons.storage),
-                label: const Text('عرض النسخة المحلية'),
-              ),
-            ],
-            if (account.role == OperatorRole.owner)
-              OutlinedButton.icon(
-                onPressed: _session.busy || _paymentBusy ? null : _openCashbox,
-                icon: const Icon(Icons.account_balance_wallet_outlined),
-                label: const Text('الصندوق المالي — قراءة'),
-              ),
-            if (account.role == OperatorRole.owner)
-              OutlinedButton.icon(
-                onPressed: _session.busy || _paymentBusy ? null : _openMonthlyReport,
-                icon: const Icon(Icons.bar_chart),
-                label: const Text('الحسابات الشهرية — قراءة'),
-              ),
             if (_monthlyReport != null) ...[
               OutlinedButton(
                 onPressed: () => setState(() => _monthlyReport = null),
@@ -1169,23 +1104,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                 ),
               ),
             ] else ...[
-              FilledButton.icon(
-                onPressed: _session.busy
-                    ? null
-                    : () => setState(() => _showSubscribers = true),
-                icon: const Icon(Icons.people_outline),
-                label: const Text('عرض المشتركين'),
-              ),
-              OutlinedButton.icon(
-                onPressed: _session.busy ? null : _openDraft,
-                icon: const Icon(Icons.person_add_outlined),
-                label: Text(
-                  StagingPaymentRpc.createEnabled &&
-                          account.role == OperatorRole.owner
-                      ? 'إضافة مشترك — اختبار'
-                      : 'إضافة مشترك — معاينة',
-                ),
-              ),
+              _operationsHome(account),
             ],
             TextButton(
               onPressed: _session.signOut,
@@ -1194,6 +1113,120 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
           ],
         );
     }
+  }
+
+  Widget _operationsHome(OperatorAccount account) {
+    final owner = account.role == OperatorRole.owner;
+    final ready = !_session.busy && !_paymentBusy;
+    return OperationsDashboard(
+      sections: [
+        OperationSection(
+          title: 'إدارة المشتركين',
+          actions: [
+            OperationAction(
+              label: 'المشتركون',
+              description: 'عرض وبحث وتفاصيل',
+              icon: Icons.people_outline,
+              onPressed: ready
+                  ? () => setState(() => _showSubscribers = true)
+                  : null,
+            ),
+            OperationAction(
+              label: 'إضافة مشترك',
+              description: StagingPaymentRpc.createEnabled && owner
+                  ? 'تسجيل في الاختبار'
+                  : 'معاينة الاحتساب',
+              icon: Icons.person_add_outlined,
+              onPressed: ready ? _openDraft : null,
+            ),
+          ],
+        ),
+        if (owner)
+          OperationSection(
+            title: 'الإدارة المالية',
+            actions: [
+              OperationAction(
+                label: 'الصندوق المالي',
+                description: 'رصيد مؤكد من السيرفر',
+                icon: Icons.account_balance_wallet_outlined,
+                onPressed: ready ? _openCashbox : null,
+              ),
+              OperationAction(
+                label: 'الحسابات الشهرية',
+                description: 'استحقاقات وديون ومسددات',
+                icon: Icons.bar_chart,
+                onPressed: ready ? _openMonthlyReport : null,
+              ),
+              if (StagingPaymentRpc.enabled && StagingPaymentRpc.reversalEnabled)
+                OperationAction(
+                  label: 'إلغاء تسديد',
+                  description: 'بإيصال مؤكد',
+                  icon: Icons.undo,
+                  onPressed: _canReverse ? () => _runReversal(retry: false) : null,
+                ),
+              if (StagingPaymentRpc.enabled && SunmiPrinterDiscovery.stagingReceiptEnabled)
+                OperationAction(
+                  label: 'طباعة إيصال اختبار',
+                  description: 'SUNMI — بعد التحقق',
+                  icon: Icons.print_outlined,
+                  onPressed: _canPrint ? _printConfirmedReceipt : null,
+                ),
+            ],
+          ),
+        if (owner && (StagingPaymentRpc.enabled || StagingPaymentRpc.createEnabled))
+          OperationSection(
+            title: 'العمليات المعلقة',
+            actions: [
+              if (StagingPaymentRpc.enabled) ...[
+                OperationAction(
+                  label: 'التحقق من تسديد معلق',
+                  description: 'استعلام فقط',
+                  icon: Icons.history,
+                  onPressed: _canStartPayment ? _recoverPayment : null,
+                ),
+                OperationAction(
+                  label: 'إعادة إرسال التسديد',
+                  description: 'الطلب الأصلي فقط',
+                  icon: Icons.sync,
+                  onPressed: _canStartPayment ? _retryPendingPayment : null,
+                ),
+              ],
+              if (StagingPaymentRpc.createEnabled)
+                OperationAction(
+                  label: 'استعادة إضافة معلق',
+                  description: 'طلب المشترك الأصلي',
+                  icon: Icons.restore,
+                  onPressed: _canCreate ? _retryCreation : null,
+                ),
+              if (StagingPaymentRpc.enabled && StagingPaymentRpc.reversalEnabled)
+                OperationAction(
+                  label: 'استعادة إلغاء معلق',
+                  description: 'الطلب الأصلي فقط',
+                  icon: Icons.restore,
+                  onPressed: _canReverse ? () => _runReversal(retry: true) : null,
+                ),
+            ],
+          ),
+        if (owner && _cacheEnabled)
+          OperationSection(
+            title: 'المزامنة والتخزين',
+            actions: [
+              OperationAction(
+                label: 'مزامنة المشتركين',
+                description: 'نسخة محلية مشفرة',
+                icon: Icons.sync,
+                onPressed: _canCache ? () => _runCache(refresh: true) : null,
+              ),
+              OperationAction(
+                label: 'النسخة المحلية',
+                description: 'عرض تاريخي فقط',
+                icon: Icons.storage,
+                onPressed: _canCache ? () => _runCache(refresh: false) : null,
+              ),
+            ],
+          ),
+      ],
+    );
   }
 
   Widget _status(String message, {bool loading = false, bool retry = false}) {
