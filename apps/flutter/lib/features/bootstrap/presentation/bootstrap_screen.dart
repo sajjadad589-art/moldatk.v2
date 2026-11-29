@@ -34,8 +34,15 @@ class BootstrapScreen extends ConsumerWidget {
                   ),
                   Text('البيئة: $environment'),
                   const SizedBox(height: 12),
-                  const Text(
-                    'نسخة هندسية داخلية. تسجيل الدخول والبيانات غير متصلين بعد.',
+                  Text(
+                    switch (config.environment) {
+                      AppEnvironment.development =>
+                        'نسخة هندسية داخلية. لا تتصل ببيانات المشتركين.',
+                      AppEnvironment.staging =>
+                        'إعدادات السيرفر التجريبي غير مكتملة أو غير صالحة.',
+                      AppEnvironment.production =>
+                        'الإطلاق الرسمي غير معتمد. الاتصال بالإنتاج معطل.',
+                    },
                     textAlign: TextAlign.center,
                   ),
                   if (config.environment == AppEnvironment.development) ...[
