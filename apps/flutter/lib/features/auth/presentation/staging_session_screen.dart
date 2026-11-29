@@ -1333,6 +1333,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
               ),
               SubscriberDetailScreen(
                 account: account,
+                loadServiceOptions: () =>
+                    _session.readAuthorized(_gateway.readDraftOptions),
                 onMove: StagingPaymentRpc.lineEnabled ? _moveSubscriber : null,
                 lineEnabled: _canMove,
                 loadLineOptions: StagingPaymentRpc.lineEnabled

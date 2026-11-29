@@ -28,7 +28,7 @@ class SubscriberDetailReader {
         .from('generator_subscribers')
         .select(
           'id,generator_id,code,full_name,phone,amperes,line_id,line_name,'
-          'is_exempted,tier,payment_status,amount_due,updated_at',
+          'is_exempted,tier,payment_status,amount_due,updated_at,ampere_discount',
         )
         .eq('generator_id', account.generatorId)
         .eq('id', subscriberId)
@@ -37,7 +37,7 @@ class SubscriberDetailReader {
         .from('generator_invoices')
         .select(
           'id,generator_id,subscriber_id,month_id,status,'
-          'total_amount,paid_amount,remaining_amount',
+          'total_amount,paid_amount,remaining_amount,notes',
         )
         .eq('generator_id', account.generatorId)
         .eq('subscriber_id', subscriberId)

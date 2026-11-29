@@ -8,6 +8,8 @@ class SubscriberInvoiceSummary {
     required this.total,
     required this.paid,
     required this.remaining,
+    required this.notes,
+    required this.notesVerified,
   });
 
   final String id;
@@ -16,6 +18,8 @@ class SubscriberInvoiceSummary {
   final int total;
   final int paid;
   final int remaining;
+  final String notes;
+  final bool notesVerified;
 
   factory SubscriberInvoiceSummary.fromRow(
     Map<String, dynamic> row, {
@@ -43,6 +47,10 @@ class SubscriberInvoiceSummary {
         }.contains(status)) {
       throw const FormatException('Invalid invoice summary');
     }
+    final notes = row['notes'];
+    if (notes != null && notes is! String) {
+      throw const FormatException('Invalid invoice notes');
+    }
     return SubscriberInvoiceSummary._(
       id: id,
       month: month,
@@ -50,6 +58,8 @@ class SubscriberInvoiceSummary {
       total: _money(row['total_amount']),
       paid: _money(row['paid_amount']),
       remaining: _money(row['remaining_amount']),
+      notes: notes as String? ?? '',
+      notesVerified: row.containsKey('notes'),
     );
   }
 }
@@ -65,6 +75,7 @@ class SubscriberDetail {
     required this.updatedAt,
     required this.syncEpoch,
     required this.activeMonth,
+    required this.discountHalfAmperes,
   }) : invoices = List.unmodifiable(invoices);
 
   final Subscriber subscriber;
@@ -76,6 +87,7 @@ class SubscriberDetail {
   final String? updatedAt;
   final int? syncEpoch;
   final String? activeMonth;
+  final int? discountHalfAmperes;
 
   factory SubscriberDetail.decode({
     required String generatorId,
@@ -137,6 +149,15 @@ class SubscriberDetail {
       }
       invoices.add(invoice);
     }
+    final discount = row['ampere_discount'];
+    int? halfDiscount;
+    if (discount != null) {
+      if (discount is! num || !discount.isFinite || discount < 0 ||
+          discount > subscriber.amperes || (discount * 2) % 1 != 0) {
+        throw const FormatException('Invalid ampere discount');
+      }
+      halfDiscount = (discount * 2).toInt();
+    }
     return SubscriberDetail._(
       subscriber: subscriber,
       tier: tier,
@@ -147,6 +168,7 @@ class SubscriberDetail {
       updatedAt: version as String?,
       syncEpoch: syncEpoch,
       activeMonth: activeMonth,
+      discountHalfAmperes: halfDiscount,
     );
   }
 }

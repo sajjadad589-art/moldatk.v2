@@ -8,6 +8,7 @@ import '../domain/subscriber_profile_command.dart';
 import '../domain/subscriber_line_command.dart';
 import '../domain/subscriber_draft.dart';
 import 'subscriber_profile_preview.dart';
+import 'service_preview_dialog.dart';
 
 class SubscriberDetailScreen extends StatefulWidget {
   const SubscriberDetailScreen({
@@ -17,6 +18,7 @@ class SubscriberDetailScreen extends StatefulWidget {
     this.onSaveProfile,
     this.onMove,
     this.loadLineOptions,
+    this.loadServiceOptions,
     this.lineEnabled = true,
     this.paymentEnabled = true,
     this.profileEnabled = true,
@@ -29,6 +31,7 @@ class SubscriberDetailScreen extends StatefulWidget {
   final bool paymentEnabled;
   final bool profileEnabled;
   final bool lineEnabled;
+  final Future<SubscriberDraftContext> Function()? loadServiceOptions;
   final Future<SubscriberDraftContext> Function()? loadLineOptions;
   final Future<void> Function(SubscriberLineCommand)? onMove;
   final Future<void> Function(SubscriberProfileCommand)? onSaveProfile;
@@ -146,6 +149,38 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
     }
   }
 
+  Future<void> _previewService() async {
+    final detail = _detail;
+    final account = widget.account;
+    final load = widget.loadServiceOptions;
+    if (detail == null || account == null || load == null || _moving ||
+        !widget.paymentEnabled || !widget.profileEnabled) {
+      return;
+    }
+    setState(() => _moving = true);
+    try {
+      final fresh = await widget.load();
+      final options = await load();
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (_) => ServicePreviewDialog(
+          account: account,
+          detail: fresh,
+          options: options,
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر تجهيز معاينة الاشتراك.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _moving = false);
+    }
+  }
+
   String _status(String value) => switch (value) {
     'paid' => 'مسدد',
     'partial' => 'مسدد جزئياً',
@@ -174,6 +209,13 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
             child: const Text('نقل المشترك إلى كابينة أخرى'),
           ),
         Text('الأمبيرات: ${sub.amperes}'),
+        if (widget.loadServiceOptions != null)
+          OutlinedButton(
+            onPressed: !_moving && widget.paymentEnabled && widget.profileEnabled
+                ? _previewService
+                : null,
+            child: const Text('معاينة تعديل الأمبيرات والفئة'),
+          ),
         Text('حالة الاشتراك: ${_status(detail.paymentStatus)}'),
         Card(
           child: Padding(
