@@ -68,7 +68,7 @@ jobs:
 
   android-launch-smoke:
     needs: android-debug
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/download-artifact@v4
@@ -87,8 +87,19 @@ jobs:
           set -euo pipefail
           test -e /dev/kvm || { echo "KVM unavailable; device smoke not verified"; exit 1; }
           sudo chmod a+rw /dev/kvm
-          sdkmanager --install "emulator" "system-images;android-34;google_apis;x86_64" "platform-tools"
-          echo no | avdmanager create avd --force -n moldatk_ci -k "system-images;android-34;google_apis;x86_64"
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export ANDROID_HOME="$sdk_root" ANDROID_SDK_ROOT="$sdk_root"
+          test -d "$sdk_root/cmdline-tools"
+          sdkmanager="$(find "$sdk_root/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          test -x "$sdkmanager"
+          avdmanager="$(dirname "$sdkmanager")/avdmanager"
+          test -x "$avdmanager"
+          export PATH="$sdk_root/platform-tools:$PATH"
+          set +o pipefail
+          yes | "$sdkmanager" --sdk_root="$sdk_root" --licenses
+          set -o pipefail
+          "$sdkmanager" --sdk_root="$sdk_root" --install "emulator" "system-images;android-34;google_apis;x86_64" "platform-tools"
+          "$avdmanager" create avd --force -n moldatk_ci -k "system-images;android-34;google_apis;x86_64" <<< no
           "$ANDROID_HOME/emulator/emulator" -avd moldatk_ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/moldatk-emulator.log" 2>&1 &
           trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
           timeout 300 adb wait-for-device

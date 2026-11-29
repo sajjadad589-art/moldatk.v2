@@ -46,3 +46,5 @@ Generated Android variants use com.mwaldatk.app.dev, and release generation is d
 ## Android runtime smoke gate
 
 CI now includes an independent emulator job after successful debug build/formatting. It verifies the downloaded checksum, installs the isolated APK, launches the activity, checks its foreground state and process survival, and collects crash/launch diagnostics. No network credentials, real subscriber data, or physical printing. The first emulator run is pending; emulator boot/runtime acceptance does not replace device or hosted staging tests.
+
+- Run 46299413179: android-debug passed, including formatting, analysis, all 169 tests, APK identity and signature. Emulator downloaded and verified the same APK checksum, but failed before installation because sdkmanager was absent from PATH on ubuntu-26.04. Next revision pins ubuntu-24.04 for the smoke runner and discovers the command-line tools by absolute SDK path; emulator acceptance still pending. Artifact 15325771167 remains a verified debug build only.
