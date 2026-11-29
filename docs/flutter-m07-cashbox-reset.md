@@ -1,0 +1,3 @@
+# M07 guarded cashbox reset candidate
+
+Private SQL reads a reset marker, exact balance and last cash event sequence under the existing sync/cashbox locks. A reset requires matching observation, active owner and explicit epoch header, records an immutable reset event and preserves all entries. Exact replay returns the original reset receipt without resetting new cash. No UI or production deployment. Fixture wrappers remain fixture-only. Regression covers unchanged net balance with new events, preserved entries, replay after new collection, mismatched command and collector denial. Real hosted schema, mixed client locking and durable client recovery still need validation. The fixture reset_by is nullable to preserve previous fixture tests; real schema requires it.
