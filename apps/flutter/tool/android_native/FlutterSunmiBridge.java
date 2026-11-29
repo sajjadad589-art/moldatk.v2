@@ -79,6 +79,10 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
             printDiagnostic(result);
             return;
         }
+        if ("printSampleReceipt".equals(call.method)) {
+            printSampleReceipt(result);
+            return;
+        }
         if ("printStagingReceipt".equals(call.method)) {
             printStagingReceipt(call, result);
             return;
@@ -191,6 +195,51 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
             result.error("invalid", "Invalid staging receipt", null);
             return;
         }
+        submitReceipt(ticket, result);
+    }
+
+    // Fixed synthetic data, no caller-supplied fields, server or customer data.
+    private void printSampleReceipt(MethodChannel.Result result) {
+        if (!"com.mwaldatk.app.dev".equals(context.getPackageName())) {
+            result.error("disabled", "Sample receipt requires debug installation", null);
+            return;
+        }
+        final JSONObject ticket = new JSONObject();
+        try {
+            ticket.put("header", "مولدة تجريبية — بيانات وهمية");
+            ticket.put("systemTitle", "مولدتك — اختبار فقط");
+            ticket.put("receiptNumber", "TEST-NOT-A-PAYMENT");
+            ticket.put("subscriberName", "مشترك افتراضي لاختبار النص العربي الطويل");
+            ticket.put("subscriberCode", "TEST-001");
+            ticket.put("phone", "");
+            ticket.put("lineName", "كابينة تجريبية");
+            ticket.put("amperes", "5");
+            ticket.put("pricePerAmp", "8000 د.ع");
+            ticket.put("month", "شهر تجريبي");
+            ticket.put("status", "اختبار فقط");
+            ticket.put("collector", "اسم افتراضي");
+            ticket.put("issueDate", "2026-01-01 12:00");
+            ticket.put("totalAmount", "40000 د.ع");
+            ticket.put("paidAmount", "45000 د.ع");
+            ticket.put("previousDebt", "30000 د.ع");
+            ticket.put("currentCharge", "40000 د.ع");
+            ticket.put("totalBeforePayment", "70000 د.ع");
+            ticket.put("appliedToPreviousDebt", "30000 د.ع");
+            ticket.put("appliedToCurrentMonth", "15000 د.ع");
+            ticket.put("totalOutstandingAfter", "25000 د.ع");
+            ticket.put("remainingAmount", "25000 د.ع");
+            ticket.put("note", "بيانات وهمية للاختبار — ليس وصلاً مالياً");
+            ticket.put("showQr", false);
+            ticket.put("showThankYou", false);
+            ticket.put("showAppliedToPreviousDebt", true);
+        } catch (Exception e) {
+            result.error("invalid", "Sample receipt unavailable", null);
+            return;
+        }
+        submitReceipt(ticket, result);
+    }
+
+    private void submitReceipt(JSONObject ticket, MethodChannel.Result result) {
         final SunmiPrinterService service = printerService;
         if (service == null || closed || Build.VERSION.SDK_INT < 23) {
             bindPrinter();

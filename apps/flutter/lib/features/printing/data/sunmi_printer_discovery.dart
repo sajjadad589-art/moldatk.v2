@@ -14,10 +14,16 @@ class SunmiPrinterDiscovery {
 
   static const channel = MethodChannel('moldatk/sunmi');
 
-  Future<SunmiDiagnosticResult> printDiagnostic() async {
+  Future<SunmiDiagnosticResult> printDiagnostic() =>
+      _printTest('printDiagnostic');
+
+  Future<SunmiDiagnosticResult> printSampleReceipt() =>
+      _printTest('printSampleReceipt');
+
+  Future<SunmiDiagnosticResult> _printTest(String method) async {
     try {
       final response = await channel
-          .invokeMethod<String>('printDiagnostic')
+          .invokeMethod<String>(method)
           .timeout(timeout);
       return switch (response) {
         'unavailable' => SunmiDiagnosticResult.unavailable,

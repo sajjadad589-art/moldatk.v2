@@ -29,10 +29,12 @@ class _SunmiDiagnosticPanelState extends State<SunmiDiagnosticPanel> {
     });
   }
 
-  Future<void> _print() async {
+  Future<void> _print({bool sample = false}) async {
     if (_busy || !_available) return;
     setState(() => _busy = true);
-    final result = await _printer.printDiagnostic();
+    final result = await (sample
+        ? _printer.printSampleReceipt()
+        : _printer.printDiagnostic());
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -64,8 +66,14 @@ class _SunmiDiagnosticPanelState extends State<SunmiDiagnosticPanel> {
               child: const Text('فحص الاتصال'),
             ),
             FilledButton(
-              onPressed: _busy || !_available ? null : _print,
+              onPressed: _busy || !_available ? null : () => _print(),
               child: const Text('طباعة ورقة اختبار'),
+            ),
+            OutlinedButton(
+              onPressed: _busy || !_available
+                  ? null
+                  : () => _print(sample: true),
+              child: const Text('طباعة نموذج إيصال وهمي'),
             ),
             const Text('اختبار تقني فقط، لا يسجل دفعة أو إيصالاً مالياً.'),
           ],

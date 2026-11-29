@@ -98,4 +98,21 @@ void main() {
       pending.complete(true);
     }
   });
+
+  test('sample receipt sends no customer data or payment command', () async {
+    var calls = 0;
+    messenger.setMockMethodCallHandler(SunmiPrinterDiscovery.channel, (
+      call,
+    ) async {
+      calls++;
+      expect(call.method, 'printSampleReceipt');
+      expect(call.arguments, isNull);
+      return 'submitted';
+    });
+    expect(
+      await const SunmiPrinterDiscovery().printSampleReceipt(),
+      SunmiDiagnosticResult.submitted,
+    );
+    expect(calls, 1);
+  });
 }
