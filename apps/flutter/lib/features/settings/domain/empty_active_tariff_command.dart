@@ -2,6 +2,7 @@ import 'dart:math';
 
 import '../../auth/domain/operator_account.dart';
 import 'active_tariff_preview_request.dart';
+import 'unpaid_active_tariff_preview.dart';
 
 /// The fixture write is restricted to accounts without financial history.
 class EmptyActiveTariffCommand {
@@ -10,12 +11,15 @@ class EmptyActiveTariffCommand {
     this.generatorId,
     this.epoch,
     this.payload,
+    this.expectedTotals,
   );
 
   final String actorId;
   final String generatorId;
   final int epoch;
   final Map<String, Object?> payload;
+  final Map<String, int>? expectedTotals;
+  bool get isUnpaid => expectedTotals != null;
 
   factory EmptyActiveTariffCommand.prepare(
     OperatorAccount account,
@@ -26,6 +30,32 @@ class EmptyActiveTariffCommand {
     if (preview.financialReviewRequired) {
       throw StateError('Financial review required');
     }
+    return _prepare(account, request, preview.tariffFingerprint);
+  }
+
+  factory EmptyActiveTariffCommand.prepareUnpaid(
+    OperatorAccount account,
+    UnpaidActiveTariffPreview preview,
+  ) {
+    preview.assertAccount(account);
+    return _prepare(
+      account,
+      preview.request,
+      preview.ledgerFingerprint,
+      totals: {
+        'subscribers': preview.subscribers,
+        'oldOutstanding': preview.oldOutstanding,
+        'newOutstanding': preview.newOutstanding,
+      },
+    );
+  }
+
+  static EmptyActiveTariffCommand _prepare(
+    OperatorAccount account,
+    ActiveTariffPreviewRequest request,
+    String fingerprint, {
+    Map<String, int>? totals,
+  }) {
     final random = Random.secure();
     final bytes = List.generate(16, (_) => random.nextInt(256));
     bytes[6] = (bytes[6] & 15) | 64;
@@ -39,10 +69,12 @@ class EmptyActiveTariffCommand {
       'actorId': account.userId,
       'generatorId': account.generatorId,
       'epoch': request.epoch,
+      if (totals != null) 'expectedTotals': totals,
       'payload': {
         'requestId': id,
         'previewCommand': request.payload,
-        'tariffFingerprint': preview.tariffFingerprint,
+        if (totals == null) 'tariffFingerprint': fingerprint,
+        if (totals != null) 'ledgerFingerprint': fingerprint,
       },
     }, account: account);
   }
@@ -63,7 +95,28 @@ class EmptyActiveTariffCommand {
     }
     final p = value['payload'] as Map;
     final id = p['requestId'];
-    final fingerprint = p['tariffFingerprint'];
+    Map<String, int>? totals;
+    if (value.containsKey('expectedTotals')) {
+      final rawTotals = value['expectedTotals'];
+      if (rawTotals is! Map ||
+          rawTotals.length != 3 ||
+          rawTotals['subscribers'] is! int ||
+          rawTotals['oldOutstanding'] is! int ||
+          rawTotals['newOutstanding'] is! int ||
+          (rawTotals['subscribers'] as int) < 1 ||
+          (rawTotals['subscribers'] as int) > 10000 ||
+          (rawTotals['oldOutstanding'] as int) < 0 ||
+          (rawTotals['newOutstanding'] as int) < 0 ||
+          (rawTotals['oldOutstanding'] as int) > 9000000000000000000 ||
+          (rawTotals['newOutstanding'] as int) > 9000000000000000000) {
+        throw const FormatException('Invalid confirmed totals');
+      }
+      totals = Map.unmodifiable(Map<String, int>.from(rawTotals));
+    }
+    final fingerprintKey = totals == null
+        ? 'tariffFingerprint'
+        : 'ledgerFingerprint';
+    final fingerprint = p[fingerprintKey];
     final raw = p['previewCommand'];
     if (p.length != 3 ||
         id is! String ||
@@ -130,8 +183,9 @@ class EmptyActiveTariffCommand {
           'expectedPrices': old,
           'prices': next,
         }),
-        'tariffFingerprint': fingerprint,
+        fingerprintKey: fingerprint,
       }),
+      totals,
     );
   }
 
@@ -148,6 +202,7 @@ class EmptyActiveTariffCommand {
     'actorId': actorId,
     'generatorId': generatorId,
     'epoch': epoch,
+    if (expectedTotals != null) 'expectedTotals': expectedTotals,
     'payload': payload,
   };
 
@@ -166,7 +221,10 @@ class EmptyActiveTariffCommand {
         value['epoch'] != epoch ||
         value['requestId'] != payload['requestId'] ||
         value['activeMonth'] != request['expectedActiveMonth'] ||
-        value['invoicesChanged'] != 0 ||
+        value['invoicesChanged'] != (expectedTotals?['subscribers'] ?? 0) ||
+        (isUnpaid &&
+            (value['oldOutstanding'] != expectedTotals!['oldOutstanding'] ||
+                value['newOutstanding'] != expectedTotals!['newOutstanding'])) ||
         value['replayed'] is! bool ||
         value['updatedAt'] is! String ||
         !RegExp(

@@ -285,17 +285,43 @@ class StagingPaymentRpc {
     'ENABLE_STAGING_EMPTY_ACTIVE_TARIFF_EDIT_RPC',
   );
 
+  static const unpaidActiveTariffEditEnabled = bool.fromEnvironment(
+    'ENABLE_STAGING_UNPAID_ACTIVE_TARIFF_EDIT_RPC',
+  );
+
+  Future<Object?> previewUnpaidActiveTariff({
+    required OperatorAccount account,
+    required ActiveTariffPreviewRequest command,
+    required String accessToken,
+  }) async {
+    if (!activeTariffPreviewEnabled || !unpaidActiveTariffEditEnabled) {
+      throw StateError('Unpaid tariff preview disabled');
+    }
+    command.assertAccount(account);
+    return _request(
+      'flutter_stage_preview_unpaid_active_tariff_v1',
+      command.headers,
+      command.arguments,
+      accessToken,
+    );
+  }
+
   Future<Object?> editEmptyActiveTariff({
     required OperatorAccount account,
     required EmptyActiveTariffCommand command,
     required String accessToken,
   }) async {
-    if (!activeTariffPreviewEnabled || !emptyActiveTariffEditEnabled) {
+    if (!activeTariffPreviewEnabled ||
+        (command.isUnpaid
+            ? !unpaidActiveTariffEditEnabled
+            : !emptyActiveTariffEditEnabled)) {
       throw StateError('Active tariff edit disabled');
     }
     command.assertAccount(account);
     return _request(
-      'flutter_stage_edit_empty_active_tariff_v1',
+      command.isUnpaid
+          ? 'flutter_stage_edit_unpaid_active_tariff_v1'
+          : 'flutter_stage_edit_empty_active_tariff_v1',
       command.headers,
       command.arguments,
       accessToken,

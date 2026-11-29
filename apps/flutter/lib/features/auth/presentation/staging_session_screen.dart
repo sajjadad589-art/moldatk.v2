@@ -330,7 +330,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
 
   Future<void> _runActiveTariffPreview({bool retry = false}) async {
     if (!_canPreviewActiveTariff ||
-        (retry && !StagingPaymentRpc.emptyActiveTariffEditEnabled)) {
+        (retry &&
+            !StagingPaymentRpc.emptyActiveTariffEditEnabled &&
+            !StagingPaymentRpc.unpaidActiveTariffEditEnabled)) {
       return;
     }
     final account = _session.account!;
@@ -365,13 +367,21 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
           message = 'لا يوجد تعديل تسعيرة معلق.';
           return;
         }
+        if (pending.isUnpaid
+            ? !StagingPaymentRpc.unpaidActiveTariffEditEnabled
+            : !StagingPaymentRpc.emptyActiveTariffEditEnabled) {
+          message = 'استعادة هذا الطلب معطلة في هذا البناء.';
+          return;
+        }
         final confirmed = await showDialog<bool>(
           context: context,
           builder: (_) => EmptyActiveTariffConfirmation(command: pending),
         );
         if (!_sameVisibleOwner(account) || confirmed != true) return;
         await _activeEdit.retry(pending);
-        message = 'تم تأكيد تعديل التسعيرة دون تغيير الفواتير.';
+        message = pending.isUnpaid
+            ? 'تم تأكيد إعادة احتساب الفواتير غير المسددة.'
+            : 'تم تأكيد تعديل التسعيرة دون تغيير الفواتير.';
         return;
       }
       if (pending != null) {
@@ -393,6 +403,25 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         (verified) => _gateway.previewActiveTariff(verified, request),
       );
       if (!mounted || !_sameVisibleOwner(account)) return;
+      if (preview.financialReviewRequired &&
+          StagingPaymentRpc.unpaidActiveTariffEditEnabled) {
+        final projected = await _session.readAuthorized(
+          (verified) => _gateway.previewUnpaidActiveTariff(verified, request),
+        );
+        if (!mounted || !_sameVisibleOwner(account)) return;
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (_) => UnpaidActiveTariffConfirmation(preview: projected),
+        );
+        if (!_sameVisibleOwner(account) || confirmed != true) return;
+        final command = EmptyActiveTariffCommand.prepareUnpaid(
+          account,
+          projected,
+        );
+        await _activeEdit.save(command);
+        message = 'تم تأكيد إعادة احتساب الفواتير غير المسددة.';
+        return;
+      }
       final allowed =
           StagingPaymentRpc.emptyActiveTariffEditEnabled &&
           !preview.financialReviewRequired;
@@ -2049,7 +2078,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                       : null,
                 ),
               if (StagingPaymentRpc.activeTariffPreviewEnabled &&
-                  StagingPaymentRpc.emptyActiveTariffEditEnabled)
+                  (StagingPaymentRpc.emptyActiveTariffEditEnabled ||
+                      StagingPaymentRpc.unpaidActiveTariffEditEnabled))
                 OperationAction(
                   label: 'استعادة تعديل التسعيرة',
                   description: 'إعادة الطلب الأصلي فقط',

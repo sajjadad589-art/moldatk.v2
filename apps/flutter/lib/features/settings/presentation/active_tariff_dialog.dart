@@ -4,6 +4,7 @@ import '../../auth/domain/operator_account.dart';
 import '../../subscribers/domain/subscriber_draft.dart';
 import '../domain/active_tariff_preview_request.dart';
 import '../domain/empty_active_tariff_command.dart';
+import '../domain/unpaid_active_tariff_preview.dart';
 
 class ActiveTariffDialog extends StatefulWidget {
   const ActiveTariffDialog({
@@ -214,6 +215,10 @@ class EmptyActiveTariffConfirmation extends StatelessWidget {
               Text(
                 '${entry.key}: ${(entry.value as Map)['pricePerAmpere']} د.ع',
               ),
+            if (command.isUnpaid) ...[
+              Text('الفواتير: ${command.expectedTotals!['subscribers']}'),
+              Text('الدين الجديد: ${command.expectedTotals!['newOutstanding']} د.ع'),
+            ],
             const Text(
               'يعيد النظام الطلب الأصلي وقد ينفذه إذا لم ينفذ سابقاً.',
             ),
@@ -228,6 +233,42 @@ class EmptyActiveTariffConfirmation extends StatelessWidget {
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
           child: const Text('استعادة'),
+        ),
+      ],
+    );
+  }
+}
+
+class UnpaidActiveTariffConfirmation extends StatelessWidget {
+  const UnpaidActiveTariffConfirmation({required this.preview, super.key});
+
+  final UnpaidActiveTariffPreview preview;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('تأكيد إعادة احتساب التسعيرة'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('الفواتير: ${preview.subscribers}'),
+            Text('الدين الحالي: ${preview.oldOutstanding} د.ع'),
+            Text('الدين الجديد: ${preview.newOutstanding} د.ع'),
+            const Text('لن تتغير الفواتير القديمة أو المبالغ المسددة.'),
+            const Text('يعيد السيرفر فحص السجل قبل الحفظ.'),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('رجوع'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('تأكيد إعادة الاحتساب'),
         ),
       ],
     );
