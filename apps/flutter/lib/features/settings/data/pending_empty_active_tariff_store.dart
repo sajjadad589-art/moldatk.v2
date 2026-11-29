@@ -38,33 +38,36 @@ class PendingEmptyActiveTariffStore {
     if (value.length > 64000) {
       throw const FormatException('Active tariff edit record too large');
     }
-    return EmptyActiveTariffCommand.restore(jsonDecode(value), account: account);
+    return EmptyActiveTariffCommand.restore(
+      jsonDecode(value),
+      account: account,
+    );
   }
 
   Future<EmptyActiveTariffCommand?> load(OperatorAccount account) =>
       _exclusive(() => _read(account));
 
-  Future<void> stage(OperatorAccount account, EmptyActiveTariffCommand command) =>
-      _exclusive(() async {
-        command.assertAccount(account);
-        final key = _key(account);
-        if (await _read(account) != null ||
-            await _storage.read(
-                  '$key.receipt.${command.payload['requestId']}',
-                ) !=
-                null) {
-          throw StateError('Active tariff edit already pending or archived');
-        }
-        final encoded = jsonEncode(command.toRecoveryJson());
-        EmptyActiveTariffCommand.restore(jsonDecode(encoded), account: account);
-        if (encoded.length > 64000) {
-          throw const FormatException('Active tariff edit record too large');
-        }
-        await _storage.write(key, encoded);
-        if (await _storage.read(key) != encoded) {
-          throw StateError('Active tariff edit record not verified');
-        }
-      });
+  Future<void> stage(
+    OperatorAccount account,
+    EmptyActiveTariffCommand command,
+  ) => _exclusive(() async {
+    command.assertAccount(account);
+    final key = _key(account);
+    if (await _read(account) != null ||
+        await _storage.read('$key.receipt.${command.payload['requestId']}') !=
+            null) {
+      throw StateError('Active tariff edit already pending or archived');
+    }
+    final encoded = jsonEncode(command.toRecoveryJson());
+    EmptyActiveTariffCommand.restore(jsonDecode(encoded), account: account);
+    if (encoded.length > 64000) {
+      throw const FormatException('Active tariff edit record too large');
+    }
+    await _storage.write(key, encoded);
+    if (await _storage.read(key) != encoded) {
+      throw StateError('Active tariff edit record not verified');
+    }
+  });
 
   Future<void> resolve(
     OperatorAccount account,

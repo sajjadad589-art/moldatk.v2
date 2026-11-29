@@ -211,7 +211,9 @@ class EmptyActiveTariffConfirmation extends StatelessWidget {
           children: [
             Text('الشهر: ${request['expectedActiveMonth']}'),
             for (final entry in prices.entries)
-              Text('${entry.key}: ${(entry.value as Map)['pricePerAmpere']} د.ع'),
+              Text(
+                '${entry.key}: ${(entry.value as Map)['pricePerAmpere']} د.ع',
+              ),
             const Text(
               'يعيد النظام الطلب الأصلي وقد ينفذه إذا لم ينفذ سابقاً.',
             ),

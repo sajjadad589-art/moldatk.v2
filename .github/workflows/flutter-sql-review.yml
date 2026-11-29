@@ -98,6 +98,8 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/active_tariff_unpaid_edit_v1.review.sql
       - name: Populated unpaid tariff repricing regression
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/active_tariff_unpaid_edit_regression.sql
+      - name: Compile unpaid tariff authenticated wrappers
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/active_tariff_unpaid_wrapper.review.sql
       - name: Compile fixture-only authenticated RPC wrappers
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/fixture_rpc_wrappers.sql
       - name: Authenticated RPC permission regression

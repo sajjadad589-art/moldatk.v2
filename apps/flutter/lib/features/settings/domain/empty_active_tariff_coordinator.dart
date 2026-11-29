@@ -26,10 +26,13 @@ class EmptyActiveTariffCoordinator {
     }
   }
 
-  Future<DateTime> save(EmptyActiveTariffCommand command) => _exclusive(() async {
-    await _session.readAuthorized((account) => _store.stage(account, command));
-    return _send(command);
-  });
+  Future<DateTime> save(EmptyActiveTariffCommand command) =>
+      _exclusive(() async {
+        await _session.readAuthorized(
+          (account) => _store.stage(account, command),
+        );
+        return _send(command);
+      });
 
   /// Explicit retry of the exact confirmed pending request, never a new activation.
   Future<DateTime> retry(EmptyActiveTariffCommand confirmed) =>

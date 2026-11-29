@@ -35,10 +35,7 @@ void main() {
       ),
       throwsStateError,
     );
-    final command = EmptyActiveTariffCommand.prepare(
-      account.owner,
-      preview(),
-    );
+    final command = EmptyActiveTariffCommand.prepare(account.owner, preview());
     final request = command.payload['previewCommand'] as Map;
     final receipt = <String, Object?>{
       'ok': true,

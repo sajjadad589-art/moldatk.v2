@@ -19,7 +19,7 @@ select set_config('request.headers','{"x-moldatk-sync-epoch":"0"}',true);
 
 -- Permission checks are made from the fixture's privileged harness.
 do $$ declare f text; begin
- foreach f in array array['public.flutter_stage_create_subscriber_v1(jsonb,bigint)','public.flutter_stage_edit_subscriber_profile_v1(jsonb,bigint)','public.flutter_stage_move_subscriber_line_v1(jsonb,bigint)','public.flutter_stage_collect_payment_v1(jsonb,bigint)','public.flutter_stage_reverse_payment_v1(jsonb,bigint)','public.flutter_stage_payment_status_v1(jsonb,bigint)'] loop
+ foreach f in array array['public.flutter_stage_preview_unpaid_active_tariff_v1(jsonb,bigint)','public.flutter_stage_edit_unpaid_active_tariff_v1(jsonb,bigint)','public.flutter_stage_create_subscriber_v1(jsonb,bigint)','public.flutter_stage_edit_subscriber_profile_v1(jsonb,bigint)','public.flutter_stage_move_subscriber_line_v1(jsonb,bigint)','public.flutter_stage_collect_payment_v1(jsonb,bigint)','public.flutter_stage_reverse_payment_v1(jsonb,bigint)','public.flutter_stage_payment_status_v1(jsonb,bigint)'] loop
    if not has_function_privilege('authenticated',f,'EXECUTE')
      or has_function_privilege('anon',f,'EXECUTE')
      or has_function_privilege('service_role',f,'EXECUTE') then
