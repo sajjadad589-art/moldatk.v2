@@ -99,7 +99,14 @@ jobs:
           yes | "$sdkmanager" --sdk_root="$sdk_root" --licenses
           set -o pipefail
           "$sdkmanager" --sdk_root="$sdk_root" --install "emulator" "system-images;android-34;google_apis;x86_64" "platform-tools"
-          "$avdmanager" create avd --force -n moldatk_ci -k "system-images;android-34;google_apis;x86_64" <<< no
+          # Both SDK utilities must resolve the same AVD registry.
+          export ANDROID_USER_HOME="$RUNNER_TEMP/moldatk-android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          "$avdmanager" create avd --force -n moldatk_ci -p "$ANDROID_AVD_HOME/moldatk_ci.avd" -k "system-images;android-34;google_apis;x86_64" <<< no
+          test -f "$ANDROID_AVD_HOME/moldatk_ci.ini"
+          test -f "$ANDROID_AVD_HOME/moldatk_ci.avd/config.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -qx moldatk_ci
           "$ANDROID_HOME/emulator/emulator" -accel-check
           "$ANDROID_HOME/emulator/emulator" -avd moldatk_ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/moldatk-emulator.log" 2>&1 &
           emulator_pid=$!
