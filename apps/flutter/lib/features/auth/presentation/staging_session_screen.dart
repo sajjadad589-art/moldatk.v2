@@ -11,6 +11,10 @@ import '../../reports/domain/monthly_report.dart';
 import 'operations_dashboard.dart';
 import 'generator_settings_overview.dart';
 import '../../settings/domain/line_settings_command.dart';
+import '../../settings/domain/month_activation_command.dart';
+import '../../settings/domain/month_activation_coordinator.dart';
+import '../../settings/data/pending_month_activation_store.dart';
+import '../../settings/presentation/month_tariff_dialog.dart';
 import '../../settings/presentation/line_settings_dialog.dart';
 import '../../printing/data/sunmi_printer_discovery.dart';
 import '../../printing/domain/confirmed_receipt_payload.dart';
@@ -69,6 +73,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   late final CashboxResetCoordinator _reset;
   late final PendingSubscriberServiceStore _pendingService;
   late final SubscriberServiceCoordinator _service;
+  late final PendingMonthActivationStore _pendingMonth;
+  late final MonthActivationCoordinator _monthActivation;
   CachedSubscriberSnapshot? _historicalSnapshot;
   CashboxSnapshot? _cashbox;
   MonthlyReport? _monthlyReport;
@@ -146,6 +152,15 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _pendingService,
       _gateway.editService,
     );
+    _pendingMonth = PendingMonthActivationStore(
+      widget.config,
+      const PlatformSecretStorage(),
+    );
+    _monthActivation = MonthActivationCoordinator(
+      _session,
+      _pendingMonth,
+      _gateway.activateMonth,
+    );
     _cacheFile = LocalSubscriberCacheFile(
       widget.config,
       const PlatformSecretStorage(),
@@ -184,6 +199,115 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         _clearDraft();
       }
     });
+  }
+
+  bool get _canPreviewMonth =>
+      StagingPaymentRpc.monthPreviewEnabled &&
+      _foreground &&
+      !_session.busy &&
+      !_paymentBusy &&
+      _session.account?.role == OperatorRole.owner;
+
+  bool get _canActivateMonth =>
+      _canPreviewMonth && StagingPaymentRpc.monthActivationEnabled;
+
+  Future<void> _runMonth({required bool retry}) async {
+    if (!_canPreviewMonth || (retry && !_canActivateMonth)) return;
+    final account = _session.account!;
+    setState(() {
+      _paymentBusy = true;
+      _paymentMessage = null;
+      _cashbox = null;
+      _monthlyReport = null;
+      _historicalSnapshot = null;
+      _settingsOverview = null;
+      _showSubscribers = false;
+      _selectedSubscriberId = null;
+      _clearDraft();
+    });
+    String? message;
+    try {
+      final pending = await _session.readAuthorized((verified) async {
+        if (await _pendingPayments.load(verified) != null ||
+            await _pendingCreation.load(verified) != null ||
+            await _pendingReversal.load(verified) != null ||
+            await _pendingReset.load(verified) != null ||
+            await _pendingService.load(verified) != null) {
+          throw StateError('Unresolved operation');
+        }
+        return _pendingMonth.load(verified);
+      });
+      if (!_sameVisibleOwner(account)) return;
+      final MonthActivationCommand command;
+      if (retry) {
+        if (pending == null) {
+          message = 'لا يوجد اعتماد شهر معلق.';
+          return;
+        }
+        command = pending;
+        if (!mounted) return;
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => MonthBillingConfirmation(
+            preview: pending.preview,
+            canActivate: true,
+            retry: true,
+          ),
+        );
+        if (!_sameVisibleOwner(account) || confirmed != true) return;
+      } else {
+        if (pending != null) {
+          message = 'استعد اعتماد الشهر المعلق أولاً.';
+          return;
+        }
+        final options = await _session.readAuthorized(_gateway.readDraftOptions);
+        if (!mounted || !_sameVisibleOwner(account)) return;
+        if (!options.hasPricing) {
+          message = 'لا توجد تسعيرة نشطة. إنشاء أول تسعيرة غير متاح بعد.';
+          return;
+        }
+        final request = await showDialog<MonthPreviewRequest>(
+          context: context,
+          builder: (_) => MonthTariffDialog(account: account, options: options),
+        );
+        if (!_sameVisibleOwner(account) || request == null) return;
+        final preview = await _session.readAuthorized(
+          (verified) => _gateway.previewMonth(verified, request),
+        );
+        if (!mounted || !_sameVisibleOwner(account)) return;
+        final now = DateTime.now().toUtc().add(const Duration(hours: 3));
+        final todayMonth = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+        final allowed = StagingPaymentRpc.monthActivationEnabled &&
+            preview.zeroCharge == 0 &&
+            preview.month.compareTo(todayMonth) <= 0;
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (_) => MonthBillingConfirmation(
+            preview: preview,
+            canActivate: allowed,
+          ),
+        );
+        if (!_sameVisibleOwner(account) || confirmed != true || !allowed) return;
+        command = MonthActivationCommand.prepare(account, preview);
+      }
+      if (retry) {
+        await _monthActivation.retry(command);
+      } else {
+        await _monthActivation.save(command);
+      }
+      message = 'تم تأكيد اعتماد شهر ${command.preview.month}. '
+          'أعد قراءة الحسابات والتسعيرة الحالية.';
+    } catch (_) {
+      message = 'تعذر تأكيد معاينة أو اعتماد الشهر. '
+          'راجع الطلب المعلق قبل إنشاء اعتماد جديد.';
+    } finally {
+      if (mounted) {
+        setState(() {
+          _paymentBusy = false;
+          if (_sameVisibleOwner(account)) _paymentMessage = message;
+        });
+      }
+    }
   }
 
   Future<void> _openSettingsOverview() async {
@@ -267,6 +391,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         if (await _pendingPayments.load(verified) != null ||
             await _pendingCreation.load(verified) != null ||
             await _pendingReversal.load(verified) != null ||
+            await _pendingMonth.load(verified) != null ||
             await _pendingService.load(verified) != null ||
             await _pendingReset.load(verified) != null) {
           throw StateError('Unresolved operation');
@@ -369,6 +494,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
             await _pendingReset.load(verified) != null) {
           throw StateError('Other unresolved operation');
         }
+        if (await _pendingMonth.load(verified) != null) {
+          throw StateError('Pending month activation');
+        }
         return _pendingService.load(verified);
       });
       if (!_sameVisibleOwner(account)) return;
@@ -456,7 +584,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
             await _pendingReversal.load(verified) != null) {
           throw StateError('Other unresolved operation');
         }
-        if (await _pendingService.load(verified) != null) {
+        if (await _pendingMonth.load(verified) != null ||
+            await _pendingService.load(verified) != null) {
           throw StateError('Pending service adjustment');
         }
         return _pendingReset.load(verified);
@@ -617,7 +746,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         return;
       }
       final result = await _session.readAuthorized((verified) async {
-        if (await _pendingService.load(verified) != null ||
+        if (await _pendingMonth.load(verified) != null ||
+            await _pendingService.load(verified) != null ||
             await _pendingReset.load(verified) != null ||
             await _pendingReversal.load(verified) != null ||
             await _pendingPayments.load(verified) != null) {
@@ -729,7 +859,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     String message;
     try {
       await _session.readAuthorized((verified) async {
-        if (await _pendingService.load(verified) != null ||
+        if (await _pendingMonth.load(verified) != null ||
+            await _pendingService.load(verified) != null ||
             await _pendingReset.load(verified) != null ||
             await _pendingCreation.load(verified) != null ||
             await _pendingReversal.load(verified) != null) {
@@ -779,7 +910,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       await _session.writeAuthorized((verified) async {
         command.assertAccount(verified);
         // No edits while a financial request needs reconciliation.
-        if (await _pendingService.load(verified) != null ||
+        if (await _pendingMonth.load(verified) != null ||
+            await _pendingService.load(verified) != null ||
             await _pendingReset.load(verified) != null ||
             await _pendingPayments.load(verified) != null ||
             await _pendingCreation.load(verified) != null ||
@@ -830,7 +962,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     try {
       await _session.readAuthorized((verified) async {
         command.assertAccount(verified);
-        if (await _pendingService.load(verified) != null ||
+        if (await _pendingMonth.load(verified) != null ||
+            await _pendingService.load(verified) != null ||
             await _pendingReset.load(verified) != null ||
             await _pendingPayments.load(verified) != null ||
             await _pendingCreation.load(verified) != null ||
@@ -873,7 +1006,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     String? message;
     try {
       final pending = await _session.readAuthorized((verified) async {
-        if (await _pendingService.load(verified) != null ||
+        if (await _pendingMonth.load(verified) != null ||
+            await _pendingService.load(verified) != null ||
             await _pendingReset.load(verified) != null ||
             await _pendingCreation.load(verified) != null ||
             await _pendingReversal.load(verified) != null) {
@@ -993,7 +1127,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     String? message;
     try {
       await _session.readAuthorized((verified) async {
-        if (await _pendingService.load(verified) != null ||
+        if (await _pendingMonth.load(verified) != null ||
+            await _pendingService.load(verified) != null ||
             await _pendingReset.load(verified) != null ||
             await _pendingPayments.load(verified) != null ||
             await _pendingReversal.load(verified) != null) {
@@ -1092,7 +1227,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     String? message;
     try {
       final pending = await _session.readAuthorized((verified) async {
-        if (await _pendingService.load(verified) != null ||
+        if (await _pendingMonth.load(verified) != null ||
+            await _pendingService.load(verified) != null ||
             await _pendingReset.load(verified) != null ||
             await _pendingPayments.load(verified) != null ||
             await _pendingCreation.load(verified) != null) {
@@ -1567,10 +1703,18 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
             (StagingPaymentRpc.enabled ||
                 StagingPaymentRpc.createEnabled ||
                 StagingPaymentRpc.cashboxResetEnabled ||
-                StagingPaymentRpc.serviceEnabled))
+                StagingPaymentRpc.serviceEnabled ||
+                StagingPaymentRpc.monthActivationEnabled))
           OperationSection(
             title: 'العمليات المعلقة',
             actions: [
+              if (StagingPaymentRpc.monthActivationEnabled)
+                OperationAction(
+                  label: 'استعادة اعتماد الشهر',
+                  description: 'إعادة الطلب الأصلي فقط',
+                  icon: Icons.restore,
+                  onPressed: _canActivateMonth ? () => _runMonth(retry: true) : null,
+                ),
               if (StagingPaymentRpc.serviceEnabled)
                 OperationAction(
                   label: 'استعادة تعديل الاشتراك',
@@ -1624,6 +1768,13 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
           OperationSection(
             title: 'إعدادات المولدة',
             actions: [
+              if (StagingPaymentRpc.monthPreviewEnabled)
+                OperationAction(
+                  label: 'تسعيرة الشهر الجديد',
+                  description: 'معاينة الاستحقاق قبل الاعتماد',
+                  icon: Icons.calendar_month_outlined,
+                  onPressed: _canPreviewMonth ? () => _runMonth(retry: false) : null,
+                ),
               OperationAction(
                 label: 'التسعيرات والكابينات',
                 description: 'مراجعة الإعدادات المسجلة',

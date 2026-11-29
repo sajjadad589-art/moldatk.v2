@@ -1,0 +1,3 @@
+# Monthly tariff UI and recovery
+
+Owner-only next-month price form and server preview, including expected charges, discounts, carried debt and count. Activation requires both staging flags, an eligible calendar month, no pending operations and explicit confirmation. All prior mutation guards check the encrypted month slot; same-request recovery retains the original preview and ID. Server remains the authority on date and concurrency. Both flags default off. No hosted endpoints or production installation. First-ever tariff, active repricing and legacy mixed-client validation remain pending. CI pending.
