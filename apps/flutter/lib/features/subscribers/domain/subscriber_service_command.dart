@@ -88,8 +88,9 @@ class SubscriberServiceCommand {
   }
 
   factory SubscriberServiceCommand.restore(
-    Object? value, {required OperatorAccount account},
-  ) {
+    Object? value, {
+    required OperatorAccount account,
+  }) {
     if (value is! Map || value['v'] != 1 ||
         account.role != OperatorRole.owner ||
         value['actorId'] != account.userId ||

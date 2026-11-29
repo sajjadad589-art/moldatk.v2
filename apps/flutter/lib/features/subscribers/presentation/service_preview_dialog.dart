@@ -111,7 +111,9 @@ class _ServicePreviewDialogState extends State<ServicePreviewDialog> {
             TextField(
               controller: _discount,
               decoration: const InputDecoration(labelText: 'خصم الأمبيرات'),
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               onChanged: (_) => _invalidate(),
             ),
             DropdownButtonFormField<String>(

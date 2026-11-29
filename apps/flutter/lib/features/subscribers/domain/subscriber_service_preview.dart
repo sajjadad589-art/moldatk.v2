@@ -45,12 +45,14 @@ class SubscriberServicePreview {
       throw const FormatException('Incomplete service preview');
     }
     final tier = options.tiers.singleWhere((t) => t.id == tierId);
-    final rate = options.history.singleWhere(
-      (h) =>
-          h.tierId == tierId &&
-          h.tariff.monthId == options.currentMonth &&
-          h.tariff.tier == tier.type,
-    ).tariff;
+    final rate = options.history
+        .singleWhere(
+          (h) =>
+              h.tierId == tierId &&
+              h.tariff.monthId == options.currentMonth &&
+              h.tariff.tier == tier.type,
+        )
+        .tariff;
     final line = options.lines.singleWhere((l) => l.id == sub.lineId);
     final metadata = line.metadata;
     if (metadata == null) {

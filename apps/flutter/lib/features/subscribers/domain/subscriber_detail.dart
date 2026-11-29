@@ -152,8 +152,11 @@ class SubscriberDetail {
     final discount = row['ampere_discount'];
     int? halfDiscount;
     if (discount != null) {
-      if (discount is! num || !discount.isFinite || discount < 0 ||
-          discount > subscriber.amperes || (discount * 2) % 1 != 0) {
+      if (discount is! num ||
+          !discount.isFinite ||
+          discount < 0 ||
+          discount > subscriber.amperes ||
+          (discount * 2) % 1 != 0) {
         throw const FormatException('Invalid ampere discount');
       }
       halfDiscount = (discount * 2).toInt();

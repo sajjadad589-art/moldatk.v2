@@ -158,8 +158,12 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
     final detail = _detail;
     final account = widget.account;
     final load = widget.loadServiceOptions;
-    if (detail == null || account == null || load == null || _moving ||
-        !widget.paymentEnabled || !widget.profileEnabled) {
+    if (detail == null ||
+        account == null ||
+        load == null ||
+        _moving ||
+        !widget.paymentEnabled ||
+        !widget.profileEnabled) {
       return;
     }
     setState(() => _moving = true);
