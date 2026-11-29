@@ -42,8 +42,13 @@ class ActiveTariffPreviewRequest {
       if (tier.id.isEmpty ||
           tier.id.length > 200 ||
           previous.containsKey(tier.id) ||
-          !const {'normal', 'commercial', 'golden', 'free', 'custom'}
-              .contains(tier.type) ||
+          !const {
+            'normal',
+            'commercial',
+            'golden',
+            'free',
+            'custom',
+          }.contains(tier.type) ||
           !types.add(tier.type)) {
         throw const FormatException('Ambiguous active tier');
       }
@@ -114,4 +119,86 @@ class ActiveTariffPreviewRequest {
     'p_command': payload,
     'p_expected_epoch': epoch,
   };
+}
+
+/// Validated read-only result; never authorizes a financial write.
+class ActiveTariffPreview {
+  const ActiveTariffPreview._({
+    required this.subscribers,
+    required this.currentInvoices,
+    required this.currentAccounts,
+    required this.currentPaid,
+    required this.currentOutstanding,
+    required this.financialReviewRequired,
+  });
+
+  final int subscribers;
+  final int currentInvoices;
+  final int currentAccounts;
+  final int currentPaid;
+  final int currentOutstanding;
+  final bool financialReviewRequired;
+
+  factory ActiveTariffPreview.decode(
+    ActiveTariffPreviewRequest request,
+    Object? value,
+  ) {
+    if (value is! Map ||
+        value['ok'] != true ||
+        value['previewOnly'] != true ||
+        value['writeEnabled'] != false ||
+        value['generatorId'] != request.generatorId ||
+        value['epoch'] != request.epoch ||
+        value['activeMonth'] != request.payload['expectedActiveMonth'] ||
+        value['tariffFingerprint'] is! String ||
+        !RegExp(
+          r'^[0-9a-f]{64}$',
+        ).hasMatch(value['tariffFingerprint'] as String)) {
+      throw const FormatException('Invalid active tariff preview');
+    }
+    for (final field in ['expectedPrices', 'prices']) {
+      final expected = request.payload[field] as Map;
+      final actual = value[field];
+      if (actual is! Map || actual.length != expected.length) {
+        throw const FormatException('Active tariff price mismatch');
+      }
+      for (final key in expected.keys) {
+        final a = expected[key] as Map;
+        final b = actual[key];
+        if (b is! Map ||
+            b.length != 2 ||
+            b['pricePerAmpere'] != a['pricePerAmpere'] ||
+            b['fixedFee'] != a['fixedFee']) {
+          throw const FormatException('Active tariff price mismatch');
+        }
+      }
+    }
+
+    int count(String key) {
+      final n = value[key];
+      if (n is! int || n < 0) {
+        throw const FormatException('Invalid active tariff totals');
+      }
+      return n;
+    }
+
+    final subscribers = count('subscribers');
+    final invoices = count('currentInvoices');
+    final accounts = count('currentAccounts');
+    final paid = count('currentPaid');
+    final outstanding = count('currentOutstanding');
+    final review = subscribers > 0 || invoices > 0 || accounts > 0;
+    if (value['financialReviewRequired'] != review ||
+        (invoices == 0 && (paid != 0 || outstanding != 0))) {
+      throw const FormatException('Inconsistent active tariff preview');
+    }
+    return ActiveTariffPreview._(
+      subscribers: subscribers,
+      currentInvoices: invoices,
+      currentAccounts: accounts,
+      currentPaid: paid,
+      currentOutstanding: outstanding,
+      financialReviewRequired: review,
+    );
+  }
 }

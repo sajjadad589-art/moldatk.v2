@@ -13,6 +13,7 @@ import '../../subscribers/domain/subscriber_line_command.dart';
 import '../../subscribers/domain/subscriber_service_command.dart';
 import '../../settings/domain/month_activation_command.dart';
 import '../../settings/domain/initial_tariff_command.dart';
+import '../../settings/domain/active_tariff_preview_request.dart';
 
 enum PaymentRpcOperation { collect, status }
 
@@ -252,6 +253,27 @@ class StagingPaymentRpc {
     command.assertAccount(account);
     return _request(
       'flutter_stage_initial_tariff_v1',
+      command.headers,
+      command.arguments,
+      accessToken,
+    );
+  }
+
+  static const activeTariffPreviewEnabled = bool.fromEnvironment(
+    'ENABLE_STAGING_ACTIVE_TARIFF_PREVIEW_RPC',
+  );
+
+  Future<Object?> previewActiveTariff({
+    required OperatorAccount account,
+    required ActiveTariffPreviewRequest command,
+    required String accessToken,
+  }) async {
+    if (!activeTariffPreviewEnabled) {
+      throw StateError('Active tariff preview disabled');
+    }
+    command.assertAccount(account);
+    return _request(
+      'flutter_stage_preview_active_tariff_v1',
       command.headers,
       command.arguments,
       accessToken,

@@ -20,6 +20,7 @@ import '../../subscribers/domain/subscriber_line_command.dart';
 import '../../subscribers/domain/subscriber_service_command.dart';
 import '../../settings/domain/month_activation_command.dart';
 import '../../settings/domain/initial_tariff_command.dart';
+import '../../settings/domain/active_tariff_preview_request.dart';
 import '../../subscribers/domain/subscriber_draft.dart';
 import '../domain/operator_account.dart';
 import '../domain/session_controller.dart';
@@ -610,6 +611,31 @@ class StagingSessionGateway implements SessionGateway {
       throw StateError('Month session changed');
     }
     return response;
+  }
+
+  Future<ActiveTariffPreview> previewActiveTariff(
+    OperatorAccount account,
+    ActiveTariffPreviewRequest command,
+  ) async {
+    command.assertAccount(account);
+    final client = _client;
+    final session = client?.auth.currentSession;
+    if (client == null ||
+        session == null ||
+        session.isExpired ||
+        session.user.id != account.userId) {
+      throw StateError('Active tariff session unavailable');
+    }
+    final response = await StagingPaymentRpc(_config).previewActiveTariff(
+      account: account,
+      command: command,
+      accessToken: session.accessToken,
+    );
+    if (!identical(client, _client) ||
+        client.auth.currentUser?.id != account.userId) {
+      throw StateError('Active tariff session changed');
+    }
+    return ActiveTariffPreview.decode(command, response);
   }
 
   Future<Object?> initialTariff(
