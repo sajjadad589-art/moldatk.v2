@@ -9,6 +9,7 @@ import '../domain/subscriber_line_command.dart';
 import '../domain/subscriber_draft.dart';
 import 'subscriber_profile_preview.dart';
 import 'service_preview_dialog.dart';
+import '../domain/subscriber_service_command.dart';
 
 class SubscriberDetailScreen extends StatefulWidget {
   const SubscriberDetailScreen({
@@ -19,6 +20,8 @@ class SubscriberDetailScreen extends StatefulWidget {
     this.onMove,
     this.loadLineOptions,
     this.loadServiceOptions,
+    this.onSaveService,
+    this.serviceEnabled = true,
     this.lineEnabled = true,
     this.paymentEnabled = true,
     this.profileEnabled = true,
@@ -31,6 +34,8 @@ class SubscriberDetailScreen extends StatefulWidget {
   final bool paymentEnabled;
   final bool profileEnabled;
   final bool lineEnabled;
+  final bool serviceEnabled;
+  final Future<void> Function(SubscriberServiceCommand)? onSaveService;
   final Future<SubscriberDraftContext> Function()? loadServiceOptions;
   final Future<SubscriberDraftContext> Function()? loadLineOptions;
   final Future<void> Function(SubscriberLineCommand)? onMove;
@@ -162,14 +167,18 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
       final fresh = await widget.load();
       final options = await load();
       if (!mounted) return;
-      await showDialog<void>(
+      final command = await showDialog<SubscriberServiceCommand>(
         context: context,
         builder: (_) => ServicePreviewDialog(
           account: account,
           detail: fresh,
           options: options,
+          saveEnabled: widget.onSaveService != null && widget.serviceEnabled,
         ),
       );
+      if (!mounted || command == null || !widget.serviceEnabled) return;
+      final save = widget.onSaveService;
+      if (save != null) await save(command);
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -211,7 +220,7 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
         Text('الأمبيرات: ${sub.amperes}'),
         if (widget.loadServiceOptions != null)
           OutlinedButton(
-            onPressed: !_moving && widget.paymentEnabled && widget.profileEnabled
+            onPressed: !_moving && widget.paymentEnabled && widget.profileEnabled && widget.serviceEnabled
                 ? _previewService
                 : null,
             child: const Text('معاينة تعديل الأمبيرات والفئة'),
@@ -251,7 +260,7 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
             account: widget.account!,
             detail: detail,
             onCollect: widget.onCollect,
-            enabled: widget.paymentEnabled,
+            enabled: widget.paymentEnabled && !_moving,
           ),
         if (widget.onCollect == null)
           const Text('لا يمكن تسجيل تسديد فعلي في هذه النسخة التجريبية.'),
@@ -265,7 +274,7 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
             account: widget.account!,
             detail: detail,
             onSave: widget.onSaveProfile,
-            enabled: widget.profileEnabled,
+            enabled: widget.profileEnabled && !_moving,
           ),
       ],
     );

@@ -30,6 +30,9 @@ import '../../subscribers/domain/subscriber_creation_coordinator.dart';
 import '../../subscribers/domain/subscriber_draft.dart';
 import '../../subscribers/domain/subscriber_profile_command.dart';
 import '../../subscribers/domain/subscriber_line_command.dart';
+import '../../subscribers/domain/subscriber_service_command.dart';
+import '../../subscribers/domain/subscriber_service_coordinator.dart';
+import '../../subscribers/data/pending_subscriber_service_store.dart';
 import '../../subscribers/presentation/subscriber_detail_screen.dart';
 import '../../subscribers/presentation/subscriber_draft_form.dart';
 import '../../subscribers/presentation/subscribers_screen.dart';
@@ -64,6 +67,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   late final LocalSubscriberCacheFile _cacheFile;
   late final PendingCashboxResetStore _pendingReset;
   late final CashboxResetCoordinator _reset;
+  late final PendingSubscriberServiceStore _pendingService;
+  late final SubscriberServiceCoordinator _service;
   CachedSubscriberSnapshot? _historicalSnapshot;
   CashboxSnapshot? _cashbox;
   MonthlyReport? _monthlyReport;
@@ -131,6 +136,15 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _session,
       _pendingReset,
       _gateway.resetCashbox,
+    );
+    _pendingService = PendingSubscriberServiceStore(
+      widget.config,
+      const PlatformSecretStorage(),
+    );
+    _service = SubscriberServiceCoordinator(
+      _session,
+      _pendingService,
+      _gateway.editService,
     );
     _cacheFile = LocalSubscriberCacheFile(
       widget.config,
@@ -253,6 +267,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         if (await _pendingPayments.load(verified) != null ||
             await _pendingCreation.load(verified) != null ||
             await _pendingReversal.load(verified) != null ||
+            await _pendingService.load(verified) != null ||
             await _pendingReset.load(verified) != null) {
           throw StateError('Unresolved operation');
         }
@@ -322,6 +337,96 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     });
   }
 
+  bool get _canSaveService =>
+      StagingPaymentRpc.serviceEnabled &&
+      _foreground &&
+      !_session.busy &&
+      !_paymentBusy &&
+      _session.account?.role == OperatorRole.owner;
+
+  Future<void> _saveService(SubscriberServiceCommand command) =>
+      _runService(command);
+
+  Future<void> _retryService() => _runService(null);
+
+  Future<void> _runService(SubscriberServiceCommand? proposed) async {
+    if (!_canSaveService) return;
+    final account = _session.account!;
+    setState(() {
+      _paymentBusy = true;
+      _paymentMessage = null;
+      _cashbox = null;
+      _monthlyReport = null;
+      _historicalSnapshot = null;
+      _settingsOverview = null;
+    });
+    String? message;
+    try {
+      final pending = await _session.readAuthorized((verified) async {
+        if (await _pendingPayments.load(verified) != null ||
+            await _pendingCreation.load(verified) != null ||
+            await _pendingReversal.load(verified) != null ||
+            await _pendingReset.load(verified) != null) {
+          throw StateError('Other unresolved operation');
+        }
+        return _pendingService.load(verified);
+      });
+      if (!_sameVisibleOwner(account)) return;
+      if (proposed != null) {
+        if (pending != null) {
+          message = 'استعد تعديل الاشتراك المعلق أولاً.';
+          return;
+        }
+        await _service.save(proposed);
+      } else {
+        if (pending == null) {
+          message = 'لا يوجد تعديل اشتراك معلق.';
+          return;
+        }
+        if (!mounted) return;
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('استعادة تعديل الاشتراك'),
+            content: Text(
+              'المشترك: ${pending.payload['subscriberId']}\n'
+              'الأمبيرات: ${pending.payload['amperes']}\n'
+              'الدين المتوقع: ${pending.plan.totalOutstanding} د.ع\n'
+              'سيعاد إرسال الطلب الأصلي فقط عند تأكيدك.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('رجوع'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('استعادة الطلب الأصلي'),
+              ),
+            ],
+          ),
+        );
+        if (!_sameVisibleOwner(account) || confirmed != true) return;
+        await _service.retry(pending);
+      }
+      message = 'تم تأكيد تعديل الاشتراك. أعد فتح المشترك لقراءة الدين الحالي.';
+    } catch (_) {
+      message = 'تعذر تأكيد التعديل. تحقق من الطلب المعلق قبل أي تعديل جديد.';
+    } finally {
+      if (mounted) {
+        setState(() {
+          _paymentBusy = false;
+          if (_sameVisibleOwner(account)) {
+            _paymentMessage = message;
+            _selectedSubscriberId = null;
+            _showSubscribers = false;
+            _clearDraft();
+          }
+        });
+      }
+    }
+  }
+
   bool get _canResetCashbox =>
       StagingPaymentRpc.cashboxResetEnabled &&
       _foreground &&
@@ -350,6 +455,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
             await _pendingCreation.load(verified) != null ||
             await _pendingReversal.load(verified) != null) {
           throw StateError('Other unresolved operation');
+        }
+        if (await _pendingService.load(verified) != null) {
+          throw StateError('Pending service adjustment');
         }
         return _pendingReset.load(verified);
       });
@@ -509,7 +617,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         return;
       }
       final result = await _session.readAuthorized((verified) async {
-        if (await _pendingReset.load(verified) != null ||
+        if (await _pendingService.load(verified) != null ||
+            await _pendingReset.load(verified) != null ||
             await _pendingReversal.load(verified) != null ||
             await _pendingPayments.load(verified) != null) {
           throw StateError('Unresolved financial request');
@@ -620,7 +729,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     String message;
     try {
       await _session.readAuthorized((verified) async {
-        if (await _pendingReset.load(verified) != null ||
+        if (await _pendingService.load(verified) != null ||
+            await _pendingReset.load(verified) != null ||
             await _pendingCreation.load(verified) != null ||
             await _pendingReversal.load(verified) != null) {
           throw StateError('Unresolved subscriber creation');
@@ -669,7 +779,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       await _session.writeAuthorized((verified) async {
         command.assertAccount(verified);
         // No edits while a financial request needs reconciliation.
-        if (await _pendingReset.load(verified) != null ||
+        if (await _pendingService.load(verified) != null ||
+            await _pendingReset.load(verified) != null ||
             await _pendingPayments.load(verified) != null ||
             await _pendingCreation.load(verified) != null ||
             await _pendingReversal.load(verified) != null) {
@@ -719,7 +830,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     try {
       await _session.readAuthorized((verified) async {
         command.assertAccount(verified);
-        if (await _pendingReset.load(verified) != null ||
+        if (await _pendingService.load(verified) != null ||
+            await _pendingReset.load(verified) != null ||
             await _pendingPayments.load(verified) != null ||
             await _pendingCreation.load(verified) != null ||
             await _pendingReversal.load(verified) != null) {
@@ -761,7 +873,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     String? message;
     try {
       final pending = await _session.readAuthorized((verified) async {
-        if (await _pendingReset.load(verified) != null ||
+        if (await _pendingService.load(verified) != null ||
+            await _pendingReset.load(verified) != null ||
             await _pendingCreation.load(verified) != null ||
             await _pendingReversal.load(verified) != null) {
           throw StateError('Unresolved operation');
@@ -880,7 +993,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     String? message;
     try {
       await _session.readAuthorized((verified) async {
-        if (await _pendingReset.load(verified) != null ||
+        if (await _pendingService.load(verified) != null ||
+            await _pendingReset.load(verified) != null ||
             await _pendingPayments.load(verified) != null ||
             await _pendingReversal.load(verified) != null) {
           throw StateError('Unresolved payment');
@@ -978,7 +1092,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     String? message;
     try {
       final pending = await _session.readAuthorized((verified) async {
-        if (await _pendingReset.load(verified) != null ||
+        if (await _pendingService.load(verified) != null ||
+            await _pendingReset.load(verified) != null ||
             await _pendingPayments.load(verified) != null ||
             await _pendingCreation.load(verified) != null) {
           throw StateError('Resolve earlier operation first');
@@ -1335,6 +1450,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                 account: account,
                 loadServiceOptions: () =>
                     _session.readAuthorized(_gateway.readDraftOptions),
+                onSaveService: StagingPaymentRpc.serviceEnabled ? _saveService : null,
+                serviceEnabled: !StagingPaymentRpc.serviceEnabled || _canSaveService,
                 onMove: StagingPaymentRpc.lineEnabled ? _moveSubscriber : null,
                 lineEnabled: _canMove,
                 loadLineOptions: StagingPaymentRpc.lineEnabled
@@ -1446,10 +1563,18 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         if (owner &&
             (StagingPaymentRpc.enabled ||
                 StagingPaymentRpc.createEnabled ||
-                StagingPaymentRpc.cashboxResetEnabled))
+                StagingPaymentRpc.cashboxResetEnabled ||
+                StagingPaymentRpc.serviceEnabled))
           OperationSection(
             title: 'العمليات المعلقة',
             actions: [
+              if (StagingPaymentRpc.serviceEnabled)
+                OperationAction(
+                  label: 'استعادة تعديل الاشتراك',
+                  description: 'إعادة الطلب الأصلي فقط',
+                  icon: Icons.restore,
+                  onPressed: _canSaveService ? _retryService : null,
+                ),
               if (StagingPaymentRpc.cashboxResetEnabled)
                 OperationAction(
                   label: 'استعادة تصفير الصندوق',

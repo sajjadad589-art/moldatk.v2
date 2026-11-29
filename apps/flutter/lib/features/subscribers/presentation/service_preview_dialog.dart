@@ -4,18 +4,21 @@ import '../../auth/domain/operator_account.dart';
 import '../domain/subscriber_detail.dart';
 import '../domain/subscriber_draft.dart';
 import '../domain/subscriber_service_preview.dart';
+import '../domain/subscriber_service_command.dart';
 
 class ServicePreviewDialog extends StatefulWidget {
   const ServicePreviewDialog({
     required this.account,
     required this.detail,
     required this.options,
+    this.saveEnabled = false,
     super.key,
   });
 
   final OperatorAccount account;
   final SubscriberDetail detail;
   final SubscriberDraftContext options;
+  final bool saveEnabled;
 
   @override
   State<ServicePreviewDialog> createState() => _ServicePreviewDialogState();
@@ -70,9 +73,24 @@ class _ServicePreviewDialogState extends State<ServicePreviewDialog> {
     }
   }
 
+  SubscriberServiceCommand? _prepareSave(SubscriberServicePreview? preview) {
+    if (!widget.saveEnabled || preview == null) return null;
+    try {
+      return SubscriberServiceCommand.prepare(
+        account: widget.account,
+        detail: widget.detail,
+        options: widget.options,
+        preview: preview,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = _preview;
+    final command = _prepareSave(p);
     return AlertDialog(
       title: const Text('معاينة تعديل الاشتراك'),
       content: SingleChildScrollView(
@@ -81,7 +99,9 @@ class _ServicePreviewDialogState extends State<ServicePreviewDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(widget.detail.subscriber.name),
-            const Text('احتساب فقط — لا يحفظ أي تعديل.'),
+            Text(widget.saveEnabled
+                ? 'احتسب الدين ثم أكد الحفظ صراحةً.'
+                : 'احتساب فقط — لا يحفظ أي تعديل.'),
             TextField(
               controller: _amps,
               decoration: const InputDecoration(labelText: 'الأمبيرات الجديدة'),
@@ -117,6 +137,8 @@ class _ServicePreviewDialogState extends State<ServicePreviewDialog> {
               Text(p.plan.reprice
                   ? 'إعادة احتساب الشهر الحالي فقط.'
                   : 'فاتورة الشهر محمية من التغيير.'),
+              if (widget.saveEnabled && command == null)
+                const Text('هذه الحالة غير قابلة للحفظ الآمن حالياً.'),
             ],
           ],
         ),
@@ -130,6 +152,11 @@ class _ServicePreviewDialogState extends State<ServicePreviewDialog> {
           onPressed: _calculate,
           child: const Text('احتساب'),
         ),
+        if (command != null)
+          FilledButton(
+            onPressed: () => Navigator.pop(context, command),
+            child: const Text('تأكيد حفظ التعديل'),
+          ),
       ],
     );
   }

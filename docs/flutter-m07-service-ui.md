@@ -1,0 +1,3 @@
+# M07 service adjustment UI
+
+The service preview can now confirm a scoped, immutable unpaid-invoice command through ENABLE_STAGING_SERVICE_RPC (default false). Protected cases remain preview-only. Pending service edits prevent new payment, reversal, creation, line/profile settings and reset operations. Explicit original-request recovery uses the encrypted archive coordinator. After dispatch the old detail is closed; a current server read is required before further work. No production writes, hosted staging or physical-device testing. Rejected stale pending commands may require manual reconciliation; no silent discard. CI pending.
