@@ -11,6 +11,7 @@ import '../../subscribers/domain/subscriber_profile_command.dart';
 import '../../subscribers/domain/subscriber_create_intent.dart';
 import '../../subscribers/domain/subscriber_line_command.dart';
 import '../../subscribers/domain/subscriber_service_command.dart';
+import '../../settings/domain/month_activation_command.dart';
 
 enum PaymentRpcOperation { collect, status }
 
@@ -196,6 +197,31 @@ class StagingPaymentRpc {
       command.arguments,
       accessToken,
     );
+  }
+
+  static const monthPreviewEnabled = bool.fromEnvironment('ENABLE_STAGING_MONTH_PREVIEW_RPC');
+  static const monthActivationEnabled = bool.fromEnvironment('ENABLE_STAGING_MONTH_ACTIVATION_RPC');
+
+  Future<Object?> previewMonth({
+    required OperatorAccount account,
+    required MonthPreviewRequest command,
+    required String accessToken,
+  }) async {
+    if (!monthPreviewEnabled) throw StateError('Month preview disabled');
+    command.assertAccount(account);
+    return _request('flutter_stage_preview_month_v1', command.headers, command.arguments, accessToken);
+  }
+
+  Future<Object?> activateMonth({
+    required OperatorAccount account,
+    required MonthActivationCommand command,
+    required String accessToken,
+  }) async {
+    if (!monthPreviewEnabled || !monthActivationEnabled) {
+      throw StateError('Month activation disabled');
+    }
+    command.assertAccount(account);
+    return _request('flutter_stage_activate_month_v1', command.headers, command.arguments, accessToken);
   }
 
   Future<Object?> _request(
