@@ -82,6 +82,12 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/initial_tariff_v1.review.sql
       - name: First tariff regression
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/initial_tariff_regression.sql
+      - name: Compile active tariff preview candidate
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/active_tariff_preview_v1.review.sql
+      - name: Compile active tariff preview wrapper
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/active_tariff_preview_wrapper.review.sql
+      - name: Active tariff preview regression
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/active_tariff_preview_regression.sql
       - name: Compile fixture-only authenticated RPC wrappers
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/fixture_rpc_wrappers.sql
       - name: Authenticated RPC permission regression
