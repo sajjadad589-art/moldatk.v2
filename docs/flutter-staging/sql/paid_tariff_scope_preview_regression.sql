@@ -17,6 +17,21 @@ begin
  values(g,'p','s','2026-11','November','2026-11-01',5,'normal',10000,0,50000,40000,10000,'partial'),
  (g,'u','u','2026-11','November','2026-11-01',5,'normal',10000,0,50000,0,50000,'unpaid');
  c:='{"expectedActiveMonth":"2026-11","expectedPrices":{"n":{"pricePerAmpere":10000,"fixedFee":0}},"prices":{"n":{"pricePerAmpere":6000,"fixedFee":0}}}';
+ -- A paid invoice alone is not proof of payment.
+ caught:=false;
+ begin perform moldatk_private.flutter_preview_paid_tariff_scope_v1(c,0);
+ exception when others then if sqlerrm<>'paid_allocation_reconciliation_required' then raise; end if; caught:=true; end;
+ if not caught then raise exception 'untraceable payment accepted'; end if;
+ insert into generator_payments(generator_id,id,subscriber_id,received_at,amount,collector_name,receipt_number)
+ values(g,'paid-fixture','s',now(),40000,'Owner','TEST-PAID');
+ insert into generator_payment_allocations(generator_id,id,payment_id,subscriber_id,month_id,amount,allocation_order)
+ values(g,'allocation-fixture','paid-fixture','s','2026-11',40000,1);
+ caught:=false;
+ begin perform moldatk_private.flutter_preview_paid_tariff_scope_v1(c,0);
+ exception when others then if sqlerrm<>'payment_provenance_required' then raise; end if; caught:=true; end;
+ if not caught then raise exception 'missing cashbox accepted'; end if;
+ insert into generator_cashbox_entries(generator_id,source_id,occurred_at,amount)
+ values(g,'paid-fixture',now(),40000);
  select jsonb_agg(to_jsonb(i) order by i.id) into before_rows from generator_invoices i;
  p:=moldatk_private.flutter_preview_paid_tariff_scope_v1(c,0);
  if p->>'paidInvoices' is distinct from '1' or p->>'originalCharge' is distinct from '50000'
@@ -24,7 +39,9 @@ begin
  or p->>'proposedOutstanding' is distinct from '0' or p->>'excessPaid' is distinct from '10000'
  or p->>'writeEnabled' is distinct from 'false' then raise exception 'paid scope mismatch'; end if;
  if before_rows is distinct from (select jsonb_agg(to_jsonb(i) order by i.id) from generator_invoices i)
- or exists(select 1 from generator_payments) or exists(select 1 from generator_cashbox_entries)
+ or (select count(*) from generator_payments)<>1 or (select count(*) from generator_cashbox_entries)<>1
+ or (select amount from generator_payments where id='paid-fixture')<>40000
+ or (select amount from generator_cashbox_entries where source_id='paid-fixture')<>40000
  then raise exception 'projection mutated financial state'; end if;
  update generator_invoices set remaining_amount=5000 where id='p';
  caught:=false;
