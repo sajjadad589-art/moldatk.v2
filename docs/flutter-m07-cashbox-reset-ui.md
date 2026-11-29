@@ -1,0 +1,3 @@
+# M07 cashbox reset staging interface
+
+Adds explicit confirmation of a fresh server observation and recovery of the exact encrypted reset request. Requires owner, foreground, valid session, no other pending mutation, and ENABLE_STAGING_CASHBOX_RESET_RPC (false by default). Existing creation, profile, line, payment/retry, reversal and print paths check the pending reset slot. A successful event triggers a fresh balance read; original zero receipt is never displayed as live balance. No automatic resend or production mutation. Stale rejected pending requests still require a separately designed status/reconciliation path. Local slot protection does not coordinate across devices; server sequence and locks protect reset consistency. UI and build verification pending.

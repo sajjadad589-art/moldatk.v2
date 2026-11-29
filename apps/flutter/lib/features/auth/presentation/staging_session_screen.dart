@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../../../core/storage/encrypted_subscriber_cache.dart';
 import '../../cashbox/domain/cashbox_snapshot.dart';
+import '../../cashbox/domain/cashbox_reset_command.dart';
+import '../../cashbox/domain/cashbox_reset_coordinator.dart';
+import '../../cashbox/data/pending_cashbox_reset_store.dart';
 import '../../reports/domain/monthly_report.dart';
 import 'operations_dashboard.dart';
 import '../../printing/data/sunmi_printer_discovery.dart';
@@ -56,6 +59,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   late final PendingReversalStore _pendingReversal;
   late final PaymentReversalCoordinator _reversal;
   late final LocalSubscriberCacheFile _cacheFile;
+  late final PendingCashboxResetStore _pendingReset;
+  late final CashboxResetCoordinator _reset;
   CachedSubscriberSnapshot? _historicalSnapshot;
   CashboxSnapshot? _cashbox;
   MonthlyReport? _monthlyReport;
@@ -113,6 +118,15 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _session,
       _pendingReversal,
       _gateway.reversePayment,
+    );
+    _pendingReset = PendingCashboxResetStore(
+      widget.config,
+      const PlatformSecretStorage(),
+    );
+    _reset = CashboxResetCoordinator(
+      _session,
+      _pendingReset,
+      _gateway.resetCashbox,
     );
     _cacheFile = LocalSubscriberCacheFile(
       widget.config,
@@ -187,6 +201,102 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         }
       }
     });
+  }
+
+  bool get _canResetCashbox =>
+      StagingPaymentRpc.cashboxResetEnabled &&
+      _foreground &&
+      !_session.busy &&
+      !_paymentBusy &&
+      _session.account?.role == OperatorRole.owner;
+
+  Future<void> _runCashboxReset({required bool retry}) async {
+    if (!_canResetCashbox) return;
+    final account = _session.account!;
+    setState(() {
+      _paymentBusy = true;
+      _paymentMessage = null;
+      _cashbox = null;
+      _monthlyReport = null;
+      _historicalSnapshot = null;
+      _showSubscribers = false;
+      _selectedSubscriberId = null;
+      _clearDraft();
+    });
+    CashboxSnapshot? refreshed;
+    String? message;
+    try {
+      final pending = await _session.readAuthorized((verified) async {
+        if (await _pendingPayments.load(verified) != null ||
+            await _pendingCreation.load(verified) != null ||
+            await _pendingReversal.load(verified) != null) {
+          throw StateError('Other unresolved operation');
+        }
+        return _pendingReset.load(verified);
+      });
+      if (!_sameVisibleOwner(account)) return;
+      final CashboxResetCommand command;
+      if (retry) {
+        if (pending == null) {
+          message = 'لا يوجد تصفير معلق.';
+          return;
+        }
+        command = pending;
+      } else {
+        if (pending != null) {
+          message = 'استعد طلب التصفير المعلق أولاً.';
+          return;
+        }
+        command = await _session.readAuthorized(_gateway.prepareCashboxReset);
+      }
+      if (!mounted || !_sameVisibleOwner(account)) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(retry ? 'استعادة التصفير المعلق' : 'تأكيد تصفير الصندوق'),
+          content: Text(
+            'الرصيد المرتبط بالطلب: ${command.payload['expectedBalance']} د.ع\n'
+            'سيبقى سجل التسديد والفواتير محفوظاً. '
+            'لن يتم تصفير المقبوضات الجديدة إذا تغير الصندوق.\n'
+            'إذا لم ينفذ الطلب الأصلي سابقاً فقد ينفذ الآن عند تطابق الرصيد.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('رجوع'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(retry ? 'استعادة الطلب الأصلي' : 'تأكيد التصفير'),
+            ),
+          ],
+        ),
+      );
+      if (!_sameVisibleOwner(account) || confirmed != true) return;
+      final event = retry
+          ? await _reset.retry(command)
+          : await _reset.reset(command);
+      // The archived receipt represents the original event, not live cash.
+      message = 'تم تأكيد التصفير: ${event.resetId}.';
+      try {
+        refreshed = await _session.readAuthorized(_gateway.readCashbox);
+      } catch (_) {
+        message = 'تم تأكيد التصفير، لكن تعذر تحديث الرصيد الحالي.';
+      }
+    } catch (_) {
+      message =
+          'تعذر تأكيد التصفير. لا تنشئ طلباً جديداً قبل مراجعة الطلب المعلق.';
+    } finally {
+      if (mounted) {
+        setState(() {
+          _paymentBusy = false;
+          if (_sameVisibleOwner(account)) {
+            _paymentMessage = message;
+            _cashbox = refreshed;
+          }
+        });
+      }
+    }
   }
 
   Future<void> _openMonthlyReport() async {
@@ -280,7 +390,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         return;
       }
       final result = await _session.readAuthorized((verified) async {
-        if (await _pendingReversal.load(verified) != null ||
+        if (await _pendingReset.load(verified) != null ||
+            await _pendingReversal.load(verified) != null ||
             await _pendingPayments.load(verified) != null) {
           throw StateError('Unresolved financial request');
         }
@@ -390,7 +501,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     String message;
     try {
       await _session.readAuthorized((verified) async {
-        if (await _pendingCreation.load(verified) != null ||
+        if (await _pendingReset.load(verified) != null ||
+            await _pendingCreation.load(verified) != null ||
             await _pendingReversal.load(verified) != null) {
           throw StateError('Unresolved subscriber creation');
         }
@@ -438,7 +550,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       await _session.writeAuthorized((verified) async {
         command.assertAccount(verified);
         // No edits while a financial request needs reconciliation.
-        if (await _pendingPayments.load(verified) != null ||
+        if (await _pendingReset.load(verified) != null ||
+            await _pendingPayments.load(verified) != null ||
             await _pendingCreation.load(verified) != null ||
             await _pendingReversal.load(verified) != null) {
           throw StateError('Unresolved payment');
@@ -487,7 +600,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     try {
       await _session.readAuthorized((verified) async {
         command.assertAccount(verified);
-        if (await _pendingPayments.load(verified) != null ||
+        if (await _pendingReset.load(verified) != null ||
+            await _pendingPayments.load(verified) != null ||
             await _pendingCreation.load(verified) != null ||
             await _pendingReversal.load(verified) != null) {
           throw StateError('Unresolved operation');
@@ -528,7 +642,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     String? message;
     try {
       final pending = await _session.readAuthorized((verified) async {
-        if (await _pendingCreation.load(verified) != null ||
+        if (await _pendingReset.load(verified) != null ||
+            await _pendingCreation.load(verified) != null ||
             await _pendingReversal.load(verified) != null) {
           throw StateError('Unresolved operation');
         }
@@ -646,7 +761,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     String? message;
     try {
       await _session.readAuthorized((verified) async {
-        if (await _pendingPayments.load(verified) != null ||
+        if (await _pendingReset.load(verified) != null ||
+            await _pendingPayments.load(verified) != null ||
             await _pendingReversal.load(verified) != null) {
           throw StateError('Unresolved payment');
         }
@@ -743,7 +859,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     String? message;
     try {
       final pending = await _session.readAuthorized((verified) async {
-        if (await _pendingPayments.load(verified) != null ||
+        if (await _pendingReset.load(verified) != null ||
+            await _pendingPayments.load(verified) != null ||
             await _pendingCreation.load(verified) != null) {
           throw StateError('Resolve earlier operation first');
         }
@@ -1023,7 +1140,15 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                         'آخر تصفير: ${_cashbox!.resetAt?.toLocal() ?? 'لم يُصفّر'}',
                       ),
                       Text('وقت القراءة: ${_cashbox!.observedAt.toLocal()}'),
-                      const Text('قراءة فقط — لا يتم تصفير أو تعديل الرصيد.'),
+                      const Text('الرصيد عند وقت القراءة، وليس تحديثاً لحظياً.'),
+                      if (StagingPaymentRpc.cashboxResetEnabled)
+                        OutlinedButton.icon(
+                          onPressed: _canResetCashbox && _cashbox!.balance > 0
+                              ? () => _runCashboxReset(retry: false)
+                              : null,
+                          icon: const Icon(Icons.restart_alt),
+                          label: const Text('تصفير الصندوق — اختبار'),
+                        ),
                     ],
                   ),
                 ),
@@ -1181,10 +1306,21 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
             ],
           ),
         if (owner &&
-            (StagingPaymentRpc.enabled || StagingPaymentRpc.createEnabled))
+            (StagingPaymentRpc.enabled ||
+                StagingPaymentRpc.createEnabled ||
+                StagingPaymentRpc.cashboxResetEnabled))
           OperationSection(
             title: 'العمليات المعلقة',
             actions: [
+              if (StagingPaymentRpc.cashboxResetEnabled)
+                OperationAction(
+                  label: 'استعادة تصفير الصندوق',
+                  description: 'إعادة الطلب الأصلي فقط',
+                  icon: Icons.restore,
+                  onPressed: _canResetCashbox
+                      ? () => _runCashboxReset(retry: true)
+                      : null,
+                ),
               if (StagingPaymentRpc.enabled) ...[
                 OperationAction(
                   label: 'التحقق من تسديد معلق',
