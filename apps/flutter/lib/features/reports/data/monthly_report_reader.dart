@@ -52,7 +52,8 @@ class MonthlyReportReader {
   }
 
   Future<MonthlyReport?> read(OperatorAccount account, String month) async {
-    if (account.role != OperatorRole.owner || !MonthlyReport.validMonth(month)) {
+    if (account.role != OperatorRole.owner ||
+        !MonthlyReport.validMonth(month)) {
       throw StateError('Report unavailable');
     }
     final before = await _epoch(account);
@@ -63,6 +64,10 @@ class MonthlyReportReader {
       throw StateError('Report changed during read');
     }
     if (second.isEmpty) return null;
-    return MonthlyReport.aggregate(account: account, month: month, rows: second);
+    return MonthlyReport.aggregate(
+      account: account,
+      month: month,
+      rows: second,
+    );
   }
 }

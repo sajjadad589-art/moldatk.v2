@@ -144,7 +144,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       if (_session.phase != SessionPhase.active &&
           _session.phase != SessionPhase.checking) {
         _cashbox = null;
-      _monthlyReport = null;
+        _monthlyReport = null;
         _historicalSnapshot = null;
         _showSubscribers = false;
         _selectedSubscriberId = null;
@@ -191,8 +191,11 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
 
   Future<void> _openMonthlyReport() async {
     final account = _session.account;
-    if (account == null || account.role != OperatorRole.owner ||
-        !_foreground || _session.busy || _paymentBusy) {
+    if (account == null ||
+        account.role != OperatorRole.owner ||
+        !_foreground ||
+        _session.busy ||
+        _paymentBusy) {
       return;
     }
     setState(() {
@@ -897,7 +900,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       setState(() {
         _foreground = false;
         _cashbox = null;
-      _monthlyReport = null;
+        _monthlyReport = null;
         _historicalSnapshot = null;
         _showSubscribers = false;
         _selectedSubscriberId = null;
@@ -1157,14 +1160,18 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                 icon: Icons.bar_chart,
                 onPressed: ready ? _openMonthlyReport : null,
               ),
-              if (StagingPaymentRpc.enabled && StagingPaymentRpc.reversalEnabled)
+              if (StagingPaymentRpc.enabled &&
+                  StagingPaymentRpc.reversalEnabled)
                 OperationAction(
                   label: 'إلغاء تسديد',
                   description: 'بإيصال مؤكد',
                   icon: Icons.undo,
-                  onPressed: _canReverse ? () => _runReversal(retry: false) : null,
+                  onPressed: _canReverse
+                      ? () => _runReversal(retry: false)
+                      : null,
                 ),
-              if (StagingPaymentRpc.enabled && SunmiPrinterDiscovery.stagingReceiptEnabled)
+              if (StagingPaymentRpc.enabled &&
+                  SunmiPrinterDiscovery.stagingReceiptEnabled)
                 OperationAction(
                   label: 'طباعة إيصال اختبار',
                   description: 'SUNMI — بعد التحقق',
@@ -1173,7 +1180,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                 ),
             ],
           ),
-        if (owner && (StagingPaymentRpc.enabled || StagingPaymentRpc.createEnabled))
+        if (owner &&
+            (StagingPaymentRpc.enabled || StagingPaymentRpc.createEnabled))
           OperationSection(
             title: 'العمليات المعلقة',
             actions: [
@@ -1198,12 +1206,15 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                   icon: Icons.restore,
                   onPressed: _canCreate ? _retryCreation : null,
                 ),
-              if (StagingPaymentRpc.enabled && StagingPaymentRpc.reversalEnabled)
+              if (StagingPaymentRpc.enabled &&
+                  StagingPaymentRpc.reversalEnabled)
                 OperationAction(
                   label: 'استعادة إلغاء معلق',
                   description: 'الطلب الأصلي فقط',
                   icon: Icons.restore,
-                  onPressed: _canReverse ? () => _runReversal(retry: true) : null,
+                  onPressed: _canReverse
+                      ? () => _runReversal(retry: true)
+                      : null,
                 ),
             ],
           ),
@@ -1393,7 +1404,10 @@ class _MonthlyReportCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(report.month, style: Theme.of(context).textTheme.headlineSmall),
+            Text(
+              report.month,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
             const Text('حسابات الشهر المسجلة — ليست رصيد الصندوق'),
             const Divider(),
             for (final (label, value) in rows)
@@ -1432,14 +1446,19 @@ class _PrintReceiptDialogState extends State<_PrintReceiptDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('سيُطبع إيصال موسوم بالاختبار فقط بعد التحقق من السيرفر.'),
+            const Text(
+              'سيُطبع إيصال موسوم بالاختبار فقط بعد التحقق من السيرفر.',
+            ),
             TextFormField(
               decoration: const InputDecoration(labelText: 'رقم الإيصال'),
               autocorrect: false,
               onChanged: (value) => _receipt = value,
-              validator: (_) => RegExp(
-                r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
-              ).hasMatch(_id) ? null : 'رقم غير صحيح',
+              validator: (_) =>
+                  RegExp(
+                    r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+                  ).hasMatch(_id)
+                  ? null
+                  : 'رقم غير صحيح',
             ),
           ],
         ),

@@ -428,17 +428,23 @@ class StagingSessionGateway implements SessionGateway {
     if (client == null || client.auth.currentUser?.id != account.userId) {
       throw StateError('Report session unavailable');
     }
-    final result = await MonthlyReportReader(
-      readCreationEpoch,
-      (verified, month, cursor, limit) async {
-        var query = client.from('generator_monthly_accounts').select(
-          'id,generator_id,subscriber_id,month_id,amperes,month_charge,'
-          'carried_debt,paid_amount,remaining_amount,status,is_exempted',
-        ).eq('generator_id', verified.generatorId).eq('month_id', month);
-        if (cursor != null) query = query.gt('id', cursor);
-        return await query.order('id').limit(limit);
-      },
-    ).read(account, month);
+    final result = await MonthlyReportReader(readCreationEpoch, (
+      verified,
+      month,
+      cursor,
+      limit,
+    ) async {
+      var query = client
+          .from('generator_monthly_accounts')
+          .select(
+            'id,generator_id,subscriber_id,month_id,amperes,month_charge,'
+            'carried_debt,paid_amount,remaining_amount,status,is_exempted',
+          )
+          .eq('generator_id', verified.generatorId)
+          .eq('month_id', month);
+      if (cursor != null) query = query.gt('id', cursor);
+      return await query.order('id').limit(limit);
+    }).read(account, month);
     if (!identical(client, _client) ||
         client.auth.currentUser?.id != account.userId) {
       throw StateError('Report session changed');

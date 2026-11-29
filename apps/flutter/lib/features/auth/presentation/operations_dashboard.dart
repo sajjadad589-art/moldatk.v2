@@ -58,7 +58,10 @@ class OperationsHeader extends StatelessWidget {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  Text(role, style: TextStyle(color: scheme.onPrimaryContainer)),
+                  Text(
+                    role,
+                    style: TextStyle(color: scheme.onPrimaryContainer),
+                  ),
                   Text(
                     busy ? 'جاري التحقق' : 'بيئة الاختبار',
                     style: TextStyle(color: scheme.onPrimaryContainer),
@@ -88,15 +91,16 @@ class OperationsDashboard extends StatelessWidget {
             padding: const EdgeInsetsDirectional.fromSTEB(4, 14, 4, 8),
             child: Text(
               section.title,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
             ),
           ),
           LayoutBuilder(
             builder: (context, constraints) {
               final columns = constraints.maxWidth >= 430 ? 2 : 1;
-              final width = (constraints.maxWidth - (columns - 1) * 10) / columns;
+              final width =
+                  (constraints.maxWidth - (columns - 1) * 10) / columns;
               return Wrap(
                 spacing: 10,
                 runSpacing: 10,
