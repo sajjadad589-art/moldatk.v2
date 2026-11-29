@@ -62,39 +62,92 @@ jobs:
             apps/flutter/build/app/outputs/flutter-apk/app-debug.apk
             apps/flutter/build/app/outputs/flutter-apk/app-debug.apk.sha256
           if-no-files-found: error
-      - name: Build smaller ARM64-only debug APK
+      - name: Verify committed formatting
+        if: always()
+        run: git diff --exit-code -- lib test
+
+  android-arm64-debug:
+    needs: android-debug
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: moldatk-flutter-m01-debug
+          path: universal
+      - name: Derive smaller ARM64 debug APK
+        shell: bash
         run: |
           set -euo pipefail
-          apk=build/app/outputs/flutter-apk/app-debug.apk
-          universal_size="$(stat -c %s "$apk")"
-          flutter build apk --debug --target-platform android-arm64 --dart-define=APP_ENV=development
-          mkdir -p build/phone-apk
-          cp "$apk" build/phone-apk/Moldatk-V2-arm64.apk
-          tools="$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
-          "$tools/aapt" dump badging build/phone-apk/Moldatk-V2-arm64.apk | grep "^package: name='com.mwaldatk.app.dev'"
-          "$tools/apksigner" verify build/phone-apk/Moldatk-V2-arm64.apk
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          tools="$(find "$sdk_root/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -x "$tools/zipalign"
+          test -x "$tools/apksigner"
+          test -x "$tools/aapt"
+          cd universal
+          expected="$(cut -d ' ' -f1 app-debug.apk.sha256)"
+          printf '%s  app-debug.apk\n' "$expected" | sha256sum -c -
+          mkdir -p ../phone-apk
+          # Repackage only the engineering artifact. Preserve all non-signature
+          # entries and all ARM64 libraries; remove other ABI libraries.
           python3 - <<'PY'
           import zipfile
-          with zipfile.ZipFile("build/phone-apk/Moldatk-V2-arm64.apk") as apk:
-              abis = {p.split("/")[1] for p in apk.namelist() if p.startswith("lib/") and p.endswith(".so")}
-              if abis != {"arm64-v8a"}:
-                  raise SystemExit(f"Unexpected native ABI set: {abis}")
+          def keep(name):
+              parts = name.split("/")
+              if len(parts) > 2 and parts[0] == "lib" and parts[1] != "arm64-v8a":
+                  return False
+              upper = name.upper()
+              return not (upper.startswith("META-INF/") and
+                  (upper.endswith((".SF", ".RSA", ".DSA", ".EC")) or
+                   upper == "META-INF/MANIFEST.MF"))
+          with zipfile.ZipFile("app-debug.apk") as source:
+              names = source.namelist()
+              assert len(names) == len(set(names))
+              assert "lib/arm64-v8a/libflutter.so" in names
+              with zipfile.ZipFile("../phone-apk/unsigned.apk", "w") as target:
+                  for entry in source.infolist():
+                      if keep(entry.filename):
+                          target.writestr(entry, source.read(entry))
           PY
-          phone_size="$(stat -c %s build/phone-apk/Moldatk-V2-arm64.apk)"
+          "$tools/zipalign" -P 16 -f 4 ../phone-apk/unsigned.apk ../phone-apk/aligned.apk
+          # Distinct disposable engineering signing identity, never production.
+          # Repacked builds must be uninstalled before switching to another debug signer.
+          keytool -genkeypair -keystore "$RUNNER_TEMP/arm64-debug.jks" -storepass android -keypass android -alias arm64debug -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Moldatk Engineering ARM64" -storetype JKS
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/arm64-debug.jks" --ks-pass pass:android --key-pass pass:android --ks-key-alias arm64debug --out ../phone-apk/Moldatk-V2-arm64.apk ../phone-apk/aligned.apk
+          "$tools/apksigner" verify ../phone-apk/Moldatk-V2-arm64.apk
+          "$tools/zipalign" -c -P 16 4 ../phone-apk/Moldatk-V2-arm64.apk
+          "$tools/aapt" dump badging ../phone-apk/Moldatk-V2-arm64.apk | grep "^package: name='com.mwaldatk.app.dev'"
+          python3 - <<'PY'
+          import zipfile, hashlib
+          def data(name):
+              upper = name.upper()
+              return not (upper.startswith("META-INF/") and
+                  (upper.endswith((".SF", ".RSA", ".DSA", ".EC")) or
+                   upper == "META-INF/MANIFEST.MF"))
+          with zipfile.ZipFile("app-debug.apk") as a, zipfile.ZipFile("../phone-apk/Moldatk-V2-arm64.apk") as b:
+              expected = {n for n in a.namelist() if data(n) and
+                  not (len(n.split("/")) > 2 and n.startswith("lib/") and n.split("/")[1] != "arm64-v8a")}
+              actual = {n for n in b.namelist() if data(n)}
+              assert expected == actual, "APK content mismatch"
+              for n in expected:
+                  assert hashlib.sha256(a.read(n)).digest() == hashlib.sha256(b.read(n)).digest(), n
+              abis = {n.split("/")[1] for n in actual if n.startswith("lib/") and n.endswith(".so")}
+              assert abis == {"arm64-v8a"}, abis
+          PY
+          universal_size="$(stat -c %s app-debug.apk)"
+          phone_size="$(stat -c %s ../phone-apk/Moldatk-V2-arm64.apk)"
           test "$phone_size" -lt "$universal_size"
           echo "Universal bytes: $universal_size; ARM64 bytes: $phone_size"
-          cd build/phone-apk
+          cd ../phone-apk
+          rm unsigned.apk aligned.apk
           sha256sum Moldatk-V2-arm64.apk > Moldatk-V2-arm64.apk.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: moldatk-flutter-arm64-debug
           path: |
-            apps/flutter/build/phone-apk/Moldatk-V2-arm64.apk
-            apps/flutter/build/phone-apk/Moldatk-V2-arm64.apk.sha256
+            phone-apk/Moldatk-V2-arm64.apk
+            phone-apk/Moldatk-V2-arm64.apk.sha256
           if-no-files-found: error
-      - name: Verify committed formatting
-        if: always()
-        run: git diff --exit-code -- lib test
 
   android-launch-smoke:
     needs: android-debug
