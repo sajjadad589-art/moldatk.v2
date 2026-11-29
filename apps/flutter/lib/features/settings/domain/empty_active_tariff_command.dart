@@ -69,7 +69,7 @@ class EmptyActiveTariffCommand {
       'actorId': account.userId,
       'generatorId': account.generatorId,
       'epoch': request.epoch,
-      if (totals != null) 'expectedTotals': totals,
+      'expectedTotals': ?totals,
       'payload': {
         'requestId': id,
         'previewCommand': request.payload,
@@ -224,7 +224,8 @@ class EmptyActiveTariffCommand {
         value['invoicesChanged'] != (expectedTotals?['subscribers'] ?? 0) ||
         (isUnpaid &&
             (value['oldOutstanding'] != expectedTotals!['oldOutstanding'] ||
-                value['newOutstanding'] != expectedTotals!['newOutstanding'])) ||
+                value['newOutstanding'] !=
+                    expectedTotals!['newOutstanding'])) ||
         value['replayed'] is! bool ||
         value['updatedAt'] is! String ||
         !RegExp(

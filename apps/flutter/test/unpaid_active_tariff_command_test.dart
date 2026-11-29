@@ -57,10 +57,8 @@ void main() {
       throwsFormatException,
     );
     expect(
-      () => UnpaidActiveTariffPreview.decode(request, {
-        ...response,
-        'plan': [],
-      }),
+      () =>
+          UnpaidActiveTariffPreview.decode(request, {...response, 'plan': []}),
       throwsFormatException,
     );
   });

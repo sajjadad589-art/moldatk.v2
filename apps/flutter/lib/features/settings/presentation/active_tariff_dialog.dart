@@ -217,7 +217,9 @@ class EmptyActiveTariffConfirmation extends StatelessWidget {
               ),
             if (command.isUnpaid) ...[
               Text('الفواتير: ${command.expectedTotals!['subscribers']}'),
-              Text('الدين الجديد: ${command.expectedTotals!['newOutstanding']} د.ع'),
+              Text(
+                'الدين الجديد: ${command.expectedTotals!['newOutstanding']} د.ع',
+              ),
             ],
             const Text(
               'يعيد النظام الطلب الأصلي وقد ينفذه إذا لم ينفذ سابقاً.',

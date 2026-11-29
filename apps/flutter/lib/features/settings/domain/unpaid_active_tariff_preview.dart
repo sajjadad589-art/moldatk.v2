@@ -69,6 +69,5 @@ class UnpaidActiveTariffPreview {
     );
   }
 
-  void assertAccount(OperatorAccount account) =>
-      request.assertAccount(account);
+  void assertAccount(OperatorAccount account) => request.assertAccount(account);
 }
