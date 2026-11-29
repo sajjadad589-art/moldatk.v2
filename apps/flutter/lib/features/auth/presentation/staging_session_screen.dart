@@ -9,6 +9,7 @@ import '../../cashbox/domain/cashbox_reset_coordinator.dart';
 import '../../cashbox/data/pending_cashbox_reset_store.dart';
 import '../../reports/domain/monthly_report.dart';
 import 'operations_dashboard.dart';
+import 'generator_settings_overview.dart';
 import '../../printing/data/sunmi_printer_discovery.dart';
 import '../../printing/domain/confirmed_receipt_payload.dart';
 import '../../../core/storage/local_subscriber_cache_file.dart';
@@ -64,6 +65,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   CachedSubscriberSnapshot? _historicalSnapshot;
   CashboxSnapshot? _cashbox;
   MonthlyReport? _monthlyReport;
+  SubscriberDraftContext? _settingsOverview;
   static const _cacheEnabled = bool.fromEnvironment(
     'ENABLE_STAGING_LOCAL_CACHE',
   );
@@ -159,12 +161,58 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
           _session.phase != SessionPhase.checking) {
         _cashbox = null;
         _monthlyReport = null;
+        _settingsOverview = null;
         _historicalSnapshot = null;
         _showSubscribers = false;
         _selectedSubscriberId = null;
         _clearDraft();
       }
     });
+  }
+
+  Future<void> _openSettingsOverview() async {
+    final account = _session.account;
+    if (account == null ||
+        account.role != OperatorRole.owner ||
+        !_foreground ||
+        _session.busy ||
+        _paymentBusy) {
+      return;
+    }
+    setState(() {
+      _paymentBusy = true;
+      _settingsOverview = null;
+      _paymentMessage = null;
+      _cashbox = null;
+      _monthlyReport = null;
+      _historicalSnapshot = null;
+      _showSubscribers = false;
+      _selectedSubscriberId = null;
+      _clearDraft();
+    });
+    SubscriberDraftContext? options;
+    String? message;
+    try {
+      options = await _session.readAuthorized(_gateway.readDraftOptions);
+      if (options.actorId != account.userId ||
+          options.generatorId != account.generatorId ||
+          options.syncEpoch == null) {
+        throw StateError('Settings scope mismatch');
+      }
+    } catch (_) {
+      options = null;
+      message = 'تعذر التحقق من إعدادات المولدة.';
+    } finally {
+      if (mounted) {
+        setState(() {
+          _paymentBusy = false;
+          if (_sameVisibleOwner(account)) {
+            _settingsOverview = options;
+            _paymentMessage = message;
+          }
+        });
+      }
+    }
   }
 
   Future<void> _openCashbox() async {
@@ -1018,6 +1066,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         _foreground = false;
         _cashbox = null;
         _monthlyReport = null;
+        _settingsOverview = null;
         _historicalSnapshot = null;
         _showSubscribers = false;
         _selectedSubscriberId = null;
@@ -1114,7 +1163,15 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
               Text(_paymentMessage!, textAlign: TextAlign.center),
               const SizedBox(height: 12),
             ],
-            if (_monthlyReport != null) ...[
+            if (_settingsOverview != null) ...[
+              OutlinedButton(
+                onPressed: _paymentBusy
+                    ? null
+                    : () => setState(() => _settingsOverview = null),
+                child: const Text('الرجوع'),
+              ),
+              GeneratorSettingsOverview(options: _settingsOverview!),
+            ] else if (_monthlyReport != null) ...[
               OutlinedButton(
                 onPressed: () => setState(() => _monthlyReport = null),
                 child: const Text('إغلاق التقرير'),
@@ -1352,6 +1409,18 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                       ? () => _runReversal(retry: true)
                       : null,
                 ),
+            ],
+          ),
+        if (owner)
+          OperationSection(
+            title: 'إعدادات المولدة',
+            actions: [
+              OperationAction(
+                label: 'التسعيرات والكابينات',
+                description: 'مراجعة الإعدادات المسجلة',
+                icon: Icons.settings_outlined,
+                onPressed: ready ? _openSettingsOverview : null,
+              ),
             ],
           ),
         if (owner && _cacheEnabled)
