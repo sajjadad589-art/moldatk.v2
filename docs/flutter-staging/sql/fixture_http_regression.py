@@ -175,7 +175,34 @@ def main():
     assert rpc("edit_empty_active_tariff", empty_edit, jwt=token(FOREIGN))["replayed"] is True
     assert db(f"select tiers->0->>'pricePerAmpere' from generator_monthly_tariffs where generator_id='{GEN}' and is_current_active") == "15000"
     assert db("select tiers->0->>'pricePerAmpere' from generator_monthly_tariffs where generator_id='44444444-4444-4444-8444-444444444444' and is_current_active") == "16000"
-    print("PASS: HTTP RPCs, JWT signature and expiry, role, tenant, epoch, replay, cashbox reversal and safe active tariff edit")
+    # A reconciled unpaid account can be repriced; payment history cannot.
+    unpaid_owner = "ffffffff-ffff-4fff-8fff-ffffffffffff"
+    unpaid_gen = "55555555-5555-4555-8555-555555555555"
+    rpc("preview_unpaid_active_tariff", preview_command, ok=False)
+    rpc("preview_unpaid_active_tariff", preview_command, jwt=token(COLLECTOR), ok=False)
+    rpc("preview_unpaid_active_tariff", preview_command, authenticated=False, ok=False)
+    unpaid_preview = rpc("preview_unpaid_active_tariff", preview_command, jwt=token(unpaid_owner))
+    assert unpaid_preview["generatorId"] == unpaid_gen
+    assert unpaid_preview["oldOutstanding"] == 75000
+    assert unpaid_preview["newOutstanding"] == 80000
+    assert "plan" not in unpaid_preview
+    unpaid_edit = {
+        "requestId": rid(), "previewCommand": preview_command,
+        "ledgerFingerprint": unpaid_preview["ledgerFingerprint"],
+    }
+    rpc("edit_unpaid_active_tariff", unpaid_edit, jwt=token(FOREIGN), ok=False)
+    rpc("edit_unpaid_active_tariff", unpaid_edit, jwt=token(unpaid_owner), epoch=None, ok=False)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        edits = list(pool.map(
+            lambda _: rpc("edit_unpaid_active_tariff", unpaid_edit, jwt=token(unpaid_owner)),
+            range(2),
+        ))
+    assert sorted(e["replayed"] for e in edits) == [False, True]
+    assert all(e["newOutstanding"] == 80000 and e["invoicesChanged"] == 1 for e in edits)
+    assert db(f"select amount_due from generator_subscribers where generator_id='{unpaid_gen}'") == "80000"
+    assert db(f"select total_amount from generator_invoices where generator_id='{unpaid_gen}'") == "80000"
+    assert db(f"select count(*) from generator_cashbox_entries where generator_id='{unpaid_gen}'") == "0"
+    print("PASS: HTTP RPCs, role, tenant, epoch, replay, cashbox reversal and safe active tariff repricing")
 
 if __name__ == "__main__":
     main()
