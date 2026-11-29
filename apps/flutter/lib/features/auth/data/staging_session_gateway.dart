@@ -2,6 +2,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../payments/data/staging_payment_rpc.dart';
 import '../../payments/domain/payment_command.dart';
+import '../../cashbox/data/cashbox_reader.dart';
+import '../../cashbox/domain/cashbox_snapshot.dart';
 import '../../payments/domain/payment_reversal_command.dart';
 import '../../subscribers/data/subscriber_detail_reader.dart';
 import '../../subscribers/data/subscriber_draft_reader.dart';
@@ -395,6 +397,25 @@ class StagingSessionGateway implements SessionGateway {
       throw StateError('Reversal session changed');
     }
     return value;
+  }
+
+  Future<CashboxSnapshot> readCashbox(OperatorAccount account) async {
+    final client = _client;
+    if (client == null || client.auth.currentUser?.id != account.userId) {
+      throw StateError('Cashbox session unavailable');
+    }
+    final result = await CashboxReader(
+      readCreationEpoch,
+      (verified) async => client.rpc(
+        'get_generator_cashbox',
+        params: {'p_generator_id': verified.generatorId},
+      ),
+    ).read(account);
+    if (!identical(client, _client) ||
+        client.auth.currentUser?.id != account.userId) {
+      throw StateError('Cashbox session changed');
+    }
+    return result;
   }
 
   @override

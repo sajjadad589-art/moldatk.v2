@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/storage/encrypted_subscriber_cache.dart';
+import '../../cashbox/domain/cashbox_snapshot.dart';
 import '../../../core/storage/local_subscriber_cache_file.dart';
 import '../../subscribers/data/subscriber_snapshot_sync.dart';
 import '../../payments/data/pending_payment_store.dart';
@@ -52,6 +53,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   late final PaymentReversalCoordinator _reversal;
   late final LocalSubscriberCacheFile _cacheFile;
   CachedSubscriberSnapshot? _historicalSnapshot;
+  CashboxSnapshot? _cashbox;
   static const _cacheEnabled = bool.fromEnvironment(
     'ENABLE_STAGING_LOCAL_CACHE',
   );
@@ -136,10 +138,46 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       if (_session.phase == SessionPhase.signedOut) _paymentMessage = null;
       if (_session.phase != SessionPhase.active &&
           _session.phase != SessionPhase.checking) {
+        _cashbox = null;
         _historicalSnapshot = null;
         _showSubscribers = false;
         _selectedSubscriberId = null;
         _clearDraft();
+      }
+    });
+  }
+
+  Future<void> _openCashbox() async {
+    final account = _session.account;
+    if (account?.role != OperatorRole.owner ||
+        !_foreground ||
+        _session.busy ||
+        _paymentBusy) {
+      return;
+    }
+    setState(() {
+      _paymentBusy = true;
+      _paymentMessage = null;
+      _cashbox = null;
+      _historicalSnapshot = null;
+      _selectedSubscriberId = null;
+      _showSubscribers = false;
+      _clearDraft();
+    });
+    CashboxSnapshot? result;
+    try {
+      result = await _session.readAuthorized(_gateway.readCashbox);
+    } catch (_) {
+      // Never substitute a zero or a cached estimate for a failed read.
+    }
+    if (!mounted) return;
+    setState(() {
+      _paymentBusy = false;
+      if (_sameVisibleOwner(account!)) {
+        _cashbox = result;
+        if (result == null) {
+          _paymentMessage = 'تعذر قراءة رصيد الصندوق من السيرفر.';
+        }
       }
     });
   }
@@ -157,6 +195,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     setState(() {
       _paymentBusy = true;
       _paymentMessage = null;
+      _cashbox = null;
       _historicalSnapshot = null;
       _showSubscribers = false;
       _selectedSubscriberId = null;
@@ -206,6 +245,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     setState(() {
       _paymentBusy = true;
       _paymentMessage = null;
+      _cashbox = null;
     });
     String message;
     try {
@@ -250,6 +290,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     setState(() {
       _paymentBusy = true;
       _paymentMessage = null;
+      _cashbox = null;
     });
     String message;
     try {
@@ -298,6 +339,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     setState(() {
       _paymentBusy = true;
       _paymentMessage = null;
+      _cashbox = null;
     });
     String message;
     try {
@@ -337,6 +379,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     setState(() {
       _paymentBusy = true;
       _paymentMessage = null;
+      _cashbox = null;
     });
     String message;
     try {
@@ -384,6 +427,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     setState(() {
       _paymentBusy = true;
       _paymentMessage = null;
+      _cashbox = null;
     });
     String? message;
     try {
@@ -479,6 +523,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     setState(() {
       _paymentBusy = true;
       _paymentMessage = null;
+      _cashbox = null;
     });
     String? message;
     try {
@@ -639,6 +684,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         state == AppLifecycleState.detached) {
       setState(() {
         _foreground = false;
+        _cashbox = null;
         _historicalSnapshot = null;
         _showSubscribers = false;
         _selectedSubscriberId = null;
@@ -775,7 +821,38 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                 label: const Text('عرض النسخة المحلية'),
               ),
             ],
-            if (_historicalSnapshot != null) ...[
+            if (account.role == OperatorRole.owner)
+              OutlinedButton.icon(
+                onPressed: _session.busy || _paymentBusy ? null : _openCashbox,
+                icon: const Icon(Icons.account_balance_wallet_outlined),
+                label: const Text('الصندوق المالي — قراءة'),
+              ),
+            if (_cashbox != null) ...[
+              OutlinedButton(
+                onPressed: () => setState(() => _cashbox = null),
+                child: const Text('إغلاق الصندوق'),
+              ),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text('رصيد الصندوق المؤكد وقت القراءة'),
+                      Text(
+                        '${_cashbox!.balance} د.ع',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      Text(
+                        'آخر تصفير: ${_cashbox!.resetAt?.toLocal() ?? 'لم يُصفّر'}',
+                      ),
+                      Text('وقت القراءة: ${_cashbox!.observedAt.toLocal()}'),
+                      const Text('قراءة فقط — لا يتم تصفير أو تعديل الرصيد.'),
+                    ],
+                  ),
+                ),
+              ),
+            ] else if (_historicalSnapshot != null) ...[
               OutlinedButton(
                 onPressed: () => setState(() => _historicalSnapshot = null),
                 child: const Text('إغلاق النسخة المحلية'),
