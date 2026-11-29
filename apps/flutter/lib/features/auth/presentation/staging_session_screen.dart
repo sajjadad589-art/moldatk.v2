@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../payments/data/pending_payment_store.dart';
+import '../../payments/data/pending_reversal_store.dart';
 import '../../payments/data/staging_payment_rpc.dart';
 import '../../payments/domain/payment_collection_coordinator.dart';
 import '../../payments/domain/payment_command.dart';
 import '../../payments/domain/payment_recovery_coordinator.dart';
+import '../../payments/domain/payment_reversal_command.dart';
+import '../../payments/domain/payment_reversal_coordinator.dart';
 import '../../subscribers/data/pending_subscriber_creation_store.dart';
 import '../../subscribers/domain/subscriber_create_command.dart';
 import '../../subscribers/domain/subscriber_creation_coordinator.dart';
@@ -42,6 +45,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   late final PaymentRecoveryCoordinator _recovery;
   late final PendingSubscriberCreationStore _pendingCreation;
   late final SubscriberCreationCoordinator _creation;
+  late final PendingReversalStore _pendingReversal;
+  late final PaymentReversalCoordinator _reversal;
   bool _paymentBusy = false;
   String? _paymentMessage;
   final _form = GlobalKey<FormState>();
@@ -84,6 +89,15 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _pendingCreation,
       _gateway.readCreationEpoch,
       _gateway.createSubscriber,
+    );
+    _pendingReversal = PendingReversalStore(
+      widget.config,
+      const PlatformSecretStorage(),
+    );
+    _reversal = PaymentReversalCoordinator(
+      _session,
+      _pendingReversal,
+      _gateway.reversePayment,
     );
     _session.addListener(_changed);
     WidgetsBinding.instance.addObserver(this);
@@ -135,7 +149,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     String message;
     try {
       await _session.readAuthorized((verified) async {
-        if (await _pendingCreation.load(verified) != null) {
+        if (await _pendingCreation.load(verified) != null ||
+            await _pendingReversal.load(verified) != null) {
           throw StateError('Unresolved subscriber creation');
         }
       });
@@ -181,7 +196,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         command.assertAccount(verified);
         // No edits while a financial request needs reconciliation.
         if (await _pendingPayments.load(verified) != null ||
-            await _pendingCreation.load(verified) != null) {
+            await _pendingCreation.load(verified) != null ||
+            await _pendingReversal.load(verified) != null) {
           throw StateError('Unresolved payment');
         }
         final response = await _gateway.editSubscriberProfile(
@@ -227,7 +243,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       await _session.readAuthorized((verified) async {
         command.assertAccount(verified);
         if (await _pendingPayments.load(verified) != null ||
-            await _pendingCreation.load(verified) != null) {
+            await _pendingCreation.load(verified) != null ||
+            await _pendingReversal.load(verified) != null) {
           throw StateError('Unresolved operation');
         }
       });
@@ -310,7 +327,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     String? message;
     try {
       await _session.readAuthorized((verified) async {
-        if (await _pendingPayments.load(verified) != null) {
+        if (await _pendingPayments.load(verified) != null ||
+            await _pendingReversal.load(verified) != null) {
           throw StateError('Unresolved payment');
         }
       });
@@ -378,6 +396,136 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         });
       }
     }
+  }
+
+  bool get _canReverse =>
+      StagingPaymentRpc.enabled &&
+      StagingPaymentRpc.reversalEnabled &&
+      _foreground &&
+      !_session.busy &&
+      !_paymentBusy &&
+      _session.account?.role == OperatorRole.owner;
+
+  bool _sameVisibleOwner(OperatorAccount account) =>
+      mounted &&
+      _foreground &&
+      _session.account?.userId == account.userId &&
+      _session.account?.generatorId == account.generatorId;
+
+  Future<void> _runReversal({required bool retry}) async {
+    if (!_canReverse) return;
+    final account = _session.account!;
+    setState(() {
+      _paymentBusy = true;
+      _paymentMessage = null;
+    });
+    String? message;
+    try {
+      final pending = await _session.readAuthorized((verified) async {
+        if (await _pendingPayments.load(verified) != null ||
+            await _pendingCreation.load(verified) != null) {
+          throw StateError('Resolve earlier operation first');
+        }
+        return _pendingReversal.load(verified);
+      });
+      if (!_sameVisibleOwner(account)) return;
+      PaymentReversalCommand? command;
+      if (retry) {
+        if (pending == null) {
+          message = 'لا يوجد طلب إلغاء معلق.';
+          return;
+        }
+        command = pending;
+      } else {
+        if (pending != null) {
+          message = 'استعد طلب الإلغاء المعلق قبل تنفيذ إلغاء جديد.';
+          return;
+        }
+        final input = await showDialog<(String, String)>(
+          context: context,
+          builder: (_) => const _ReversalInputDialog(),
+        );
+        if (!_sameVisibleOwner(account) || input == null) return;
+        final (requestId, reason) = input;
+        command = await _session.readAuthorized((verified) async {
+          final original = await _pendingPayments.readArchivedCommand(
+            verified,
+            requestId,
+          );
+          if (original == null) {
+            throw StateError('Receipt unavailable on this device');
+          }
+          final status = await _gateway.lookupPayment(verified, original);
+          final detail = await _gateway.readSubscriberDetail(
+            verified,
+            original.payload['subscriberId'] as String,
+          );
+          return PaymentReversalCommand.prepare(
+            account: verified,
+            original: original,
+            status: status,
+            current: detail,
+            reason: reason,
+          );
+        });
+      }
+      if (!_sameVisibleOwner(account)) return;
+      final confirmed = await _confirmReversal(command, retry: retry);
+      if (!_sameVisibleOwner(account) || !confirmed) return;
+      if (retry) {
+        await _reversal.retryPending();
+      } else {
+        await _reversal.reverse(command);
+      }
+      message = 'تم تأكيد إلغاء التسديد في الاختبار وإعادة الدين الأصلي.';
+    } catch (_) {
+      message =
+          'تعذر تأكيد الإلغاء. تحقق من الإيصال والسجل أو استعد الطلب المعلق.';
+    } finally {
+      if (mounted) {
+        setState(() {
+          _paymentBusy = false;
+          if (_sameVisibleOwner(account) && message != null) {
+            _paymentMessage = message;
+            _clearDraft();
+            _selectedSubscriberId = null;
+            _showSubscribers = false;
+          }
+        });
+      }
+    }
+  }
+
+  Future<bool> _confirmReversal(
+    PaymentReversalCommand command, {
+    required bool retry,
+  }) async {
+    final original = command.original;
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(retry ? 'استعادة إلغاء معلق' : 'تأكيد إلغاء التسديد'),
+            content: Text(
+              'الإيصال: REC-${original.payload['requestId']}\n'
+              'المبلغ الملغى: ${original.plan.received} د.ع\n'
+              'الدين بعد الإلغاء: ${original.plan.debtBefore} د.ع\n'
+              'السبب: ${command.payload['reason']}\n'
+              'سيتم تعديل السجل المالي. '
+              'إعادة الإرسال قد تنفذ الإلغاء إذا لم يكن قد تم سابقاً.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('رجوع'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(retry ? 'إعادة إرسال الطلب الأصلي' : 'تنفيذ الإلغاء'),
+              ),
+            ],
+          ),
+        ) ==
+        true;
   }
 
   void _clearDraft() {
@@ -534,6 +682,20 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                 icon: const Icon(Icons.restore),
                 label: const Text('استعادة طلب إضافة معلق'),
               ),
+            if (StagingPaymentRpc.enabled &&
+                StagingPaymentRpc.reversalEnabled &&
+                account.role == OperatorRole.owner) ...[
+              OutlinedButton.icon(
+                onPressed: _canReverse ? () => _runReversal(retry: false) : null,
+                icon: const Icon(Icons.undo),
+                label: const Text('إلغاء تسديد بإيصال مؤكد'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _canReverse ? () => _runReversal(retry: true) : null,
+                icon: const Icon(Icons.restore),
+                label: const Text('استعادة طلب إلغاء معلق'),
+              ),
+            ],
             if (_showDraft) ...[
               OutlinedButton(
                 onPressed: _paymentBusy ? null : () => setState(_clearDraft),
@@ -693,6 +855,72 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
             const Text('تعذر تسجيل الدخول. تحقق من البيانات والاتصال.'),
         ],
       ),
+    );
+  }
+}
+
+class _ReversalInputDialog extends StatefulWidget {
+  const _ReversalInputDialog();
+
+  @override
+  State<_ReversalInputDialog> createState() => _ReversalInputDialogState();
+}
+
+class _ReversalInputDialogState extends State<_ReversalInputDialog> {
+  final _form = GlobalKey<FormState>();
+  String _receipt = '';
+  String _reason = '';
+
+  String get _requestId =>
+      _receipt.trim().toLowerCase().replaceFirst(RegExp(r'^rec-'), '');
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('البحث عن الإيصال الأصلي'),
+      content: Form(
+        key: _form,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('الإيصالات المؤكدة المحفوظة على هذا الجهاز فقط.'),
+              TextFormField(
+                decoration: const InputDecoration(labelText: 'رقم الإيصال'),
+                autocorrect: false,
+                onChanged: (value) => _receipt = value,
+                validator: (_) => RegExp(
+                  r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+                ).hasMatch(_requestId)
+                    ? null
+                    : 'رقم الإيصال غير صحيح',
+              ),
+              TextFormField(
+                decoration: const InputDecoration(labelText: 'سبب الإلغاء'),
+                maxLength: 500,
+                onChanged: (value) => _reason = value,
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'السبب مطلوب'
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('رجوع'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (_form.currentState?.validate() ?? false) {
+              Navigator.pop(context, (_requestId, _reason.trim()));
+            }
+          },
+          child: const Text('التحقق من الإيصال'),
+        ),
+      ],
     );
   }
 }

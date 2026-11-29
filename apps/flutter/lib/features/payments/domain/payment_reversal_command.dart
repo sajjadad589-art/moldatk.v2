@@ -142,7 +142,8 @@ class PaymentReversalCommand {
     'p_expected_epoch': original.epoch,
   });
 
-  void assertAccount(OperatorAccount account) => original.assertAccount(account);
+  void assertAccount(OperatorAccount account) =>
+      original.assertAccount(account);
 
   bool verifyReceipt(Object? response) {
     if (response is! Map ||

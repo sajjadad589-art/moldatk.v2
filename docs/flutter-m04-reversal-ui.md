@@ -1,0 +1,3 @@
+# M04 reversal UI
+
+Owner-only opt-in staging screen searches a locally archived verified receipt by number, checks committed server status and fresh subscriber ledger, collects a reason and displays the exact reversal and debt before explicit confirmation. Recovery reuses the encrypted original command after explicit confirmation. Other writes check the pending reversal slot; pending collection or creation blocks reversal. Both payment and reversal flags are required, off by default. Scope is receipts archived on this device, not all legacy receipts. No hosted staging or production writes. CI pending; financial portal and physical printer checks remain.
