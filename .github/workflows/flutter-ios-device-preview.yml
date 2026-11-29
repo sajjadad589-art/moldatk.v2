@@ -55,9 +55,28 @@ jobs:
           executable="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")"
           test "$bundle" = com.mwaldatk.preview
           test -x "$app/$executable"
-          lipo -verify_arch arm64 "$app/$executable"
+          lipo "$app/$executable" -verify_arch arm64
           xcrun vtool -show-build "$app/$executable" | tee "$RUNNER_TEMP/ios-platform.txt"
-          grep -E 'platform[[:space:]]+IOS$' "$RUNNER_TEMP/ios-platform.txt"
+          grep -Ei '^[[:space:]]*platform[[:space:]]+IOS[[:space:]]* "$RUNNER_TEMP/ios-platform.txt"
+          if grep -q 'IOSSIMULATOR' "$RUNNER_TEMP/ios-platform.txt"; then
+            echo "Simulator app is not installable on a real phone"
+            exit 1
+          fi
+          out="$RUNNER_TEMP/moldatk-iphone"
+          mkdir -p "$out" "$RUNNER_TEMP/ipa-package/Payload"
+          ditto "$app" "$RUNNER_TEMP/ipa-package/Payload/Runner.app"
+          cd "$RUNNER_TEMP/ipa-package"
+          ditto -c -k --keepParent Payload "$out/moldatk-v2-iphone-unsigned.ipa"
+          unzip -t "$out/moldatk-v2-iphone-unsigned.ipa"
+          cd "$out"
+          shasum -a 256 moldatk-v2-iphone-unsigned.ipa > moldatk-v2-iphone-unsigned.ipa.sha256
+          cp "$RUNNER_TEMP/ios-platform.txt" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moldatk-iphone-unsigned-ipa
+          path: ${{ runner.temp }}/moldatk-iphone/
+          if-no-files-found: error
+ "$RUNNER_TEMP/ios-platform.txt"
           if grep -q 'IOSSIMULATOR' "$RUNNER_TEMP/ios-platform.txt"; then
             echo "Simulator app is not installable on a real phone"
             exit 1
