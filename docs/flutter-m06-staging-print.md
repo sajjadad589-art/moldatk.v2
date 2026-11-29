@@ -1,0 +1,3 @@
+# M06 staged SUNMI receipt printing
+
+Diagnostic bitmap is independent of financial rendering. Debug-only native printStagingReceipt accepts whitelisted bounded strings, always prints conspicuous Arabic test watermark, disables QR and does not accept arbitrary logo or note. Shared in-flight guard prevents concurrent diagnostics and receipt submissions. Screen requires explicit receipt ID, authenticated server status, original encrypted archive and no unresolved collection/reversal. Default flags disabled. Submission is not physical print proof; no automatic retries. Production printReceipt remains disabled. Hardware, actual hosted staging and CI validation are required.

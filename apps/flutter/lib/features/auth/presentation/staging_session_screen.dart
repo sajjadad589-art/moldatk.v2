@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../../../core/storage/encrypted_subscriber_cache.dart';
 import '../../cashbox/domain/cashbox_snapshot.dart';
 import '../../reports/domain/monthly_report.dart';
+import '../../printing/data/sunmi_printer_discovery.dart';
+import '../../printing/domain/confirmed_receipt_payload.dart';
 import '../../../core/storage/local_subscriber_cache_file.dart';
 import '../../subscribers/data/subscriber_snapshot_sync.dart';
 import '../../payments/data/pending_payment_store.dart';
@@ -239,6 +241,76 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
             _monthlyReport = report;
             _paymentMessage = message;
           }
+        });
+      }
+    }
+  }
+
+  bool get _canPrint =>
+      StagingPaymentRpc.enabled &&
+      SunmiPrinterDiscovery.stagingReceiptEnabled &&
+      _foreground &&
+      !_session.busy &&
+      !_paymentBusy &&
+      _session.account?.role == OperatorRole.owner;
+
+  Future<void> _printConfirmedReceipt() async {
+    if (!_canPrint) return;
+    final account = _session.account!;
+    setState(() {
+      _paymentBusy = true;
+      _paymentMessage = null;
+      _cashbox = null;
+      _monthlyReport = null;
+    });
+    String? message;
+    try {
+      final requestId = await showDialog<String>(
+        context: context,
+        builder: (_) => const _PrintReceiptDialog(),
+      );
+      if (!_sameVisibleOwner(account) || requestId == null) return;
+      final printer = const SunmiPrinterDiscovery();
+      if (!await printer.isAvailable()) {
+        message = 'الطابعة غير متصلة. تحقق من الجهاز وأعد المحاولة.';
+        return;
+      }
+      final result = await _session.readAuthorized((verified) async {
+        if (await _pendingReversal.load(verified) != null ||
+            await _pendingPayments.load(verified) != null) {
+          throw StateError('Unresolved financial request');
+        }
+        final command = await _pendingPayments.readArchivedCommand(
+          verified,
+          requestId,
+        );
+        if (command == null) {
+          throw StateError('Receipt not archived');
+        }
+        final status = await _gateway.lookupPayment(verified, command);
+        return ConfirmedReceiptPayload.fromStatus(
+          account: verified,
+          command: command,
+          status: status,
+        );
+      });
+      if (!_sameVisibleOwner(account)) return;
+      final submitted = await printer.printStagingReceipt(result);
+      message = switch (submitted) {
+        SunmiDiagnosticResult.submitted =>
+          'أُرسل إيصال الاختبار للطابعة. تحقق من خروج الورقة.',
+        SunmiDiagnosticResult.busy => 'الطابعة مشغولة.',
+        SunmiDiagnosticResult.unavailable => 'الطابعة غير متاحة.',
+        SunmiDiagnosticResult.unknown =>
+          'نتيجة الطباعة غير مؤكدة. تحقق من الورقة قبل إعادة الطباعة.',
+      };
+    } catch (_) {
+      message = 'تعذر التحقق من الإيصال أو إرساله. لا يوجد تسديد جديد.';
+    } finally {
+      if (mounted) {
+        setState(() {
+          _paymentBusy = false;
+          if (_sameVisibleOwner(account)) _paymentMessage = message;
         });
       }
     }
@@ -879,6 +951,14 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                 label: const Text('استعادة طلب إلغاء معلق'),
               ),
             ],
+            if (StagingPaymentRpc.enabled &&
+                SunmiPrinterDiscovery.stagingReceiptEnabled &&
+                account.role == OperatorRole.owner)
+              OutlinedButton.icon(
+                onPressed: _canPrint ? _printConfirmedReceipt : null,
+                icon: const Icon(Icons.print_outlined),
+                label: const Text('طباعة إيصال اختبار مؤكد'),
+              ),
             if (_cacheEnabled && account.role == OperatorRole.owner) ...[
               OutlinedButton.icon(
                 onPressed: _canCache ? () => _runCache(refresh: true) : null,
@@ -1216,6 +1296,59 @@ class _MonthlyReportCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _PrintReceiptDialog extends StatefulWidget {
+  const _PrintReceiptDialog();
+
+  @override
+  State<_PrintReceiptDialog> createState() => _PrintReceiptDialogState();
+}
+
+class _PrintReceiptDialogState extends State<_PrintReceiptDialog> {
+  final _form = GlobalKey<FormState>();
+  String _receipt = '';
+
+  String get _id =>
+      _receipt.trim().toLowerCase().replaceFirst(RegExp(r'^rec-'), '');
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('طباعة إيصال اختبار'),
+      content: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('سيُطبع إيصال موسوم بالاختبار فقط بعد التحقق من السيرفر.'),
+            TextFormField(
+              decoration: const InputDecoration(labelText: 'رقم الإيصال'),
+              autocorrect: false,
+              onChanged: (value) => _receipt = value,
+              validator: (_) => RegExp(
+                r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+              ).hasMatch(_id) ? null : 'رقم غير صحيح',
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('رجوع'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (_form.currentState?.validate() ?? false) {
+              Navigator.pop(context, _id);
+            }
+          },
+          child: const Text('تحقق وأرسل للطابعة'),
+        ),
+      ],
     );
   }
 }

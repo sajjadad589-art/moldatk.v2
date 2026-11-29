@@ -79,6 +79,10 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
             printDiagnostic(result);
             return;
         }
+        if ("printStagingReceipt".equals(call.method)) {
+            printStagingReceipt(call, result);
+            return;
+        }
         // Print is deliberately disabled until an authenticated verified
         // receipt flow and real SUNMI hardware acceptance test are complete.
         if ("printReceipt".equals(call.method)) {
@@ -110,16 +114,7 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
             boolean attempted = false;
             String outcome;
             try {
-                JSONObject ticket = new JSONObject();
-                ticket.put("systemTitle", "مولدتك");
-                ticket.put("header", "اختبار طابعة SUNMI");
-                ticket.put("showSubscriberName", false);
-                ticket.put("showQr", false);
-                ticket.put("showThankYou", false);
-                ticket.put("showReceivedAmount", false);
-                ticket.put("showReceiptNumber", false);
-                ticket.put("note", "اختبار تقني فقط — ليس إيصال تسديد");
-                bitmap = buildReceiptBitmap(ticket);
+                bitmap = buildDiagnosticBitmap();
                 if (closed || printerService != service) {
                     outcome = "unavailable";
                 } else {
@@ -140,6 +135,97 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
             final String status = outcome;
             main.post(() -> result.success(status));
         }, "moldatk-sunmi-diagnostic").start();
+    }
+
+    private Bitmap buildDiagnosticBitmap() {
+        Bitmap bitmap = Bitmap.createBitmap(384, 210, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        canvas.drawColor(Color.WHITE);
+        StaticLayout heading = buildLayout(new DrawLine("مولدتك — اختبار الطابعة", 24f, true, Layout.Alignment.ALIGN_CENTER, 6));
+        StaticLayout note = buildLayout(new DrawLine("اختبار تقني فقط\nليس إيصال تسديد", 21f, true, Layout.Alignment.ALIGN_CENTER, 4));
+        canvas.save();
+        canvas.translate(PADDING, 24);
+        heading.draw(canvas);
+        canvas.translate(0, heading.getHeight() + 18);
+        note.draw(canvas);
+        canvas.restore();
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(Color.BLACK);
+        paint.setStrokeWidth(3);
+        canvas.drawLine(16, 182, 368, 182, paint);
+        return bitmap;
+    }
+
+    private void printStagingReceipt(MethodCall call, MethodChannel.Result result) {
+        if (!"com.mwaldatk.app.dev".equals(context.getPackageName())) {
+            result.error("disabled", "Staging receipt requires debug installation", null);
+            return;
+        }
+        final JSONObject ticket = new JSONObject();
+        try {
+            String[] required = {"header", "receiptNumber", "subscriberName", "subscriberCode",
+                    "amperes", "pricePerAmp", "month", "status", "collector", "issueDate",
+                    "totalAmount", "paidAmount", "previousDebt", "currentCharge",
+                    "totalBeforePayment", "appliedToPreviousDebt", "appliedToCurrentMonth",
+                    "totalOutstandingAfter", "remainingAmount"};
+            for (String key : required) {
+                Object raw = call.argument(key);
+                if (!(raw instanceof String) || ((String) raw).trim().isEmpty() || ((String) raw).length() > 240) {
+                    throw new IllegalArgumentException("Invalid field");
+                }
+                ticket.put(key, raw);
+            }
+            if (!ticket.getString("receiptNumber").matches("REC-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")) {
+                throw new IllegalArgumentException("Invalid receipt ID");
+            }
+            for (String key : new String[]{"phone", "lineName"}) {
+                Object raw = call.argument(key);
+                if (raw instanceof String && ((String) raw).length() <= 200) ticket.put(key, raw);
+            }
+            ticket.put("systemTitle", "مولدتك — اختبار فقط");
+            ticket.put("note", "نسخة اختبار — ليست وصلاً مالياً معتمداً");
+            ticket.put("showQr", false);
+            ticket.put("showThankYou", false);
+            ticket.put("showAppliedToPreviousDebt", true);
+        } catch (Exception e) {
+            result.error("invalid", "Invalid staging receipt", null);
+            return;
+        }
+        final SunmiPrinterService service = printerService;
+        if (service == null || closed || Build.VERSION.SDK_INT < 23) {
+            bindPrinter();
+            result.success("unavailable");
+            return;
+        }
+        if (!diagnosticInFlight.compareAndSet(false, true)) {
+            result.success("busy");
+            return;
+        }
+        new Thread(() -> {
+            Bitmap bitmap = null;
+            boolean attempted = false;
+            String outcome;
+            try {
+                bitmap = buildReceiptBitmap(ticket);
+                if (closed || printerService != service) {
+                    outcome = "unavailable";
+                } else {
+                    attempted = true;
+                    service.printerInit(null);
+                    service.setAlignment(1, null);
+                    service.printBitmap(bitmap, null);
+                    service.lineWrap(1, null);
+                    outcome = "submitted";
+                }
+            } catch (Exception e) {
+                outcome = attempted ? "unknown" : "unavailable";
+            } finally {
+                if (bitmap != null) bitmap.recycle();
+                diagnosticInFlight.set(false);
+            }
+            final String status = outcome;
+            main.post(() -> result.success(status));
+        }, "moldatk-sunmi-staging-receipt").start();
     }
 
     public void close() {
