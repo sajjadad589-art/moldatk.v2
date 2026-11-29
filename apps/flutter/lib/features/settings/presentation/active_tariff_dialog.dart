@@ -95,9 +95,7 @@ class _ActiveTariffDialogState extends State<ActiveTariffDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text('الشهر الحالي: ${widget.options.currentMonth}'),
-              const Text(
-                'المعاينة لا تغير التسعيرة أو الفواتير أو الأرصدة.',
-              ),
+              const Text('المعاينة لا تغير التسعيرة أو الفواتير أو الأرصدة.'),
               for (final tier in widget.options.tiers) ...[
                 const Divider(),
                 Text(tier.name, style: Theme.of(context).textTheme.titleMedium),

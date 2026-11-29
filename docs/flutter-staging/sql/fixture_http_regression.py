@@ -144,7 +144,38 @@ def main():
     assert db(f"select count(*) from generator_payments where generator_id='{GEN}'") == "1"
     assert db(f"select sum(amount) from generator_cashbox_entries where generator_id='{GEN}'") == "0"
     assert db(f"select count(*) from generator_subscribers where generator_id='{GEN}'") == "1"
-    print("PASS: six HTTP RPCs, JWT signature and expiry boundary, role, tenant, epoch, replay and cashbox reversal")
+    # Verify the real HTTP boundary of both active-tariff operations.
+    preview_command = {
+        "expectedActiveMonth": "2026-11",
+        "expectedPrices": {"normal": {"pricePerAmpere": 15000, "fixedFee": 0}},
+        "prices": {"normal": {"pricePerAmpere": 16000, "fixedFee": 0}},
+    }
+    preview = rpc("preview_active_tariff", preview_command)
+    assert preview["financialReviewRequired"] is True
+    assert preview["writeEnabled"] is False
+    assert rpc("preview_active_tariff", preview_command, jwt=token(COLLECTOR), ok=False) == 403
+    rpc("preview_active_tariff", preview_command, authenticated=False, ok=False)
+    rpc("preview_active_tariff", preview_command, epoch=None, ok=False)
+    blocked_edit = {
+        "requestId": rid(), "previewCommand": preview_command,
+        "tariffFingerprint": preview["tariffFingerprint"],
+    }
+    rpc("edit_empty_active_tariff", blocked_edit, ok=False)
+    foreign_preview = rpc("preview_active_tariff", preview_command, jwt=token(FOREIGN))
+    assert foreign_preview["financialReviewRequired"] is False
+    empty_edit = {
+        "requestId": rid(), "previewCommand": preview_command,
+        "tariffFingerprint": foreign_preview["tariffFingerprint"],
+    }
+    rpc("edit_empty_active_tariff", empty_edit, ok=False)
+    rpc("edit_empty_active_tariff", empty_edit, jwt=token(FOREIGN, active=False), ok=False)
+    rpc("edit_empty_active_tariff", empty_edit, jwt=token(FOREIGN), epoch=None, ok=False)
+    result = rpc("edit_empty_active_tariff", empty_edit, jwt=token(FOREIGN))
+    assert result["invoicesChanged"] == 0 and result["replayed"] is False
+    assert rpc("edit_empty_active_tariff", empty_edit, jwt=token(FOREIGN))["replayed"] is True
+    assert db(f"select tiers->0->>'pricePerAmpere' from generator_monthly_tariffs where generator_id='{GEN}' and is_current_active") == "15000"
+    assert db("select tiers->0->>'pricePerAmpere' from generator_monthly_tariffs where generator_id='44444444-4444-4444-8444-444444444444' and is_current_active") == "16000"
+    print("PASS: HTTP RPCs, JWT signature and expiry, role, tenant, epoch, replay, cashbox reversal and safe active tariff edit")
 
 if __name__ == "__main__":
     main()

@@ -19,3 +19,8 @@ insert into generator_monthly_tariffs(generator_id,id,month_name_ar,is_current_a
  '[{"id":"normal","type":"normal","pricePerAmpere":10000,"fixedFee":5000}]','2026-10-01T00:00:00Z'),
  ('33333333-3333-4333-8333-333333333333','2026-11','November',true,
  '[{"id":"normal","type":"normal","pricePerAmpere":15000,"fixedFee":0}]','2026-11-01T00:00:00Z');
+
+-- Separate empty generator already has an owner and epoch; add a tariff for the HTTP edit test.
+insert into generator_monthly_tariffs(generator_id,id,month_name_ar,is_current_active,tiers,created_at)
+values ('44444444-4444-4444-8444-444444444444','2026-11','November',true,
+ '[{"id":"normal","type":"normal","pricePerAmpere":15000,"fixedFee":0}]','2026-11-01T00:00:00Z');
