@@ -100,9 +100,20 @@ jobs:
           set -o pipefail
           "$sdkmanager" --sdk_root="$sdk_root" --install "emulator" "system-images;android-34;google_apis;x86_64" "platform-tools"
           "$avdmanager" create avd --force -n moldatk_ci -k "system-images;android-34;google_apis;x86_64" <<< no
+          "$ANDROID_HOME/emulator/emulator" -accel-check
           "$ANDROID_HOME/emulator/emulator" -avd moldatk_ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/moldatk-emulator.log" 2>&1 &
-          trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
-          timeout 300 adb wait-for-device
+          emulator_pid=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$emulator_pid" 2>/dev/null || true; cat "$RUNNER_TEMP/moldatk-emulator.log" || true' EXIT
+          adb start-server
+          for i in $(seq 1 120); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "Emulator exited before device connection"
+              exit 1
+            fi
+            if adb get-state 2>/dev/null | grep -qx device; then break; fi
+            sleep 2
+          done
+          adb get-state | grep -qx device
           for i in $(seq 1 120); do
             if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
             sleep 2

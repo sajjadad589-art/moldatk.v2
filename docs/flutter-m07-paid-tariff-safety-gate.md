@@ -9,3 +9,5 @@ The pure Dart `PaidTariffAdjustmentPreview` models a reconciled paid invoice, pr
 A private fixture-only SQL arithmetic function now mirrors the Dart projection, rejects null and invalid amounts, checks cash conservation, and is inaccessible to application roles. CI tests cover increases, decreases, excess, zero charge, reconciliation failures and privilege boundaries. It is deliberately not an authenticated endpoint or an invoice mutation. SQL verification pending.
 
 Run 46301378557 passed SQL arithmetic regression; Flutter run 46301097903 debug job passed all 174 tests and APK verification. New private fixture scope preview aggregates only current paid/partial invoices, excludes unpaid ones, validates old rate and ledger, and never writes. This is not a full-account reconciliation, API, credit/refund policy or write implementation. New scope regression pending.
+
+Run 46302031271 compiled both paid projection functions and passed arithmetic checks, but the new scope regression failed on a missing SQL table alias in its before/after snapshots. The two snapshot expressions are corrected; no projection or financial mutation logic changed. Re-verification pending.

@@ -17,13 +17,13 @@ begin
  values(g,'p','s','2026-11','November','2026-11-01',5,'normal',10000,0,50000,40000,10000,'partial'),
  (g,'u','u','2026-11','November','2026-11-01',5,'normal',10000,0,50000,0,50000,'unpaid');
  c:='{"expectedActiveMonth":"2026-11","expectedPrices":{"n":{"pricePerAmpere":10000,"fixedFee":0}},"prices":{"n":{"pricePerAmpere":6000,"fixedFee":0}}}';
- select jsonb_agg(to_jsonb(i) order by id) into before_rows from generator_invoices;
+ select jsonb_agg(to_jsonb(i) order by i.id) into before_rows from generator_invoices i;
  p:=moldatk_private.flutter_preview_paid_tariff_scope_v1(c,0);
  if p->>'paidInvoices' is distinct from '1' or p->>'originalCharge' is distinct from '50000'
  or p->>'recordedPaid' is distinct from '40000' or p->>'proposedCharge' is distinct from '30000'
  or p->>'proposedOutstanding' is distinct from '0' or p->>'excessPaid' is distinct from '10000'
  or p->>'writeEnabled' is distinct from 'false' then raise exception 'paid scope mismatch'; end if;
- if before_rows is distinct from (select jsonb_agg(to_jsonb(i) order by id) from generator_invoices)
+ if before_rows is distinct from (select jsonb_agg(to_jsonb(i) order by i.id) from generator_invoices i)
  or exists(select 1 from generator_payments) or exists(select 1 from generator_cashbox_entries)
  then raise exception 'projection mutated financial state'; end if;
  update generator_invoices set remaining_amount=5000 where id='p';
