@@ -1,0 +1,78 @@
+name: Flutter iPhone device preview IPA
+on:
+  push:
+    branches: ['flutter/m01-foundation']
+    paths:
+      - '.github/workflows/flutter-ios-device-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: moldatk-ios-device-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  device-preview:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/flutter
+    env:
+      # Publishable client key only. No signing credential or privileged key.
+      SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_CObjK2Uua18kVkXCkxdRog_keQLIDiE'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Flutter
+        run: |
+          git clone --depth 1 --branch 3.38.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Prepare isolated iPhone project
+        run: |
+          flutter --version
+          xcodebuild -version
+          flutter precache --ios
+          python3 tool/bootstrap_ios.py
+          plutil -replace CFBundleDisplayName -string 'مولدتك V2 Preview' ios/Runner/Info.plist || plutil -insert CFBundleDisplayName -string 'مولدتك V2 Preview' ios/Runner/Info.plist
+          flutter pub get
+      - name: Verify shared source
+        run: |
+          flutter analyze
+          flutter test
+      - name: Compile ARM64 physical iOS app without signing
+        run: |
+          flutter build ios --release --no-codesign \
+            --dart-define=APP_ENV=production \
+            --dart-define=ENABLE_LIVE_READONLY=true \
+            --dart-define=LIVE_PROJECT_REF=adluynhkikoodjljoxeu \
+            --dart-define=SUPABASE_URL=https://adluynhkikoodjljoxeu.supabase.co \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+      - name: Verify device platform and package unsigned IPA
+        run: |
+          set -euo pipefail
+          app=build/ios/iphoneos/Runner.app
+          test -d "$app"
+          bundle="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")"
+          test "$bundle" = com.mwaldatk.preview
+          test -x "$app/$executable"
+          lipo -verify_arch arm64 "$app/$executable"
+          xcrun vtool -show-build "$app/$executable" | tee "$RUNNER_TEMP/ios-platform.txt"
+          grep -E 'platform[[:space:]]+IOS$' "$RUNNER_TEMP/ios-platform.txt"
+          if grep -q 'IOSSIMULATOR' "$RUNNER_TEMP/ios-platform.txt"; then
+            echo "Simulator app is not installable on a real phone"
+            exit 1
+          fi
+          out="$RUNNER_TEMP/moldatk-iphone"
+          mkdir -p "$out" "$RUNNER_TEMP/ipa-package/Payload"
+          ditto "$app" "$RUNNER_TEMP/ipa-package/Payload/Runner.app"
+          cd "$RUNNER_TEMP/ipa-package"
+          ditto -c -k --keepParent Payload "$out/moldatk-v2-iphone-unsigned.ipa"
+          unzip -t "$out/moldatk-v2-iphone-unsigned.ipa"
+          cd "$out"
+          shasum -a 256 moldatk-v2-iphone-unsigned.ipa > moldatk-v2-iphone-unsigned.ipa.sha256
+          cp "$RUNNER_TEMP/ios-platform.txt" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moldatk-iphone-unsigned-ipa
+          path: ${{ runner.temp }}/moldatk-iphone/
+          if-no-files-found: error
