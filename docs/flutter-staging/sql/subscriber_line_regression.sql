@@ -39,6 +39,28 @@ begin
   exception when no_data_found then caught:=true;
   end;
   if not caught then raise exception 'foreign line accepted'; end if;
+  -- Reject both creation and moving onto an undersized cabinet.
+  update generator_lines set max_capacity_amperes=9 where id='line-b';
+  caught:=false;
+  begin
+    perform moldatk_private.flutter_create_subscriber_v1(
+      '{"requestId":"33333333-0000-4000-8000-333333333333","fullName":"Overflow","code":null,"phone":"","tierId":"normal","lineId":"line-b","amperes":10,"discountAmperes":0,"debtMode":"none","priorMonth":null,"expectedCurrentMonth":"2026-11","expectedDebtIqd":0}',0);
+  exception when others then
+    if sqlerrm<>'line_capacity_exceeded' then raise; end if;
+    caught:=true;
+  end;
+  if not caught or (select count(*) from generator_subscribers)<>1 then
+    raise exception 'over-capacity creation accepted'; end if;
+  caught:=false;
+  begin
+    perform moldatk_private.flutter_move_subscriber_line_v1(command,0);
+  exception when others then
+    if sqlerrm<>'line_capacity_exceeded' then raise; end if;
+    caught:=true;
+  end;
+  if not caught or not exists(select 1 from generator_subscribers where id=sid and line_id='line-a')
+    then raise exception 'over-capacity move accepted'; end if;
+  update generator_lines set max_capacity_amperes=10 where id='line-b';
   response:=moldatk_private.flutter_move_subscriber_line_v1(command,0);
   if response->>'ok' is distinct from 'true' or response->>'replayed' is distinct from 'false'
     or not exists(select 1 from generator_subscribers where id=sid and line_id='line-b'

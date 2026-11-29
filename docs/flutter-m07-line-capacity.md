@@ -1,0 +1,3 @@
+# M07 line capacity protection
+
+Both subscriber creation and moving now lock the destination line and check physical amperes against the greater of its recorded load and the live subscriber sum. A positive capacity is enforced, with zero treated as legacy unspecified capacity for backward compatibility; confirm this policy before hosted release. Exact request replays return before the capacity check. Fixture test rejects a 10A addition/move to a 9A line without mutation, then permits an exact 10A fit and verifies invoices and counters. Does not claim to protect mixed legacy-client writes or service changes yet. No production migration. CI pending.

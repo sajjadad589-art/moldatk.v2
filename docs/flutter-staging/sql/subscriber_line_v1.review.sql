@@ -29,6 +29,9 @@ declare
   old_row public.generator_subscribers%rowtype;
   next_line text;
   next_line_name text;
+  line_capacity integer;
+  line_cached_load bigint;
+  line_live_load bigint;
 begin
   if actor is null then raise exception 'not_authorized' using errcode='42501'; end if;
   select p.generator_id,p.full_name into strict gid,actor_name from public.profiles p
@@ -80,8 +83,14 @@ begin
   if old_row.line_id is not distinct from next_line then
     raise exception 'no_line_change';
   end if;
-  select name into strict next_line_name from public.generator_lines
-    where generator_id=gid and id=next_line for update;
+  select name,max_capacity_amperes,current_load_amperes
+    into strict next_line_name,line_capacity,line_cached_load
+    from public.generator_lines where generator_id=gid and id=next_line for update;
+  select coalesce(sum(s.amperes),0) into line_live_load
+    from public.generator_subscribers s where s.generator_id=gid and s.line_id=next_line;
+  if line_capacity>0 and greatest(line_live_load,coalesce(line_cached_load,0))+old_row.amperes>line_capacity then
+    raise exception 'line_capacity_exceeded';
+  end if;
   update public.generator_subscribers set line_id=next_line,line_name=next_line_name,updated_at=clock_timestamp()
     where generator_id=gid and id=sid;
   if old_row.line_id is not null then

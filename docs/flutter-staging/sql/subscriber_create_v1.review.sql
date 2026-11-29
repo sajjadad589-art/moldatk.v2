@@ -36,6 +36,9 @@ declare
   historical_tier jsonb;
   tier_type text;
   line_name_value text;
+  line_capacity integer;
+  line_cached_load bigint;
+  line_live_load bigint;
   amps integer;
   discount integer;
   rate bigint := 0;
@@ -108,8 +111,18 @@ begin
   if tier_type is null or tier_type not in ('normal','commercial','golden','free','custom') then
     raise exception 'invalid_tier';
   end if;
-  select l.name into strict line_name_value from public.generator_lines l
-    where l.generator_id=gid and l.id=p_command->>'lineId' for share;
+  -- Lock the destination before checking the assigned physical amperes.
+  -- Zero denotes a legacy line without a configured capacity.
+  select l.name,l.max_capacity_amperes,l.current_load_amperes
+    into strict line_name_value,line_capacity,line_cached_load
+    from public.generator_lines l
+    where l.generator_id=gid and l.id=p_command->>'lineId' for update;
+  select coalesce(sum(s.amperes),0) into line_live_load
+    from public.generator_subscribers s
+    where s.generator_id=gid and s.line_id=p_command->>'lineId';
+  if line_capacity>0 and greatest(line_live_load,coalesce(line_cached_load,0))+amps>line_capacity then
+    raise exception 'line_capacity_exceeded';
+  end if;
   debt_mode := p_command->>'debtMode';
   prior_month := p_command->>'priorMonth';
   if debt_mode is null or debt_mode not in ('none','prior','free')
