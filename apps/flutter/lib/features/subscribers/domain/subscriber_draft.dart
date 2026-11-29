@@ -15,10 +15,57 @@ class SubscriberTierOption {
 }
 
 class SubscriberLineOption {
-  const SubscriberLineOption(this.id, this.name);
+  const SubscriberLineOption(this.id, this.name, {this.metadata});
 
   final String id;
   final String name;
+  final LineMetadata? metadata;
+}
+
+/// Editable metadata and authoritative counters. Never used to compute debt.
+class LineMetadata {
+  const LineMetadata({
+    required this.zone,
+    required this.technician,
+    required this.capacity,
+    required this.load,
+    required this.subscribers,
+    required this.updatedAt,
+  });
+
+  final String zone;
+  final String technician;
+  final int capacity;
+  final int load;
+  final int subscribers;
+  final String updatedAt;
+
+  factory LineMetadata.fromRow(Map<String, dynamic> row) {
+    final version = row['updated_at'];
+    if (row['zone'] is! String ||
+        row['technician_name'] is! String ||
+        version is! String ||
+        DateTime.tryParse(version) == null ||
+        !RegExp(r'(Z|[+-]\d{2}:\d{2})$').hasMatch(version)) {
+      throw const FormatException('Invalid line metadata');
+    }
+    int count(String field) {
+      final value = row[field];
+      if (value is! int || value < 0) {
+        throw const FormatException('Invalid line counter');
+      }
+      return value;
+    }
+
+    return LineMetadata(
+      zone: row['zone'] as String,
+      technician: row['technician_name'] as String,
+      capacity: count('max_capacity_amperes'),
+      load: count('current_load_amperes'),
+      subscribers: count('subscribers_count'),
+      updatedAt: version,
+    );
+  }
 }
 
 class HistoricalTierOption {

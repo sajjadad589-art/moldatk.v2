@@ -5,6 +5,7 @@ import '../../payments/domain/payment_command.dart';
 import '../../cashbox/data/cashbox_reader.dart';
 import '../../cashbox/domain/cashbox_snapshot.dart';
 import '../../cashbox/domain/cashbox_reset_command.dart';
+import '../../settings/domain/line_settings_command.dart';
 import '../../reports/data/monthly_report_reader.dart';
 import '../../reports/domain/monthly_report.dart';
 import '../../payments/domain/payment_reversal_command.dart';
@@ -506,6 +507,31 @@ class StagingSessionGateway implements SessionGateway {
       throw StateError('Report session changed');
     }
     return result;
+  }
+
+  Future<Object?> saveLineSettings(
+    OperatorAccount account,
+    LineSettingsCommand command,
+  ) async {
+    command.assertAccount(account);
+    final client = _client;
+    final session = client?.auth.currentSession;
+    if (client == null ||
+        session == null ||
+        session.isExpired ||
+        session.user.id != account.userId) {
+      throw StateError('Line settings session unavailable');
+    }
+    final value = await StagingPaymentRpc(_config).saveLineSettings(
+      account: account,
+      command: command,
+      accessToken: session.accessToken,
+    );
+    if (!identical(client, _client) ||
+        client.auth.currentUser?.id != account.userId) {
+      throw StateError('Line settings session changed');
+    }
+    return value;
   }
 
   @override

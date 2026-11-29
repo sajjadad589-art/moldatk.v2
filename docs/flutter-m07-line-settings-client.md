@@ -1,0 +1,3 @@
+# M07 line settings client preparation
+
+Adds non-financial line metadata to authorized option read and displays zone, technician, load, capacity and subscriber count. An immutable scoped command validates create/edit fields, blocks renaming, duplicate names and capacity below observed load, and verifies receipt. Authenticated staging transport gated off by default. UI remains read-only; durable storage and action confirmation are required before invoking write. Existing legacy fixture rows without metadata remain supported in pure preview tests. Hosted schema types and counter consistency must be tested. Two tests added; no production changes.

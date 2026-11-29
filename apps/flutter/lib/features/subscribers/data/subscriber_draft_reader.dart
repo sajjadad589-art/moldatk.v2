@@ -18,7 +18,10 @@ class SubscriberDraftReader {
     final firstEpoch = await _readEpoch(account);
     final lines = await _client
         .from('generator_lines')
-        .select('id,generator_id,name')
+        .select(
+          'id,generator_id,name,zone,technician_name,max_capacity_amperes,'
+          'current_load_amperes,subscribers_count,updated_at',
+        )
         .eq('generator_id', account.generatorId)
         .limit(maxRows + 1);
     final tariffs = await _client
@@ -111,7 +114,15 @@ class SubscriberDraftReader {
       final name = _text(row['name']);
       if (!lineIds.add(id)) throw const FormatException('Duplicate line');
       if (allLines || assigned.contains(id)) {
-        options.add(SubscriberLineOption(id, name));
+        options.add(
+          SubscriberLineOption(
+            id,
+            name,
+            metadata: row.containsKey('updated_at')
+                ? LineMetadata.fromRow(row)
+                : null,
+          ),
+        );
       }
     }
     final active = <String>[];

@@ -5,6 +5,7 @@ import '../../auth/data/staging_config.dart';
 import '../../auth/domain/operator_account.dart';
 import '../domain/payment_command.dart';
 import '../../cashbox/domain/cashbox_reset_command.dart';
+import '../../settings/domain/line_settings_command.dart';
 import '../domain/payment_reversal_command.dart';
 import '../../subscribers/domain/subscriber_profile_command.dart';
 import '../../subscribers/domain/subscriber_create_intent.dart';
@@ -150,6 +151,27 @@ class StagingPaymentRpc {
     command.assertAccount(account);
     return _request(
       'flutter_stage_reset_cashbox_v1',
+      command.headers,
+      command.arguments,
+      accessToken,
+    );
+  }
+
+  static const lineSettingsEnabled = bool.fromEnvironment(
+    'ENABLE_STAGING_LINE_SETTINGS_RPC',
+  );
+
+  Future<Object?> saveLineSettings({
+    required OperatorAccount account,
+    required LineSettingsCommand command,
+    required String accessToken,
+  }) async {
+    if (!lineSettingsEnabled) {
+      throw StateError('Staging line settings RPC disabled');
+    }
+    command.assertAccount(account);
+    return _request(
+      'flutter_stage_save_line_settings_v1',
       command.headers,
       command.arguments,
       accessToken,

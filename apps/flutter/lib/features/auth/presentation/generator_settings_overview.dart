@@ -62,7 +62,14 @@ class GeneratorSettingsOverview extends StatelessWidget {
               child: ListTile(
                 leading: const Icon(Icons.electrical_services_outlined),
                 title: Text(line.name),
-                subtitle: Text(line.id),
+                subtitle: Text(
+                  line.metadata == null
+                      ? line.id
+                      : 'المنطقة: ${line.metadata!.zone}\n'
+                            'الفني: ${line.metadata!.technician}\n'
+                            'المشتركون: ${line.metadata!.subscribers}\n'
+                            'الحمل: ${line.metadata!.load} / ${line.metadata!.capacity} أمبير',
+                ),
               ),
             ),
         const SizedBox(height: 12),
