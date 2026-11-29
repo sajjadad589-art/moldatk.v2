@@ -27,7 +27,10 @@ void main() {
       lineId: 'new',
     );
     expect(command.payload.keys.toSet(), {
-      'requestId', 'subscriberId', 'lineId', 'expectedUpdatedAt',
+      'requestId',
+      'subscriberId',
+      'lineId',
+      'expectedUpdatedAt',
     });
     expect(command.headers['x-moldatk-sync-epoch'], '1');
     final response = {

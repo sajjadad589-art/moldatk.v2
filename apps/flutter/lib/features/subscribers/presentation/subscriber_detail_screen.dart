@@ -69,8 +69,12 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
     final account = widget.account;
     final load = widget.loadLineOptions;
     final move = widget.onMove;
-    if (detail == null || account == null || load == null || move == null ||
-        !widget.lineEnabled || _moving) {
+    if (detail == null ||
+        account == null ||
+        load == null ||
+        move == null ||
+        !widget.lineEnabled ||
+        _moving) {
       return;
     }
     setState(() => _moving = true);
@@ -132,7 +136,9 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر تجهيز النقل. أعد قراءة البيانات.')),
+          const SnackBar(
+            content: Text('تعذر تجهيز النقل. أعد قراءة البيانات.'),
+          ),
         );
       }
     } finally {

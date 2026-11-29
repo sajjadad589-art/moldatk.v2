@@ -79,9 +79,7 @@ class StagingPaymentRpc {
     );
   }
 
-  static const lineEnabled = bool.fromEnvironment(
-    'ENABLE_STAGING_LINE_RPC',
-  );
+  static const lineEnabled = bool.fromEnvironment('ENABLE_STAGING_LINE_RPC');
 
   Future<Object?> moveSubscriber({
     required OperatorAccount account,
