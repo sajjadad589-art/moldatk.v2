@@ -13,19 +13,16 @@ void main() {
   late EncryptedSubscriberCache cache;
   final time = DateTime.utc(2026, 11, 28);
   final owner = fixture.owner;
-  final subscriber = Subscriber.fromRow(
-    {
-      'id': 's',
-      'generator_id': 'g',
-      'code': '42',
-      'full_name': 'Private fixture name',
-      'phone': '07701234567',
-      'amperes': 5,
-      'line_name': 'A',
-      'is_exempted': false,
-    },
-    expectedGeneratorId: 'g',
-  );
+  final subscriber = Subscriber.fromRow({
+    'id': 's',
+    'generator_id': 'g',
+    'code': '42',
+    'full_name': 'Private fixture name',
+    'phone': '07701234567',
+    'amperes': 5,
+    'line_name': 'A',
+    'is_exempted': false,
+  }, expectedGeneratorId: 'g');
   final other = OperatorAccount.fromJson({
     'userId': 'other',
     'generatorId': 'g',
@@ -56,19 +53,21 @@ void main() {
     final raw = db.select('SELECT * FROM subscriber_snapshot').single;
     expect(raw.toString(), isNot(contains(subscriber.name)));
     expect(raw.toString(), isNot(contains(subscriber.phone)));
-    final read = await cache.read(
-      account: owner,
-      expectedEpoch: 1,
-      now: time,
-    );
+    final read = await cache.read(account: owner, expectedEpoch: 1, now: time);
     expect(read?.subscribers.single.name, subscriber.name);
     expect(read?.subscribers.single.phone, subscriber.phone);
   });
 
   test('wrong owner, old epoch and expired snapshot cannot be read', () async {
     await save();
-    expect(await cache.read(account: other, expectedEpoch: 1, now: time), isNull);
-    expect(await cache.read(account: owner, expectedEpoch: 2, now: time), isNull);
+    expect(
+      await cache.read(account: other, expectedEpoch: 1, now: time),
+      isNull,
+    );
+    expect(
+      await cache.read(account: owner, expectedEpoch: 2, now: time),
+      isNull,
+    );
     expect(
       await cache.read(
         account: owner,
@@ -83,15 +82,17 @@ void main() {
 
   test('tampered ciphertext is rejected and purge removes snapshot', () async {
     await save();
-    db.execute(
-      'UPDATE subscriber_snapshot SET envelope = ?',
-      ['{"v":1,"nonce":"AAAAAAAAAAAAAAAA","cipherText":"AQ==","mac":"AAAAAAAAAAAAAAAAAAAAAA=="}'],
-    );
+    db.execute('UPDATE subscriber_snapshot SET envelope = ?', [
+      '{"v":1,"nonce":"AAAAAAAAAAAAAAAA","cipherText":"AQ==","mac":"AAAAAAAAAAAAAAAAAAAAAA=="}',
+    ]);
     await expectLater(
       cache.read(account: owner, expectedEpoch: 1, now: time),
       throwsA(isA<SecretBoxAuthenticationError>()),
     );
     await cache.purge(owner);
-    expect(await cache.read(account: owner, expectedEpoch: 1, now: time), isNull);
+    expect(
+      await cache.read(account: owner, expectedEpoch: 1, now: time),
+      isNull,
+    );
   });
 }

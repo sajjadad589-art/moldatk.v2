@@ -71,12 +71,14 @@ class EncryptedSubscriberCache {
       throw StateError('Owner-only historical cache');
     }
     final mac = await Hmac.sha256().calculateMac(
-      utf8.encode(jsonEncode([
-        'moldatk-subscriber-cache-v1',
-        _project,
-        account.generatorId,
-        account.userId,
-      ])),
+      utf8.encode(
+        jsonEncode([
+          'moldatk-subscriber-cache-v1',
+          _project,
+          account.generatorId,
+          account.userId,
+        ]),
+      ),
       secretKey: _key,
     );
     return base64Url.encode(mac.bytes);
@@ -116,7 +118,8 @@ class EncryptedSubscriberCache {
       throw const FormatException('Invalid cache envelope');
     }
     final envelope = jsonDecode(raw);
-    if (envelope is! Map || envelope['v'] != 1 ||
+    if (envelope is! Map ||
+        envelope['v'] != 1 ||
         envelope['nonce'] is! String ||
         envelope['cipherText'] is! String ||
         envelope['mac'] is! String) {
@@ -125,7 +128,8 @@ class EncryptedSubscriberCache {
     final nonce = base64Decode(envelope['nonce'] as String);
     final mac = base64Decode(envelope['mac'] as String);
     final ciphertext = base64Decode(envelope['cipherText'] as String);
-    if (nonce.length != 12 || mac.length != 16 ||
+    if (nonce.length != 12 ||
+        mac.length != 16 ||
         ciphertext.length > maxBytes) {
       throw const FormatException('Invalid cache ciphertext');
     }
@@ -185,12 +189,14 @@ class EncryptedSubscriberCache {
                 capturedAt.isBefore(existing.capturedAt)))) {
       throw StateError('Stale local snapshot');
     }
-    final clear = utf8.encode(jsonEncode({
-      'v': 1,
-      'epoch': epoch,
-      'capturedAtMs': capturedAt.millisecondsSinceEpoch,
-      'subscribers': rows,
-    }));
+    final clear = utf8.encode(
+      jsonEncode({
+        'v': 1,
+        'epoch': epoch,
+        'capturedAtMs': capturedAt.millisecondsSinceEpoch,
+        'subscribers': rows,
+      }),
+    );
     if (clear.length > maxBytes) {
       throw const FormatException('Snapshot too large');
     }
