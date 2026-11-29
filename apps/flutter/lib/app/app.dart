@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_config.dart';
 import '../features/auth/data/staging_config.dart';
 import '../features/auth/presentation/staging_session_screen.dart';
+import '../features/auth/presentation/live_readonly_screen.dart';
 import '../features/bootstrap/presentation/bootstrap_screen.dart';
 
 class MoldatkApp extends ConsumerWidget {
@@ -41,6 +42,14 @@ class MoldatkApp extends ConsumerWidget {
   }
 
   Widget _home(AppEnvironment environment) {
+    if (environment == AppEnvironment.production &&
+        StagingConfig.liveReadOnlyEnabled) {
+      try {
+        return LiveReadOnlyScreen(config: StagingConfig.liveReadOnlyFromBuild());
+      } on FormatException {
+        return const BootstrapScreen();
+      }
+    }
     if (environment != AppEnvironment.staging) {
       return const BootstrapScreen();
     }

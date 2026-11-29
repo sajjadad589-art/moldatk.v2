@@ -89,6 +89,7 @@ class StagingSessionGateway implements SessionGateway {
   @override
   Future<OperatorAccount?> restore() async {
     await release();
+    if (_config.liveReadOnly) return null;
     final saved = await _store.load();
     if (saved == null) return null;
     final client = SupabaseClient(
@@ -164,6 +165,7 @@ class StagingSessionGateway implements SessionGateway {
     if (!identical(client, _client) || session?.user.id != userId) {
       throw const FormatException('Invalid session');
     }
+    if (_config.liveReadOnly) return;
     await _store.save(
       SavedRefreshCredential(
         userId: userId,

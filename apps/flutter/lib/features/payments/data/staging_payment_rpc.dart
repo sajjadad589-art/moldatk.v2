@@ -334,6 +334,7 @@ class StagingPaymentRpc {
     Map<String, Object?> arguments,
     String accessToken,
   ) async {
+    _config.assertStagingRpcAllowed();
     if (accessToken.isEmpty) throw StateError('Missing access token');
     final uri = Uri.parse('${_config.url}/rest/v1/rpc/$function');
     final client = HttpClient()..connectionTimeout = _timeout;

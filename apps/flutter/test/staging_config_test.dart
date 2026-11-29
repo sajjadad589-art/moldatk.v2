@@ -18,6 +18,23 @@ void main() {
     publishableKey: key,
   );
 
+  test('live preview requires explicit flag and exact production project', () {
+    StagingConfig live({bool enabled = true, String ref = productionRef}) =>
+        StagingConfig.validateLiveReadOnly(
+          environment: AppEnvironment.production,
+          enabled: enabled,
+          projectRef: ref,
+          url: 'https://$ref.supabase.co',
+          publishableKey: 'sb_publishable_fixture',
+        );
+    expect(live().liveReadOnly, isTrue);
+    expect(() => live(enabled: false), throwsFormatException);
+    expect(() => live(ref: stagingRef), throwsFormatException);
+    expect(live().assertStagingRpcAllowed, throwsStateError);
+    expect(config().liveReadOnly, isFalse);
+    expect(config().assertStagingRpcAllowed, returnsNormally);
+  });
+
   test('accepts a dedicated HTTPS staging project', () {
     expect(config().url, 'https://$stagingRef.supabase.co');
   });
