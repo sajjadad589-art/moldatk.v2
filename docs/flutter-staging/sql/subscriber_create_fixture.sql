@@ -150,3 +150,14 @@ create trigger fixture_guard before insert or update on generator_payment_alloca
 
 create trigger fixture_guard before insert or update on generator_monthly_accounts
  for each row execute function public.fixture_write_guard();
+
+-- Additional projection fields for monthly activation parity.
+alter table public.generator_monthly_tariffs
+ add column month integer, add column year integer,
+ add column updated_at timestamptz not null default now();
+alter table public.generator_monthly_accounts
+ add column id text, add column month integer, add column year integer,
+ add column month_name_ar text, add column tariff_id text,
+ add column subscriber_name text, add column subscriber_code text,
+ add column phone text, add column line_id text, add column line_name text,
+ add column created_at timestamptz not null default now();

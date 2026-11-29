@@ -1,7 +1,7 @@
 -- REVIEW ONLY. No tariff activation, invoice creation or financial writes.
 begin;
 create function moldatk_private.flutter_preview_month_v1(p_command jsonb,p_expected_epoch bigint)
-returns jsonb language plpgsql security definer set search_path='' as $$
+returns jsonb language plpgsql security definer set search_path='' set timezone='UTC' as $$
 declare actor uuid:=auth.uid(); gid uuid; e bigint; a jsonb;
  active public.generator_monthly_tariffs%rowtype; target text; prices jsonb;
  t jsonb; proposed jsonb; tier_id text; tier_type text; ids text[]:='{}'; types text[]:='{}';
@@ -9,6 +9,7 @@ declare actor uuid:=auth.uid(); gid uuid; e bigint; a jsonb;
  n integer:=0; free_count integer:=0; zero_count integer:=0;
  rate bigint; fee bigint; charge bigint; discount_value bigint; debt bigint; current_count integer;
  charges bigint:=0; discounts bigint:=0; carried bigint:=0;
+ fingerprint text; history_digest text; projection_digest text;
 begin
  if actor is null then raise exception 'not_authorized' using errcode='42501'; end if;
  select generator_id into strict gid from public.profiles
@@ -72,6 +73,7 @@ begin
  or (status='unpaid' and paid_amount<>0) or (status='partial' and (paid_amount<=0 or remaining_amount<=0))))))
  or exists(select 1 from public.generator_invoices where generator_id=gid and status<>'cancelled'
  group by subscriber_id,month_id having count(*)>1) then raise exception 'ledger_reconciliation_required'; end if;
+ fingerprint:=encode(sha256(convert_to(jsonb_build_array(to_jsonb(active),p_command,e)::text,'UTF8')),'hex');
  for sub in select * from public.generator_subscribers where generator_id=gid order by id for share loop
   n:=n+1; if n>10000 then raise exception 'preview_capacity_exceeded'; end if;
   select coalesce(sum(remaining_amount),0),count(*) filter(where month_id=active.id)
@@ -95,11 +97,16 @@ begin
    charges:=charges+charge; discounts:=discounts+discount_value;
   end if;
   carried:=carried+debt;
+  select encode(sha256(convert_to(coalesce(jsonb_agg(to_jsonb(i) order by i.id),'[]'::jsonb)::text,'UTF8')),'hex') into history_digest
+   from public.generator_invoices i where i.generator_id=gid and i.subscriber_id=sub.id;
+  select encode(sha256(convert_to(coalesce(jsonb_agg(to_jsonb(m) order by m.month_id),'[]'::jsonb)::text,'UTF8')),'hex') into projection_digest
+   from public.generator_monthly_accounts m where m.generator_id=gid and m.subscriber_id=sub.id;
+  fingerprint:=encode(sha256(convert_to(jsonb_build_array(fingerprint,to_jsonb(sub),history_digest,projection_digest)::text,'UTF8')),'hex');
  end loop;
  return jsonb_build_object('ok',true,'generatorId',gid,'epoch',e,'activeMonth',active.id,'targetMonth',target,
  'subscribers',n,'exempted',free_count,'zeroCharge',zero_count,'newCharges',charges,
  'discounts',discounts,'carriedDebt',carried,'expectedOutstanding',carried+charges,
- 'prices',prices,'previewOnly',true);
+ 'prices',prices,'snapshotFingerprint',fingerprint,'previewOnly',true);
 end;
 $$;
 revoke all on function moldatk_private.flutter_preview_month_v1(jsonb,bigint) from public,anon,authenticated,service_role;
