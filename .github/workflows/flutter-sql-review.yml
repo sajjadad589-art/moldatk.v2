@@ -56,6 +56,8 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/lump_settlement_v1.review.sql
       - name: Compile fixture-only lump settlement reversal
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/lump_settlement_reversal_v1.review.sql
+      - name: Compile fixture-only lump settlement status
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/lump_settlement_status_v1.review.sql
       - name: Lump settlement transaction regression
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/lump_settlement_regression.sql
       - name: Compile private payment reversal candidate
