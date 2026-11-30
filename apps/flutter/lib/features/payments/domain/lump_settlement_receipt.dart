@@ -28,8 +28,9 @@ class LumpSettlementReceipt {
     if (status is! Map ||
         status['state'] != 'committed' ||
         status['requestId'] != requestId ||
-        !RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')
-            .hasMatch(requestId) ||
+        !RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        ).hasMatch(requestId) ||
         generatorId.isEmpty ||
         subscriberId.isEmpty) {
       throw const FormatException('Settlement is not confirmed');
@@ -81,8 +82,7 @@ class LumpSettlementReceipt {
       }
     }
     final date = raw['receivedAt'];
-    if (date is! String ||
-        !RegExp(r'(Z|[+-]\d{2}:\d{2})$').hasMatch(date)) {
+    if (date is! String || !RegExp(r'(Z|[+-]\d{2}:\d{2})$').hasMatch(date)) {
       throw const FormatException('Settlement receipt date missing');
     }
     final timestamp = DateTime.tryParse(date);

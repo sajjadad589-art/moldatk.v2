@@ -78,9 +78,7 @@ class _SunmiDiagnosticPanelState extends State<SunmiDiagnosticPanel> {
               child: const Text('طباعة نموذج إيصال وهمي'),
             ),
             OutlinedButton(
-              onPressed: _busy || !_available
-                  ? null
-                  : () => _print(lump: true),
+              onPressed: _busy || !_available ? null : () => _print(lump: true),
               child: const Text('طباعة نموذج تسديد مقطوع وهمي'),
             ),
             const Text('اختبار تقني فقط، لا يسجل دفعة أو إيصالاً مالياً.'),

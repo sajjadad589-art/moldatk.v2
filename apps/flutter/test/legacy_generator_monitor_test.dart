@@ -4,22 +4,22 @@ import 'package:moldatk_flutter/features/auth/presentation/legacy_generator_moni
 import 'package:moldatk_flutter/features/auth/presentation/legacy_owner_navigation.dart';
 
 void main() {
-  testWidgets('generator tab opens honest legacy monitor without fake readings', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: _MonitorFixture(),
-      ),
-    );
-    await tester.tap(find.text('المولد'));
-    await tester.pumpAndSettle();
-    expect(find.text('مراقبة الحالة التشغيلية'), findsOneWidget);
-    expect(find.text('خزان الوقود'), findsOneWidget);
-    expect(find.text('قريباً'), findsNWidgets(6));
-    expect(find.text('سيتم ربط بيانات المولد الفعلية لاحقاً.'), findsOneWidget);
-    expect(find.byType(FilledButton), findsNothing);
-  });
+  testWidgets(
+    'generator tab opens honest legacy monitor without fake readings',
+    (tester) async {
+      await tester.pumpWidget(MaterialApp(home: _MonitorFixture()));
+      await tester.tap(find.text('المولد'));
+      await tester.pumpAndSettle();
+      expect(find.text('مراقبة الحالة التشغيلية'), findsOneWidget);
+      expect(find.text('خزان الوقود'), findsOneWidget);
+      expect(find.text('قريباً'), findsNWidgets(6));
+      expect(
+        find.text('سيتم ربط بيانات المولد الفعلية لاحقاً.'),
+        findsOneWidget,
+      );
+      expect(find.byType(FilledButton), findsNothing);
+    },
+  );
 }
 
 class _MonitorFixture extends StatefulWidget {

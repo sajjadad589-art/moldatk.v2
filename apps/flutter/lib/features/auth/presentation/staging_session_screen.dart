@@ -1847,9 +1847,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   @override
   Widget build(BuildContext context) {
     final account = _session.account;
-    final showNavigation = _foreground &&
-        account != null &&
-        _session.phase == SessionPhase.active;
+    final showNavigation =
+        _foreground && account != null && _session.phase == SessionPhase.active;
     final ready = showNavigation && !_session.busy && !_paymentBusy;
     final owner = account?.role == OperatorRole.owner;
     final selected = _showSubscribers || _selectedSubscriberId != null
