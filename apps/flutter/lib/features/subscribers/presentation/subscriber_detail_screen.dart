@@ -203,64 +203,173 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
     _ => 'غير معروف',
   };
 
+  Color _statusColor(String status) => switch (status) {
+    'paid' => const Color(0xFF176B45),
+    'partial' => const Color(0xFF9A741B),
+    'unpaid' => const Color(0xFF8A2F3E),
+    'free' => const Color(0xFF46515F),
+    _ => const Color(0xFF0B1F3B),
+  };
+
+  String _money(int amount) {
+    final formatted = amount.toString().replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (_) => ',',
+    );
+    return '$formatted د.ع';
+  }
+
+  Widget _detailRow(String label, String value) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+    child: Row(
+      children: [
+        Expanded(child: Text(label)),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+        ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final detail = _detail;
-    if (_failed) return const Text('تعذر قراءة تفاصيل المشترك.');
+    if (_failed) {
+      return Column(
+        children: [
+          const Text('تعذر قراءة تفاصيل المشترك.'),
+          OutlinedButton(
+            onPressed: _load,
+            child: const Text('إعادة المحاولة'),
+          ),
+        ],
+      );
+    }
     if (detail == null) return const LinearProgressIndicator();
     final sub = detail.subscriber;
+    final canPreviewPayment = widget.account != null &&
+        detail.activeMonth != null &&
+        detail.updatedAt != null &&
+        detail.syncEpoch != null &&
+        !detail.hasMore &&
+        detail.amountDue > 0;
+    final canPreviewProfile = widget.account != null &&
+        detail.updatedAt != null &&
+        detail.syncEpoch != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(sub.name, style: Theme.of(context).textTheme.headlineSmall),
-        Text('الكود: ${sub.code}'),
-        Text('الهاتف: ${sub.phone}'),
-        Text('الكابينة: ${sub.lineName ?? 'بدون خط'}'),
-        if (widget.onMove != null && widget.loadLineOptions != null)
-          OutlinedButton(
-            onPressed: widget.lineEnabled && !_moving ? _move : null,
-            child: const Text('نقل المشترك إلى كابينة أخرى'),
-          ),
-        Text('الأمبيرات: ${sub.amperes}'),
-        if (widget.loadServiceOptions != null)
-          OutlinedButton(
-            onPressed:
-                !_moving &&
-                    widget.paymentEnabled &&
-                    widget.profileEnabled &&
-                    widget.serviceEnabled
-                ? _previewService
-                : null,
-            child: const Text('معاينة تعديل الأمبيرات والفئة'),
-          ),
-        Text('حالة الاشتراك: ${_status(detail.paymentStatus)}'),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text('المبلغ المستحق المسجل: ${detail.amountDue} د.ع'),
+        Text(
+          'ملف المشترك',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w900,
           ),
         ),
         const SizedBox(height: 12),
-        const Text('الفواتير الأخيرة — قراءة فقط'),
-        if (detail.invoices.isEmpty) const Text('لا توجد فواتير متاحة.'),
-        for (final invoice in detail.invoices)
-          Card(
-            child: ListTile(
-              title: Text('${invoice.month} — ${_status(invoice.status)}'),
-              subtitle: Text(
-                'المبلغ: ${invoice.total} د.ع\n'
-                'المسدد: ${invoice.paid} د.ع',
-              ),
-              trailing: Text('${invoice.remaining} د.ع'),
+        Card(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  width: 60,
+                  height: 60,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0891B2).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Icon(
+                    Icons.person_outline,
+                    color: Color(0xFF0891B2),
+                    size: 32,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        sub.name,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      Text(sub.code),
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _statusColor(detail.paymentStatus),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          _status(detail.paymentStatus),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-        if (detail.hasMore) const Text('توجد فواتير أقدم غير معروضة.'),
-        if (widget.account != null &&
-            detail.activeMonth != null &&
-            detail.updatedAt != null &&
-            detail.syncEpoch != null &&
-            !detail.hasMore &&
-            detail.amountDue > 0)
+        ),
+        const SizedBox(height: 10),
+        Card(
+          color: const Color(0xFF0B1F3B),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.account_balance_wallet_outlined,
+                  color: Color(0xFFF2B544),
+                  size: 30,
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'المبلغ المتبقي المسجل',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      _money(detail.amountDue),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 20,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (canPreviewPayment)
           PaymentPreview(
             key: ValueKey(
               '${detail.subscriber.id}:${detail.updatedAt}:${detail.syncEpoch}:${detail.activeMonth}',
@@ -270,19 +379,92 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
             onCollect: widget.onCollect,
             enabled: widget.paymentEnabled && !_moving,
           ),
+        if (detail.activeMonth == null)
+          const Text('لا توجد تسعيرة فعالة مؤكدة.'),
         if (widget.onCollect == null)
           const Text('لا يمكن تسجيل تسديد فعلي في هذه النسخة التجريبية.'),
-        if (widget.account != null &&
-            detail.updatedAt != null &&
-            detail.syncEpoch != null)
-          SubscriberProfilePreview(
-            key: ValueKey(
-              '${detail.subscriber.id}:${detail.updatedAt}:${detail.syncEpoch}',
+        const SizedBox(height: 10),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Column(
+            children: [
+              _detailRow('رقم الهاتف', sub.phone.isEmpty ? '—' : sub.phone),
+              const Divider(height: 1),
+              _detailRow('الكابينة', sub.lineName ?? 'بدون خط'),
+              const Divider(height: 1),
+              _detailRow('عدد الأمبيرات', '${sub.amperes} أمبير'),
+              const Divider(height: 1),
+              _detailRow('الشهر الفعال', detail.activeMonth ?? '—'),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          child: ExpansionTile(
+            leading: const Icon(Icons.history, color: Color(0xFF2563EB)),
+            title: Text('الفواتير السابقة (${detail.invoices.length})'),
+            subtitle: const Text('قراءة فقط'),
+            children: [
+              if (detail.invoices.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('لا توجد فواتير متاحة.'),
+                ),
+              for (final invoice in detail.invoices)
+                ListTile(
+                  title: Text('${invoice.month} — ${_status(invoice.status)}'),
+                  subtitle: Text(
+                    'المبلغ: ${_money(invoice.total)}\n'
+                    'المسدد: ${_money(invoice.paid)}',
+                  ),
+                  trailing: Text(_money(invoice.remaining)),
+                  isThreeLine: true,
+                ),
+              if (detail.hasMore)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text('توجد فواتير أقدم غير معروضة.'),
+                ),
+            ],
+          ),
+        ),
+        if (canPreviewProfile)
+          Card(
+            child: ExpansionTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('تعديل بيانات المشترك'),
+              childrenPadding: const EdgeInsets.all(12),
+              children: [
+                SubscriberProfilePreview(
+                  key: ValueKey(
+                    '${detail.subscriber.id}:${detail.updatedAt}:${detail.syncEpoch}',
+                  ),
+                  account: widget.account!,
+                  detail: detail,
+                  onSave: widget.onSaveProfile,
+                  enabled: widget.profileEnabled && !_moving,
+                ),
+                if (widget.onMove != null && widget.loadLineOptions != null)
+                  OutlinedButton(
+                    onPressed: widget.lineEnabled && !_moving ? _move : null,
+                    child: const Text('نقل المشترك إلى كابينة أخرى'),
+                  ),
+                if (widget.loadServiceOptions != null)
+                  OutlinedButton(
+                    onPressed:
+                        !_moving &&
+                            widget.paymentEnabled &&
+                            widget.profileEnabled &&
+                            widget.serviceEnabled
+                        ? _previewService
+                        : null,
+                    child: const Text('معاينة تعديل الأمبيرات والفئة'),
+                  ),
+              ],
             ),
-            account: widget.account!,
-            detail: detail,
-            onSave: widget.onSaveProfile,
-            enabled: widget.profileEnabled && !_moving,
           ),
       ],
     );
