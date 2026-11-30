@@ -193,7 +193,8 @@ class LegacyLoginScreen extends StatefulWidget {
   State<LegacyLoginScreen> createState() => _LegacyLoginScreenState();
 }
 
-class _LegacyLoginScreenState extends State<LegacyLoginScreen> {
+class _LegacyLoginScreenState extends State<LegacyLoginScreen>
+    with WidgetsBindingObserver {
   final _identifier = TextEditingController();
   final _secret = TextEditingController();
   _LoginStep _step = _LoginStep.accounts;
@@ -208,6 +209,7 @@ class _LegacyLoginScreenState extends State<LegacyLoginScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
@@ -217,7 +219,18 @@ class _LegacyLoginScreenState extends State<LegacyLoginScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _secret.clear();
+      if (mounted) setState(() => _showSecret = false);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _identifier.dispose();
     _secret.dispose();
     super.dispose();
