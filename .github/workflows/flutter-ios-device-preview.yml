@@ -4,6 +4,8 @@ on:
     branches: ['flutter/m01-foundation']
     paths:
       - '.github/workflows/flutter-ios-device-preview.yml'
+      - 'apps/flutter/tool/bootstrap_ios.py'
+      - 'apps/flutter/pubspec.yaml'
       - 'apps/flutter/lib/features/auth/presentation/legacy_login_screen.dart'
       - 'apps/flutter/lib/features/auth/presentation/live_readonly_screen.dart'
   workflow_dispatch:
@@ -67,9 +69,34 @@ jobs:
           out="$RUNNER_TEMP/moldatk-iphone"
           mkdir -p "$out" "$RUNNER_TEMP/ipa-package/Payload"
           ditto "$app" "$RUNNER_TEMP/ipa-package/Payload/Runner.app"
+          verified_binary="$(cd "$app" && pwd)/$executable"
           cd "$RUNNER_TEMP/ipa-package"
           ditto -c -k --keepParent Payload "$out/moldatk-v2-iphone-unsigned.ipa"
           unzip -t "$out/moldatk-v2-iphone-unsigned.ipa"
+          python3 - "$out/moldatk-v2-iphone-unsigned.ipa" "$verified_binary" "$executable" <<'PY'
+          import hashlib, plistlib, sys, zipfile
+          from pathlib import Path
+
+          archive, binary_path, executable = sys.argv[1:]
+          prefix = "Payload/Runner.app/"
+          with zipfile.ZipFile(archive) as ipa:
+              if ipa.namelist().count(prefix + "Info.plist") != 1:
+                  raise SystemExit("IPA must contain exactly one Runner Info.plist")
+              info = plistlib.loads(ipa.read(prefix + "Info.plist"))
+              if info.get("CFBundleIdentifier") != "com.mwaldatk.preview":
+                  raise SystemExit("Unexpected IPA bundle identity")
+              if info.get("CFBundleExecutable") != executable:
+                  raise SystemExit("Unexpected IPA executable name")
+              if "iPhoneOS" not in info.get("CFBundleSupportedPlatforms", []):
+                  raise SystemExit("IPA is not built for a physical iPhone")
+              if ipa.namelist().count(prefix + executable) != 1:
+                  raise SystemExit("Missing or duplicate IPA executable")
+              if hashlib.sha256(ipa.read(prefix + executable)).digest() != hashlib.sha256(Path(binary_path).read_bytes()).digest():
+                  raise SystemExit("Packaged executable differs from verified build")
+              if prefix + "embedded.mobileprovision" in ipa.namelist():
+                  raise SystemExit("Unexpected embedded provisioning profile")
+          print("Verified physical-device IPA payload identity and executable checksum")
+          PY
           cd "$out"
           shasum -a 256 moldatk-v2-iphone-unsigned.ipa > moldatk-v2-iphone-unsigned.ipa.sha256
           cp "$RUNNER_TEMP/ios-platform.txt" .
