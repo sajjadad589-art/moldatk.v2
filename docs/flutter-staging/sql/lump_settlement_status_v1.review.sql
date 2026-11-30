@@ -1,8 +1,8 @@
 -- FIXTURE ONLY: recover a lump settlement without collecting again.
 begin;
-do $ begin
+do $$ begin
  if current_database() <> 'moldatk_fixture' then raise exception 'fixture_database_required'; end if;
-end $;
+end $$;
 create function moldatk_private.flutter_lump_status_v1(p_command jsonb,p_expected_epoch bigint)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
