@@ -5,6 +5,7 @@ import '../../../core/config/app_config.dart';
 import '../../printing/presentation/sunmi_diagnostic_panel.dart';
 import 'local_demo_screen.dart';
 import 'dashboard_demo_screen.dart';
+import '../../admin/presentation/admin_demo_screen.dart';
 
 /// Internal engineering screen, not a completed sign-in or production UI.
 class BootstrapScreen extends ConsumerWidget {
@@ -64,6 +65,16 @@ class BootstrapScreen extends ConsumerWidget {
                       ),
                       icon: const Icon(Icons.dashboard_outlined),
                       label: const Text('معاينة الواجهة الرئيسية'),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const AdminDemoScreen(),
+                        ),
+                      ),
+                      icon: const Icon(Icons.admin_panel_settings_outlined),
+                      label: const Text('معاينة السوبر أدمن'),
                     ),
                     const SizedBox(height: 12),
                     const SunmiDiagnosticPanel(),
