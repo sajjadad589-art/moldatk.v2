@@ -1,5 +1,16 @@
 import '../../auth/domain/operator_account.dart';
 
+/// Validated individual monthly ledger projection.
+class MonthlySubscriberBilling {
+  const MonthlySubscriberBilling._(this.status, this.paid, this.remaining);
+
+  final String status;
+  final int paid;
+  final int remaining;
+
+  int get displayAmount => status == 'paid' ? paid : remaining;
+}
+
 /// Monthly account projection, not a cashbox receipt total.
 class MonthlyReport {
   const MonthlyReport._({
@@ -14,6 +25,7 @@ class MonthlyReport {
     required this.partialCount,
     required this.unpaidCount,
     required this.freeCount,
+    required this.bySubscriber,
   });
 
   final String month;
@@ -27,6 +39,7 @@ class MonthlyReport {
   final int partialCount;
   final int unpaidCount;
   final int freeCount;
+  final Map<String, MonthlySubscriberBilling> bySubscriber;
 
   static bool validMonth(String month) =>
       RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(month);
@@ -41,6 +54,7 @@ class MonthlyReport {
     }
     final ids = <String>{};
     final subscribers = <String>{};
+    final billing = <String, MonthlySubscriberBilling>{};
     var amps = 0;
     var charges = 0;
     var carried = 0;
@@ -92,6 +106,7 @@ class MonthlyReport {
       if (row['status'] != status) {
         throw const FormatException('Report status mismatch');
       }
+      billing[subscriber] = MonthlySubscriberBilling._(status, payment, due);
       switch (status) {
         case 'free':
           freeCount++;
@@ -120,6 +135,7 @@ class MonthlyReport {
       partialCount: partialCount,
       unpaidCount: unpaidCount,
       freeCount: freeCount,
+      bySubscriber: Map.unmodifiable(billing),
     );
   }
 }

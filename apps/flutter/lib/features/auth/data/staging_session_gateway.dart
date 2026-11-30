@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../payments/data/staging_payment_rpc.dart';
@@ -483,6 +485,36 @@ class StagingSessionGateway implements SessionGateway {
       throw StateError('Cashbox session changed');
     }
     return result;
+  }
+
+  Future<MonthlyReport?> readActiveMonthlyReport(OperatorAccount account) async {
+    final client = _client;
+    if (client == null ||
+        account.role != OperatorRole.owner ||
+        client.auth.currentUser?.id != account.userId ||
+        _config.liveReadOnly) {
+      throw StateError('Active report unavailable');
+    }
+    Future<String?> tariff() async {
+      final rows = await client
+          .from('generator_monthly_tariffs')
+          .select('id,generator_id,tiers')
+          .eq('generator_id', account.generatorId)
+          .eq('is_current_active', true)
+          .limit(2);
+      return SubscriberDetailReader.decodeTariff(rows, account.generatorId);
+    }
+
+    final before = await tariff();
+    if (before == null) return null;
+    final month = (jsonDecode(before) as Map)['id'] as String;
+    final report = await readMonthlyReport(account, month);
+    if (await tariff() != before ||
+        !identical(client, _client) ||
+        client.auth.currentUser?.id != account.userId) {
+      throw StateError('Active report changed');
+    }
+    return report;
   }
 
   Future<MonthlyReport?> readMonthlyReport(

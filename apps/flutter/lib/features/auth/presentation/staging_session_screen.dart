@@ -2045,6 +2045,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                 load: (afterId) => _session.readAuthorized(
                   (verified) => _gateway.readSubscribers(verified, afterId),
                 ),
+                loadBilling: account.role == OperatorRole.owner
+                    ? () => _session.readAuthorized(_gateway.readActiveMonthlyReport)
+                    : null,
               ),
             ] else if (_showSettingsMenu &&
                 account.role == OperatorRole.owner) ...[
