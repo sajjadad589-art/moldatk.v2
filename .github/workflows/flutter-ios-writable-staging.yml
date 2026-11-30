@@ -1,0 +1,110 @@
+name: Flutter iPhone writable staging IPA
+on:
+  workflow_dispatch:
+    inputs:
+      synthetic_only:
+        description: Confirm isolated synthetic-only project and reviewed RPC deployment
+        required: true
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  staging-device:
+    if: github.ref == 'refs/heads/flutter/m01-foundation' && inputs.synthetic_only
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/flutter
+    env:
+      STAGING_PROJECT_REF: ${{ vars.MOLDATK_STAGING_PROJECT_REF }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ secrets.MOLDATK_STAGING_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enforce isolated staging configuration
+        run: |
+          python3 - <<'PY'
+          import os, re
+          ref = os.environ.get("STAGING_PROJECT_REF", "")
+          key = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "")
+          if not re.fullmatch(r"[a-z0-9]{20}", ref) or ref == "adluynhkikoodjljoxeu":
+              raise SystemExit("Independent synthetic staging project required; production prohibited.")
+          if not re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+", key):
+              raise SystemExit("Use a staging publishable key, never an admin key.")
+          PY
+      - name: Install pinned Flutter
+        run: |
+          git clone --depth 1 --branch 3.38.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Prepare isolated iPhone project
+        run: |
+          flutter --version
+          xcodebuild -version
+          flutter precache --ios
+          python3 tool/bootstrap_ios.py
+          python3 - <<'PY'
+          from pathlib import Path
+          project = Path("ios/Runner.xcodeproj/project.pbxproj")
+          value = project.read_text()
+          assert "com.mwaldatk.preview" in value
+          project.write_text(value.replace("com.mwaldatk.preview", "com.mwaldatk.staging"))
+          PY
+          plutil -replace CFBundleDisplayName -string 'مولدتك V2 اختبار العمليات' ios/Runner/Info.plist || plutil -insert CFBundleDisplayName -string 'مولدتك V2 Preview' ios/Runner/Info.plist
+          flutter pub get
+      - name: Verify shared source
+        run: |
+          flutter analyze
+          flutter test
+      - name: Compile ARM64 physical iOS app without signing
+        run: |
+          flutter build ios --release --no-codesign \
+            --dart-define=APP_ENV=staging \
+            --dart-define=STAGING_PROJECT_REF="$STAGING_PROJECT_REF" \
+            --dart-define=SUPABASE_URL="https://$STAGING_PROJECT_REF.supabase.co" \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
+            --dart-define=ENABLE_STAGING_LOCAL_CACHE=true \
+            --dart-define=ENABLE_STAGING_PAYMENT_RPC=true \
+            --dart-define=ENABLE_STAGING_PROFILE_RPC=true \
+            --dart-define=ENABLE_STAGING_CREATE_RPC=true \
+            --dart-define=ENABLE_STAGING_LINE_RPC=true \
+            --dart-define=ENABLE_STAGING_REVERSAL_RPC=true \
+            --dart-define=ENABLE_STAGING_CASHBOX_RESET_RPC=true \
+            --dart-define=ENABLE_STAGING_LINE_SETTINGS_RPC=true \
+            --dart-define=ENABLE_STAGING_SERVICE_RPC=true \
+            --dart-define=ENABLE_STAGING_MONTH_PREVIEW_RPC=true \
+            --dart-define=ENABLE_STAGING_MONTH_ACTIVATION_RPC=true \
+            --dart-define=ENABLE_STAGING_INITIAL_TARIFF_RPC=true \
+            --dart-define=ENABLE_STAGING_ACTIVE_TARIFF_PREVIEW_RPC=true \
+            --dart-define=ENABLE_STAGING_EMPTY_ACTIVE_TARIFF_EDIT_RPC=true \
+            --dart-define=ENABLE_STAGING_UNPAID_ACTIVE_TARIFF_EDIT_RPC=true
+      - name: Verify device platform and package unsigned IPA
+        run: |
+          set -euo pipefail
+          app=build/ios/iphoneos/Runner.app
+          test -d "$app"
+          bundle="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")"
+          test "$bundle" = com.mwaldatk.staging
+          test -x "$app/$executable"
+          lipo "$app/$executable" -verify_arch arm64
+          xcrun vtool -show-build "$app/$executable" | tee "$RUNNER_TEMP/ios-platform.txt"
+          grep -Ei '^[[:space:]]*platform[[:space:]]+IOS[[:space:]]*$' "$RUNNER_TEMP/ios-platform.txt"
+          if grep -q 'IOSSIMULATOR' "$RUNNER_TEMP/ios-platform.txt"; then
+            echo "Simulator app is not installable on a real phone"
+            exit 1
+          fi
+          out="$RUNNER_TEMP/moldatk-iphone"
+          mkdir -p "$out" "$RUNNER_TEMP/ipa-package/Payload"
+          ditto "$app" "$RUNNER_TEMP/ipa-package/Payload/Runner.app"
+          cd "$RUNNER_TEMP/ipa-package"
+          ditto -c -k --keepParent Payload "$out/moldatk-v2-staging-iphone-unsigned.ipa"
+          unzip -t "$out/moldatk-v2-staging-iphone-unsigned.ipa"
+          cd "$out"
+          shasum -a 256 moldatk-v2-staging-iphone-unsigned.ipa > moldatk-v2-staging-iphone-unsigned.ipa.sha256
+          cp "$RUNNER_TEMP/ios-platform.txt" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moldatk-staging-iphone-unsigned-ipa
+          path: ${{ runner.temp }}/moldatk-iphone/
+          if-no-files-found: error
