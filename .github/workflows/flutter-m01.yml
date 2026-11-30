@@ -214,13 +214,31 @@ jobs:
           adb shell input keyevent 82
           adb logcat -c
           adb install smoke-artifact/app-debug.apk
-          adb shell am start -W -n com.mwaldatk.app.dev/com.mwaldatk.app.MainActivity | tee "$RUNNER_TEMP/moldatk-launch.log"
-          grep -F 'Status: ok' "$RUNNER_TEMP/moldatk-launch.log"
+          # A cold emulator can exceed ActivityManager's short launch wait.
+          # Submit once, then require actual foreground/process evidence.
+          adb shell am start -n com.mwaldatk.app.dev/com.mwaldatk.app.MainActivity | tee "$RUNNER_TEMP/moldatk-launch.log"
+          ready=false
+          for i in $(seq 1 30); do
+            adb shell dumpsys activity activities > "$RUNNER_TEMP/moldatk-activities.log"
+            adb logcat -b crash -d > "$RUNNER_TEMP/moldatk-crash.log"
+            if grep -F 'Process: com.mwaldatk.app.dev' "$RUNNER_TEMP/moldatk-crash.log"; then
+              echo "App crashed during startup"; exit 1
+            fi
+            if adb shell pidof com.mwaldatk.app.dev >/dev/null &&
+               grep -E '(mResumedActivity|topResumedActivity).*com\.mwaldatk\.app\.dev/' "$RUNNER_TEMP/moldatk-activities.log"; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" != true ]; then
+            echo "App did not reach foreground within startup deadline"; exit 1
+          fi
           sleep 8
           adb shell pidof com.mwaldatk.app.dev
           adb shell dumpsys activity activities > "$RUNNER_TEMP/moldatk-activities.log"
-          grep -E '(mResumedActivity|topResumedActivity).*com\.mwaldatk\.app\.dev/' "$RUNNER_TEMP/moldatk-activities.log"
           adb logcat -b crash -d > "$RUNNER_TEMP/moldatk-crash.log"
+          grep -E '(mResumedActivity|topResumedActivity).*com\.mwaldatk\.app\.dev/' "$RUNNER_TEMP/moldatk-activities.log"
           if grep -F 'Process: com.mwaldatk.app.dev' "$RUNNER_TEMP/moldatk-crash.log"; then
             echo "App crashed"; exit 1
           fi
