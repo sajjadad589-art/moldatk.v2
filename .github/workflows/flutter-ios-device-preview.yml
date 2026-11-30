@@ -4,6 +4,8 @@ on:
     branches: ['flutter/m01-foundation']
     paths:
       - '.github/workflows/flutter-ios-device-preview.yml'
+      - 'apps/flutter/lib/features/auth/presentation/legacy_login_screen.dart'
+      - 'apps/flutter/lib/features/auth/presentation/live_readonly_screen.dart'
   workflow_dispatch:
 permissions:
   contents: read

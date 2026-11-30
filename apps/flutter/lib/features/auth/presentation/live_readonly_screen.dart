@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../subscribers/domain/subscriber.dart';
 import '../data/staging_config.dart';
+import '../data/secure_session_store.dart';
+import 'legacy_login_screen.dart';
 import '../data/staging_session_gateway.dart';
 import '../domain/session_controller.dart';
 
@@ -20,8 +22,7 @@ class _LiveReadOnlyScreenState extends State<LiveReadOnlyScreen>
     with WidgetsBindingObserver {
   late final StagingSessionGateway _gateway;
   late final SessionController _session;
-  final _identifier = TextEditingController();
-  final _password = TextEditingController();
+  late final RememberedLoginStore _cards;
   SubscriberPage? _page;
   String? _message;
   String _search = '';
@@ -33,6 +34,7 @@ class _LiveReadOnlyScreenState extends State<LiveReadOnlyScreen>
       throw StateError('Read-only configuration required');
     }
     _gateway = StagingSessionGateway(widget.config);
+    _cards = RememberedLoginStore(Uri.parse(widget.config.url).host, const PlatformSecretStorage());
     _session = SessionController(_gateway);
     _session.addListener(_changed);
     WidgetsBinding.instance.addObserver(this);
@@ -53,8 +55,6 @@ class _LiveReadOnlyScreenState extends State<LiveReadOnlyScreen>
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached ||
         state == AppLifecycleState.hidden) {
-      _identifier.clear();
-      _password.clear();
       _message = null;
       _session.signOut();
     }
@@ -65,16 +65,11 @@ class _LiveReadOnlyScreenState extends State<LiveReadOnlyScreen>
     WidgetsBinding.instance.removeObserver(this);
     _session.removeListener(_changed);
     _session.dispose();
-    _identifier.dispose();
-    _password.dispose();
     super.dispose();
   }
 
-  Future<void> _signIn() async {
-    final identifier = _identifier.text.trim();
-    final password = _password.text;
+  Future<void> _signIn(String identifier, String password) async {
     if (_session.busy || identifier.isEmpty || password.isEmpty) return;
-    _password.clear();
     FocusScope.of(context).unfocus();
     setState(() => _message = null);
     await _session.signIn(identifier: identifier, secret: password);
@@ -83,6 +78,8 @@ class _LiveReadOnlyScreenState extends State<LiveReadOnlyScreen>
       setState(() => _message = 'تعذر الدخول أو التحقق من الاشتراك.');
       return;
     }
+    await _cards.remember(identifier, _session.account!);
+    if (!mounted || _session.account == null) return;
     await _load();
   }
 
@@ -110,6 +107,10 @@ class _LiveReadOnlyScreenState extends State<LiveReadOnlyScreen>
   @override
   Widget build(BuildContext context) {
     final account = _session.account;
+    if (!_session.hasSession) {
+      return LegacyLoginScreen(store: _cards, busy: _session.busy,
+        onSubmit: _signIn, errorMessage: _message);
+    }
     final page = _page;
     final needle = _search.trim().toLowerCase();
     final visible = page?.items.where((subscriber) {
@@ -124,7 +125,7 @@ class _LiveReadOnlyScreenState extends State<LiveReadOnlyScreen>
       appBar: AppBar(
         title: const Row(
           children: [
-            Icon(Icons.bolt, color: Color(0xFFF2B544)),
+            MoldatkMark(size: 32),
             SizedBox(width: 8),
             Text('نظام مولدتك'),
           ],
@@ -135,8 +136,6 @@ class _LiveReadOnlyScreenState extends State<LiveReadOnlyScreen>
               tooltip: 'تسجيل الخروج',
               onPressed: () {
                 _message = null;
-                _identifier.clear();
-                _password.clear();
                 _session.signOut();
               },
               icon: const Icon(Icons.logout),
@@ -210,30 +209,6 @@ class _LiveReadOnlyScreenState extends State<LiveReadOnlyScreen>
               FilledButton(
                 onPressed: _session.busy ? null : _session.revalidate,
                 child: const Text('إعادة التحقق'),
-              ),
-            ] else ...[
-              const Text('تسجيل الدخول'),
-              TextField(
-                controller: _identifier,
-                enabled: !_session.busy,
-                autocorrect: false,
-                decoration: const InputDecoration(
-                  labelText: 'البريد الإلكتروني أو رقم الهاتف',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _password,
-                enabled: !_session.busy,
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                decoration: const InputDecoration(labelText: 'كلمة المرور'),
-              ),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: _session.busy ? null : _signIn,
-                child: const Text('دخول للقراءة فقط'),
               ),
             ],
           ],
