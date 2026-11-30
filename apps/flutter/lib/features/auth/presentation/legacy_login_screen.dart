@@ -13,7 +13,9 @@ class RememberedLogin {
   final String role;
 
   Map<String, String> toJson() => {
-    'identifier': identifier, 'name': name, 'role': role,
+    'identifier': identifier,
+    'name': name,
+    'role': role,
   };
 
   static RememberedLogin? parse(Object? raw) {
@@ -21,9 +23,15 @@ class RememberedLogin {
     final id = raw['identifier'];
     final name = raw['name'];
     final role = raw['role'];
-    if (id is! String || id.isEmpty || id.length > 254 ||
-        name is! String || name.isEmpty || name.length > 256 ||
-        (role != 'صاحب المولدة' && role != 'جابي')) return null;
+    if (id is! String ||
+        id.isEmpty ||
+        id.length > 254 ||
+        name is! String ||
+        name.isEmpty ||
+        name.length > 256 ||
+        (role != 'صاحب المولدة' && role != 'جابي')) {
+      return null;
+    }
     return RememberedLogin(id, name, role as String);
   }
 }
@@ -40,8 +48,11 @@ class RememberedLoginStore {
       if (raw == null) return [];
       final decoded = jsonDecode(raw);
       if (decoded is! List) return [];
-      return decoded.map(RememberedLogin.parse).whereType<RememberedLogin>()
-          .take(12).toList();
+      return decoded
+          .map(RememberedLogin.parse)
+          .whereType<RememberedLogin>()
+          .take(12)
+          .toList();
     } catch (_) {
       return [];
     }
@@ -49,14 +60,20 @@ class RememberedLoginStore {
 
   Future<void> remember(String identifier, OperatorAccount account) async {
     try {
-      final card = RememberedLogin(identifier, account.generatorName,
-        account.role == OperatorRole.owner ? 'صاحب المولدة' : 'جابي');
+      final card = RememberedLogin(
+        identifier,
+        account.generatorName,
+        account.role == OperatorRole.owner ? 'صاحب المولدة' : 'جابي',
+      );
       final cards = await load();
-      cards.removeWhere((item) =>
-        item.identifier.toLowerCase() == identifier.toLowerCase());
+      cards.removeWhere(
+        (item) => item.identifier.toLowerCase() == identifier.toLowerCase(),
+      );
       cards.insert(0, card);
-      await storage.write(key, jsonEncode(cards.take(12)
-        .map((item) => item.toJson()).toList()));
+      await storage.write(
+        key,
+        jsonEncode(cards.take(12).map((item) => item.toJson()).toList()),
+      );
     } catch (_) {
       // A sideloaded device may not support the keychain entitlement.
       // Login must not depend on saving display metadata.
@@ -70,13 +87,19 @@ class MoldatkMark extends StatelessWidget {
   final double size;
   @override
   Widget build(BuildContext context) => Container(
-    width: size, height: size,
+    width: size,
+    height: size,
     padding: EdgeInsets.all(size * .1),
     decoration: BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(size * .325),
-      boxShadow: const [BoxShadow(color: Color(0x332064FF),
-        blurRadius: 30, offset: Offset(0, 12))],
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x332064FF),
+          blurRadius: 30,
+          offset: Offset(0, 12),
+        ),
+      ],
     ),
     child: CustomPaint(painter: _MarkPainter()),
   );
@@ -88,35 +111,60 @@ class _MarkPainter extends CustomPainter {
     canvas.save();
     canvas.scale(size.width / 128, size.height / 128);
     const navy = Color(0xFF0B1F3B);
-    final stroke = Paint()..color = navy..style = PaintingStyle.stroke
-      ..strokeWidth = 6..strokeCap = StrokeCap.round
+    final stroke = Paint()
+      ..color = navy
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 6
+      ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     final fill = Paint()..color = const Color(0xFFF8FAFC);
     final body = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(16, 34, 96, 65), const Radius.circular(9));
+      const Rect.fromLTWH(16, 34, 96, 65),
+      const Radius.circular(9),
+    );
     canvas.drawRRect(body, fill);
     canvas.drawRRect(body, stroke);
-    final handle = Path()..moveTo(32,34)..lineTo(32,27)
-      ..quadraticBezierTo(32,20,39,20)..lineTo(67,20)
-      ..quadraticBezierTo(74,20,74,27)..lineTo(74,34);
+    final handle = Path()
+      ..moveTo(32, 34)
+      ..lineTo(32, 27)
+      ..quadraticBezierTo(32, 20, 39, 20)
+      ..lineTo(67, 20)
+      ..quadraticBezierTo(74, 20, 74, 27)
+      ..lineTo(74, 34);
     canvas.drawPath(handle, stroke);
-    final panel = Path()..moveTo(77,34)..lineTo(103,34)
-      ..quadraticBezierTo(112,34,112,43)..lineTo(112,90)
-      ..quadraticBezierTo(112,99,103,99)..lineTo(77,99)..close();
+    final panel = Path()
+      ..moveTo(77, 34)
+      ..lineTo(103, 34)
+      ..quadraticBezierTo(112, 34, 112, 43)
+      ..lineTo(112, 90)
+      ..quadraticBezierTo(112, 99, 103, 99)
+      ..lineTo(77, 99)
+      ..close();
     canvas.drawPath(panel, Paint()..color = const Color(0xFFF2B544));
     canvas.drawPath(panel, stroke);
-    for (final y in [52.0,64.0,76.0]) {
-      canvas.drawLine(Offset(29,y), Offset(56,y), stroke);
+    for (final y in [52.0, 64.0, 76.0]) {
+      canvas.drawLine(Offset(29, y), Offset(56, y), stroke);
     }
-    final bolt = Path()..moveTo(92,48)..lineTo(82,67)..lineTo(90,67)
-      ..lineTo(84,83)..lineTo(102,59)..lineTo(93,59)..lineTo(100,48)
+    final bolt = Path()
+      ..moveTo(92, 48)
+      ..lineTo(82, 67)
+      ..lineTo(90, 67)
+      ..lineTo(84, 83)
+      ..lineTo(102, 59)
+      ..lineTo(93, 59)
+      ..lineTo(100, 48)
       ..close();
     canvas.drawPath(bolt, Paint()..color = navy);
-    canvas.drawLine(const Offset(29,99), const Offset(29,107), stroke);
-    canvas.drawLine(const Offset(99,99), const Offset(99,107), stroke);
-    canvas.drawLine(const Offset(16,111), const Offset(112,111),
-      Paint()..color = const Color(0xFFD89A21)..strokeWidth = 5
-      ..strokeCap = StrokeCap.round);
+    canvas.drawLine(const Offset(29, 99), const Offset(29, 107), stroke);
+    canvas.drawLine(const Offset(99, 99), const Offset(99, 107), stroke);
+    canvas.drawLine(
+      const Offset(16, 111),
+      const Offset(112, 111),
+      Paint()
+        ..color = const Color(0xFFD89A21)
+        ..strokeWidth = 5
+        ..strokeCap = StrokeCap.round,
+    );
     canvas.restore();
   }
 
@@ -129,8 +177,13 @@ enum _LoginStep { accounts, identifier, secret }
 /// Presentation only: a card is not an authenticated session. Every submit
 /// goes through the existing server-backed authorization path.
 class LegacyLoginScreen extends StatefulWidget {
-  const LegacyLoginScreen({required this.store, required this.busy,
-    required this.onSubmit, this.errorMessage, super.key});
+  const LegacyLoginScreen({
+    required this.store,
+    required this.busy,
+    required this.onSubmit,
+    this.errorMessage,
+    super.key,
+  });
   final RememberedLoginStore store;
   final bool busy;
   final Future<void> Function(String identifier, String secret) onSubmit;
@@ -173,8 +226,11 @@ class _LegacyLoginScreenState extends State<LegacyLoginScreen> {
   void _changeStep(_LoginStep step, [RememberedLogin? card]) {
     FocusScope.of(context).unfocus();
     setState(() {
-      _step = step; _selected = card; _localError = null;
-      _submitted = false; _showSecret = false;
+      _step = step;
+      _selected = card;
+      _localError = null;
+      _submitted = false;
+      _showSecret = false;
       _identifier.text = card?.identifier ?? '';
       _secret.clear();
     });
@@ -189,7 +245,8 @@ class _LegacyLoginScreenState extends State<LegacyLoginScreen> {
         return;
       }
       setState(() {
-        _localError = null; _step = _LoginStep.secret;
+        _localError = null;
+        _step = _LoginStep.secret;
       });
       return;
     }
@@ -200,24 +257,30 @@ class _LegacyLoginScreenState extends State<LegacyLoginScreen> {
     }
     _secret.clear();
     FocusScope.of(context).unfocus();
-    setState(() { _localError = null; _submitted = true; });
+    setState(() {
+      _localError = null;
+      _submitted = true;
+    });
     await widget.onSubmit(id, password);
   }
 
-  InputDecoration _decoration(String hint, {Widget? suffix}) =>
-    InputDecoration(
-      hintText: hint, hintStyle: const TextStyle(color: Color(0xFF64748B)),
-      filled: true, fillColor: const Color(0xFF111F33),
-      suffixIcon: suffix,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: Color(0xFF334155))),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: Color(0xFF3B82F6))),
-    );
+  InputDecoration _decoration(String hint, {Widget? suffix}) => InputDecoration(
+    hintText: hint,
+    hintStyle: const TextStyle(color: Color(0xFF64748B)),
+    filled: true,
+    fillColor: const Color(0xFF111F33),
+    suffixIcon: suffix,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16),
+      borderSide: const BorderSide(color: Color(0xFF334155)),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16),
+      borderSide: const BorderSide(color: Color(0xFF3B82F6)),
+    ),
+  );
 
   Widget _button(String title, VoidCallback action) => SizedBox(
     width: double.infinity,
@@ -227,11 +290,19 @@ class _LegacyLoginScreenState extends State<LegacyLoginScreen> {
         foregroundColor: Colors.white,
         minimumSize: const Size(0, 52),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+      ),
       onPressed: widget.busy ? null : action,
-      child: widget.busy ? const SizedBox(width: 22, height: 22,
-        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-        : Text(title),
+      child: widget.busy
+          ? const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
+            )
+          : Text(title),
     ),
   );
 
@@ -243,10 +314,13 @@ class _LegacyLoginScreenState extends State<LegacyLoginScreen> {
       child: Scaffold(
         backgroundColor: const Color(0xFF030A14),
         body: DecoratedBox(
-          decoration: const BoxDecoration(gradient: RadialGradient(
-            center: Alignment(-1.1, -1.1), radius: 1.5,
-            colors: [Color(0xFF102C56), Color(0xFF030A14)],
-          )),
+          decoration: const BoxDecoration(
+            gradient: RadialGradient(
+              center: Alignment(-1.1, -1.1),
+              radius: 1.5,
+              colors: [Color(0xFF102C56), Color(0xFF030A14)],
+            ),
+          ),
           child: SafeArea(
             child: Center(
               child: ConstrainedBox(
@@ -256,40 +330,74 @@ class _LegacyLoginScreenState extends State<LegacyLoginScreen> {
                   children: [
                     const Center(child: MoldatkMark()),
                     const SizedBox(height: 12),
-                    const Text('مولدتك', textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 32, fontWeight: FontWeight.w900)),
-                    const Text('إدارة أسهل .. لحياة أريح',
+                    const Text(
+                      'مولدتك',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: muted)),
+                      style: TextStyle(
+                        fontSize: 32,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const Text(
+                      'إدارة أسهل .. لحياة أريح',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: muted),
+                    ),
                     const SizedBox(height: 36),
                     if (_step == _LoginStep.accounts) ...[
-                      const Text('اختر حسابك', textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 30, fontWeight: FontWeight.w900)),
+                      const Text(
+                        'اختر حسابك',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 30,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
                       const SizedBox(height: 8),
-                      const Text('اضغط على البطاقة لتسجيل الدخول بسرعة',
-                        textAlign: TextAlign.center, style: TextStyle(color: muted)),
+                      const Text(
+                        'اضغط على البطاقة لتسجيل الدخول بسرعة',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: muted),
+                      ),
                       const SizedBox(height: 24),
                       for (final card in _cards) ...[
                         Card(
                           color: const Color(0xFF0D192A),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(26),
-                            side: const BorderSide(color: Color(0xFF334155))),
+                            side: const BorderSide(color: Color(0xFF334155)),
+                          ),
                           child: ListTile(
                             contentPadding: const EdgeInsets.all(14),
                             leading: Container(
-                              width: 56, height: 56,
+                              width: 56,
+                              height: 56,
                               decoration: BoxDecoration(
                                 color: const Color(0xFF162943),
-                                borderRadius: BorderRadius.circular(16)),
-                              child: Icon(card.role == 'جابي' ? Icons.person_outline
-                                : Icons.factory_outlined, color: blue, size: 32)),
-                            title: Text(card.name,
-                              style: const TextStyle(fontWeight: FontWeight.w900)),
-                            subtitle: Text(card.role, style: const TextStyle(color: blue)),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Icon(
+                                card.role == 'جابي'
+                                    ? Icons.person_outline
+                                    : Icons.factory_outlined,
+                                color: blue,
+                                size: 32,
+                              ),
+                            ),
+                            title: Text(
+                              card.name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            subtitle: Text(
+                              card.role,
+                              style: const TextStyle(color: blue),
+                            ),
                             trailing: const Icon(Icons.chevron_left),
-                            onTap: widget.busy ? null :
-                              () => _changeStep(_LoginStep.secret, card),
+                            onTap: widget.busy
+                                ? null
+                                : () => _changeStep(_LoginStep.secret, card),
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -301,85 +409,155 @@ class _LegacyLoginScreenState extends State<LegacyLoginScreen> {
                           minimumSize: const Size(0, 56),
                           side: const BorderSide(color: Color(0xFF345B95)),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(24))),
-                        onPressed: widget.busy ? null :
-                          () => _changeStep(_LoginStep.identifier),
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                        ),
+                        onPressed: widget.busy
+                            ? null
+                            : () => _changeStep(_LoginStep.identifier),
                         icon: const Icon(Icons.add),
-                        label: const Text('إضافة حساب آخر',
-                          style: TextStyle(fontWeight: FontWeight.w900)),
+                        label: const Text(
+                          'إضافة حساب آخر',
+                          style: TextStyle(fontWeight: FontWeight.w900),
+                        ),
                       ),
                       if (_cards.isEmpty) ...[
                         const SizedBox(height: 16),
-                        const Text('أضف حسابك مرة واحدة، وبعدها يظهر هنا للدخول السريع.',
+                        const Text(
+                          'أضف حسابك مرة واحدة، وبعدها يظهر هنا للدخول السريع.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: muted, fontSize: 12)),
+                          style: TextStyle(color: muted, fontSize: 12),
+                        ),
                       ],
                     ] else ...[
-                      Align(alignment: AlignmentDirectional.centerStart,
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
                         child: TextButton.icon(
-                          onPressed: widget.busy ? null :
-                            () => _changeStep(_LoginStep.accounts),
+                          onPressed: widget.busy
+                              ? null
+                              : () => _changeStep(_LoginStep.accounts),
                           icon: const Icon(Icons.arrow_forward, color: blue),
-                          label: const Text('الحسابات', style: TextStyle(color: blue)))),
+                          label: const Text(
+                            'الحسابات',
+                            style: TextStyle(color: blue),
+                          ),
+                        ),
+                      ),
                       Container(
                         padding: const EdgeInsets.all(22),
                         decoration: BoxDecoration(
                           color: const Color(0xFF0C1728),
                           borderRadius: BorderRadius.circular(30),
-                          border: Border.all(color: const Color(0xFF334155))),
-                        child: Column(children: [
-                          Container(width: 56, height: 56,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF142D57),
-                              borderRadius: BorderRadius.circular(16)),
-                            child: Icon(_step == _LoginStep.identifier ?
-                              Icons.smartphone : Icons.lock_outline, color: blue)),
-                          const SizedBox(height: 14),
-                          Text(_selected?.name ?? (_step == _LoginStep.identifier ?
-                            'إضافة حساب جديد' : 'تأكيد الحساب'),
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900)),
-                          const SizedBox(height: 8),
-                          Text(_step == _LoginStep.identifier ?
-                            'أدخل رقم الهاتف أو البريد الإلكتروني' :
-                            'أدخل رمز الحساب للمتابعة',
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: muted, fontSize: 12)),
-                          const SizedBox(height: 20),
-                          if (error != null) ...[
-                            Text(error, textAlign: TextAlign.center,
-                              style: const TextStyle(color: Color(0xFFFDA4AF))),
-                            const SizedBox(height: 12),
+                          border: Border.all(color: const Color(0xFF334155)),
+                        ),
+                        child: Column(
+                          children: [
+                            Container(
+                              width: 56,
+                              height: 56,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF142D57),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Icon(
+                                _step == _LoginStep.identifier
+                                    ? Icons.smartphone
+                                    : Icons.lock_outline,
+                                color: blue,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              _selected?.name ??
+                                  (_step == _LoginStep.identifier
+                                      ? 'إضافة حساب جديد'
+                                      : 'تأكيد الحساب'),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 21,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              _step == _LoginStep.identifier
+                                  ? 'أدخل رقم الهاتف أو البريد الإلكتروني'
+                                  : 'أدخل رمز الحساب للمتابعة',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: muted,
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            if (error != null) ...[
+                              Text(
+                                error,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Color(0xFFFDA4AF),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+                            if (_step == _LoginStep.identifier)
+                              TextField(
+                                controller: _identifier,
+                                enabled: !widget.busy,
+                                autocorrect: false,
+                                textAlign: TextAlign.center,
+                                keyboardType: TextInputType.emailAddress,
+                                decoration: _decoration(
+                                  'رقم الهاتف أو البريد الإلكتروني',
+                                ),
+                                onSubmitted: (_) => _next(),
+                              )
+                            else
+                              TextField(
+                                controller: _secret,
+                                enabled: !widget.busy,
+                                textAlign: TextAlign.center,
+                                obscureText: !_showSecret,
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                decoration: _decoration(
+                                  'رمز الحساب أو كلمة المرور',
+                                  suffix: IconButton(
+                                    onPressed: () => setState(
+                                      () => _showSecret = !_showSecret,
+                                    ),
+                                    icon: Icon(
+                                      _showSecret
+                                          ? Icons.visibility_off
+                                          : Icons.visibility,
+                                    ),
+                                  ),
+                                ),
+                                onSubmitted: (_) => _next(),
+                              ),
+                            const SizedBox(height: 16),
+                            _button(
+                              _step == _LoginStep.identifier
+                                  ? 'متابعة'
+                                  : 'تسجيل الدخول',
+                              _next,
+                            ),
                           ],
-                          if (_step == _LoginStep.identifier)
-                            TextField(controller: _identifier, enabled: !widget.busy,
-                              autocorrect: false, textAlign: TextAlign.center,
-                              keyboardType: TextInputType.emailAddress,
-                              decoration: _decoration('رقم الهاتف أو البريد الإلكتروني'),
-                              onSubmitted: (_) => _next())
-                          else
-                            TextField(controller: _secret, enabled: !widget.busy,
-                              textAlign: TextAlign.center, obscureText: !_showSecret,
-                              autocorrect: false, enableSuggestions: false,
-                              decoration: _decoration('رمز الحساب أو كلمة المرور',
-                                suffix: IconButton(
-                                  onPressed: () => setState(() => _showSecret = !_showSecret),
-                                  icon: Icon(_showSecret ? Icons.visibility_off : Icons.visibility))),
-                              onSubmitted: (_) => _next()),
-                          const SizedBox(height: 16),
-                          _button(_step == _LoginStep.identifier ?
-                            'متابعة' : 'تسجيل الدخول', _next),
-                        ]),
+                        ),
                       ),
                     ],
                     const SizedBox(height: 40),
-                    const Text('دخول آمن • لا يتم حفظ كلمة المرور أو رمز الحساب',
+                    const Text(
+                      'دخول آمن • لا يتم حفظ كلمة المرور أو رمز الحساب',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: muted, fontSize: 11)),
+                      style: TextStyle(color: muted, fontSize: 11),
+                    ),
                     const SizedBox(height: 10),
-                    const Text('معاينة القراءة فقط — تتطلب اتصالاً بالخادم',
+                    const Text(
+                      'معاينة القراءة فقط — تتطلب اتصالاً بالخادم',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: muted, fontSize: 11)),
+                      style: TextStyle(color: muted, fontSize: 11),
+                    ),
                   ],
                 ),
               ),

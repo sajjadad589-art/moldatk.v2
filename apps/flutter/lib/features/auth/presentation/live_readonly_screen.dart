@@ -34,7 +34,10 @@ class _LiveReadOnlyScreenState extends State<LiveReadOnlyScreen>
       throw StateError('Read-only configuration required');
     }
     _gateway = StagingSessionGateway(widget.config);
-    _cards = RememberedLoginStore(Uri.parse(widget.config.url).host, const PlatformSecretStorage());
+    _cards = RememberedLoginStore(
+      Uri.parse(widget.config.url).host,
+      const PlatformSecretStorage(),
+    );
     _session = SessionController(_gateway);
     _session.addListener(_changed);
     WidgetsBinding.instance.addObserver(this);
@@ -108,8 +111,12 @@ class _LiveReadOnlyScreenState extends State<LiveReadOnlyScreen>
   Widget build(BuildContext context) {
     final account = _session.account;
     if (!_session.hasSession) {
-      return LegacyLoginScreen(store: _cards, busy: _session.busy,
-        onSubmit: _signIn, errorMessage: _message);
+      return LegacyLoginScreen(
+        store: _cards,
+        busy: _session.busy,
+        onSubmit: _signIn,
+        errorMessage: _message,
+      );
     }
     final page = _page;
     final needle = _search.trim().toLowerCase();
