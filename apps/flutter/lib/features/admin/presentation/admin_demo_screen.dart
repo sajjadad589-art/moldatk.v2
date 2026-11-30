@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../domain/platform_admin_account.dart';
+import '../domain/admin_generator_summary.dart';
+import 'admin_generator_list.dart';
 
 /// Synthetic development preview. No API, token, or mutation is available.
 class AdminDemoScreen extends StatefulWidget {
@@ -107,24 +109,28 @@ class _AdminDemoScreenState extends State<AdminDemoScreen> {
                     ),
                   ),
                 )
-            else if (_selected == 1) ...[
-              const Text('حسابات افتراضية — لا يمكن تعديلها'),
-              for (final (name, state) in const [
-                ('مولدة تجريبية 1', 'فعال'),
-                ('مولدة تجريبية 2', 'منتهي'),
-                ('مولدة تجريبية 3', 'موقوف'),
-              ])
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.business_outlined),
-                    title: Text(name),
-                    subtitle: Text(state),
-                  ),
-                ),
-              Text('صلاحية التفعيل: ${account.canActivate ? 'نعم' : 'لا'}'),
-              Text('صلاحية التعديل: ${account.canEdit ? 'نعم' : 'لا'}'),
-              Text('صلاحية الإنشاء: ${account.canCreateGenerator ? 'نعم' : 'لا'}'),
-            ] else
+            else if (_selected == 1)
+              AdminGeneratorList(
+                account: account,
+                generators: [
+                  for (final (id, name, area, state, count) in const [
+                    ('g1', 'مولدة تجريبية 1', 'المنطقة الأولى', AdminGeneratorStatus.active, 420),
+                    ('g2', 'مولدة تجريبية 2', 'المنطقة الثانية', AdminGeneratorStatus.expired, 160),
+                    ('g3', 'مولدة تجريبية 3', 'المنطقة الثالثة', AdminGeneratorStatus.suspended, 85),
+                  ])
+                    AdminGeneratorSummary(
+                      id: id,
+                      name: name,
+                      owner: 'صاحب حساب افتراضي',
+                      area: area,
+                      phone: '—',
+                      subscribers: count,
+                      status: state,
+                      endsAt: DateTime.utc(2026, 12, 15),
+                    ),
+                ],
+              )
+            else
               Card(
                 child: ListTile(
                   title: Text(tabs[_selected].$1),
