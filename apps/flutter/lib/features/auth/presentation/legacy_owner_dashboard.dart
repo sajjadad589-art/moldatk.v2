@@ -139,11 +139,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
             ),
             const SizedBox(width: 6),
             const Expanded(
-              child: _Metric(
-                label: 'خصومات الشهر',
-                value: '—',
-                color: gold,
-              ),
+              child: _Metric(label: 'خصومات الشهر', value: '—', color: gold),
             ),
           ],
         ),
@@ -339,10 +335,7 @@ class _BalanceTile extends StatelessWidget {
                   ),
                   Text(
                     detail,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 10,
-                    ),
+                    style: const TextStyle(color: Colors.white70, fontSize: 10),
                   ),
                 ],
               ),

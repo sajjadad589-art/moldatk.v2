@@ -81,7 +81,10 @@ void main() {
     expect(submissions, [
       ['owner@example.test', 'test-password'],
     ]);
-    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '');
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      '',
+    );
     expect(storage.values.values.join(), isNot(contains('test-password')));
   });
 }
