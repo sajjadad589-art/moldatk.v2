@@ -148,7 +148,8 @@ class _SubscribersScreenState extends State<SubscribersScreen> {
       if (key != null) lines[key] = item.lineName ?? 'كابينة غير مسماة';
     }
     final visible = _items.where((item) {
-      final matchesSearch = query.isEmpty ||
+      final matchesSearch =
+          query.isEmpty ||
           item.name.toLowerCase().contains(query) ||
           item.code.toLowerCase().contains(query) ||
           item.phone.contains(query) ||
@@ -167,9 +168,9 @@ class _SubscribersScreenState extends State<SubscribersScreen> {
             Expanded(
               child: Text(
                 'المشتركون',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w900,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
               ),
             ),
             IconButton(
@@ -198,9 +199,7 @@ class _SubscribersScreenState extends State<SubscribersScreen> {
                   ),
             filled: true,
             fillColor: surface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
           ),
         ),
         const SizedBox(height: 8),
@@ -243,7 +242,8 @@ class _SubscribersScreenState extends State<SubscribersScreen> {
                       '${filter.value} (${_items.where((item) => _matchesStatus(item, filter.key)).length})',
                     ),
                     selected: _status == filter.key,
-                    onSelected: _billing != null ||
+                    onSelected:
+                        _billing != null ||
                             filter.key == 'all' ||
                             filter.key == 'free'
                         ? (_) => setState(() => _status = filter.key)

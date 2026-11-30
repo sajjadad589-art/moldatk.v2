@@ -242,22 +242,21 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
       return Column(
         children: [
           const Text('تعذر قراءة تفاصيل المشترك.'),
-          OutlinedButton(
-            onPressed: _load,
-            child: const Text('إعادة المحاولة'),
-          ),
+          OutlinedButton(onPressed: _load, child: const Text('إعادة المحاولة')),
         ],
       );
     }
     if (detail == null) return const LinearProgressIndicator();
     final sub = detail.subscriber;
-    final canPreviewPayment = widget.account != null &&
+    final canPreviewPayment =
+        widget.account != null &&
         detail.activeMonth != null &&
         detail.updatedAt != null &&
         detail.syncEpoch != null &&
         !detail.hasMore &&
         detail.amountDue > 0;
-    final canPreviewProfile = widget.account != null &&
+    final canPreviewProfile =
+        widget.account != null &&
         detail.updatedAt != null &&
         detail.syncEpoch != null;
     return Column(
@@ -266,9 +265,9 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
         Text(
           'ملف المشترك',
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w900,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w900),
         ),
         const SizedBox(height: 12),
         Card(

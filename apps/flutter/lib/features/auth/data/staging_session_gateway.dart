@@ -487,7 +487,9 @@ class StagingSessionGateway implements SessionGateway {
     return result;
   }
 
-  Future<MonthlyReport?> readActiveMonthlyReport(OperatorAccount account) async {
+  Future<MonthlyReport?> readActiveMonthlyReport(
+    OperatorAccount account,
+  ) async {
     final client = _client;
     if (client == null ||
         account.role != OperatorRole.owner ||
