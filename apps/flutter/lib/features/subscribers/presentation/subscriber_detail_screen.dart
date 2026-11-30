@@ -16,6 +16,8 @@ class SubscriberDetailScreen extends StatefulWidget {
     required this.load,
     this.account,
     this.onCollect,
+    this.onReverse,
+    this.reversalEnabled = false,
     this.onSaveProfile,
     this.onMove,
     this.loadLineOptions,
@@ -31,6 +33,8 @@ class SubscriberDetailScreen extends StatefulWidget {
   final Future<SubscriberDetail> Function() load;
   final OperatorAccount? account;
   final Future<void> Function(PaymentCommand)? onCollect;
+  final Future<void> Function(String)? onReverse;
+  final bool reversalEnabled;
   final bool paymentEnabled;
   final bool profileEnabled;
   final bool lineEnabled;
@@ -378,6 +382,21 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
             onCollect: widget.onCollect,
             enabled: widget.paymentEnabled && !_moving,
           ),
+        if (widget.onReverse != null &&
+            detail.activeMonth != null &&
+            (detail.paymentStatus == 'paid' ||
+                detail.paymentStatus == 'partial'))
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFBE123C),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: widget.reversalEnabled && !_moving
+                ? () => widget.onReverse!(sub.id)
+                : null,
+            icon: const Icon(Icons.undo),
+            label: const Text('إلغاء التسديد'),
+          ),
         if (detail.activeMonth == null)
           const Text('لا توجد تسعيرة فعالة مؤكدة.'),
         if (widget.onCollect == null)
@@ -419,8 +438,37 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
                     'المبلغ: ${_money(invoice.total)}\n'
                     'المسدد: ${_money(invoice.paid)}',
                   ),
-                  trailing: Text(_money(invoice.remaining)),
+                  trailing: const Icon(Icons.chevron_left),
                   isThreeLine: true,
+                  onTap: () => showDialog<void>(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: Text('فاتورة ${invoice.month}'),
+                      content: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(sub.name),
+                            Text('رقم الفاتورة: ${invoice.id}'),
+                            Text('الحالة: ${_status(invoice.status)}'),
+                            const Divider(),
+                            Text('الإجمالي: ${_money(invoice.total)}'),
+                            Text('المسدد: ${_money(invoice.paid)}'),
+                            Text('المتبقي: ${_money(invoice.remaining)}'),
+                            const SizedBox(height: 12),
+                            const Text('عرض الفاتورة المسجلة — ليس وصل قبض جديداً.'),
+                          ],
+                        ),
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('إغلاق'),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               if (detail.hasMore)
                 const Padding(

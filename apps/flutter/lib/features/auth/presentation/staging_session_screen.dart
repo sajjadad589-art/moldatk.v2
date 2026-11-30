@@ -1578,8 +1578,15 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _session.account?.userId == account.userId &&
       _session.account?.generatorId == account.generatorId;
 
-  Future<void> _runReversal({required bool retry}) async {
-    if (!_canReverse) return;
+  Future<void> _runReversal({
+    required bool retry,
+    String? expectedSubscriberId,
+  }) async {
+    if (!_canReverse || (retry && expectedSubscriberId != null)) return;
+    if (expectedSubscriberId != null &&
+        _selectedSubscriberId != expectedSubscriberId) {
+      return;
+    }
     final account = _session.account!;
     setState(() {
       _paymentBusy = true;
@@ -1630,6 +1637,10 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
           );
           if (original == null) {
             throw StateError('Receipt unavailable on this device');
+          }
+          if (expectedSubscriberId != null &&
+              original.payload['subscriberId'] != expectedSubscriberId) {
+            throw StateError('Receipt belongs to another subscriber');
           }
           final status = await _gateway.lookupPayment(verified, original);
           final detail = await _gateway.readSubscriberDetail(
@@ -2018,6 +2029,14 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                     ? () => _session.readAuthorized(_gateway.readDraftOptions)
                     : null,
                 onCollect: StagingPaymentRpc.enabled ? _collectPayment : null,
+                onReverse: StagingPaymentRpc.enabled &&
+                        StagingPaymentRpc.reversalEnabled
+                    ? (id) => _runReversal(
+                        retry: false,
+                        expectedSubscriberId: id,
+                      )
+                    : null,
+                reversalEnabled: _canReverse,
                 paymentEnabled: !StagingPaymentRpc.enabled || _canStartPayment,
                 onSaveProfile: StagingPaymentRpc.profileEnabled
                     ? _saveProfile
