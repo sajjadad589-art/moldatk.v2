@@ -1,0 +1,368 @@
+import 'package:flutter/material.dart';
+
+import '../../reports/domain/monthly_report.dart';
+
+/// Shared native presentation. Missing values are never displayed as zero.
+class LegacyOwnerDashboard extends StatelessWidget {
+  const LegacyOwnerDashboard({
+    required this.report,
+    required this.balance,
+    required this.onSubscribers,
+    required this.onRefresh,
+    required this.onCashbox,
+    required this.onAdd,
+    required this.onPricing,
+    super.key,
+  });
+
+  final MonthlyReport? report;
+  final int? balance;
+  final VoidCallback? onSubscribers;
+  final VoidCallback? onRefresh;
+  final VoidCallback? onCashbox;
+  final VoidCallback? onAdd;
+  final VoidCallback? onPricing;
+
+  static const navy = Color(0xFF0B1F3B);
+  static const gold = Color(0xFFF2B544);
+  static const green = Color(0xFF10B981);
+  static const red = Color(0xFFF43F5E);
+
+  static String number(int? value) {
+    if (value == null) return '—';
+    return value.toString().replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (_) => ',',
+    );
+  }
+
+  static String money(int? value) =>
+      value == null ? '—' : '${number(value)} د.ع';
+
+  @override
+  Widget build(BuildContext context) {
+    final data = report;
+    final unpaid = data == null ? null : data.partialCount + data.unpaidCount;
+    final total = data == null ? null : data.paidCount + unpaid!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: navy),
+                onPressed: onAdd,
+                icon: const Icon(Icons.add),
+                label: const Text('إضافة مشترك جديد'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: onPricing,
+                icon: const Icon(Icons.price_change_outlined),
+                label: const Text('تسعيرة الأمبير'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'حالة تسديد المشتركين',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            IconButton(
+              onPressed: onRefresh,
+              tooltip: 'تحديث الإحصائيات',
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+        Text(
+          data == null
+              ? 'لم تُقرأ الحسابات من السيرفر بعد'
+              : 'إجمالي ${number(total)} مشترك — ${data.month}',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: _PaymentRing(
+                title: 'المسددين',
+                count: data?.paidCount,
+                total: total,
+                amount: data?.paid,
+                amountLabel: 'المبلغ المسدد للشهر',
+                color: green,
+                icon: Icons.check_circle_outline,
+                onTap: onSubscribers,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _PaymentRing(
+                title: 'غير المسددين',
+                count: unpaid,
+                total: total,
+                amount: data?.outstanding,
+                amountLabel: 'المبلغ غير المسدد',
+                color: red,
+                icon: Icons.error_outline,
+                onTap: onSubscribers,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _Metric(
+                label: 'الديون المحمولة',
+                value: money(data?.carriedDebt),
+                color: red,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: _Metric(
+                label: 'الأمبيرات المسجلة',
+                value: data == null ? '—' : '${number(data.amperes)} A',
+                color: Colors.blue,
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Expanded(
+              child: _Metric(
+                label: 'خصومات الشهر',
+                value: '—',
+                color: gold,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _BalanceTile(
+          label: 'القاصة',
+          detail: 'الرصيد المؤكد بعد آخر تصفير',
+          value: money(balance),
+          icon: Icons.account_balance_wallet_outlined,
+          colors: const [Color(0xFF059669), Color(0xFF0F172A)],
+          onTap: onCashbox,
+        ),
+        const SizedBox(height: 10),
+        _BalanceTile(
+          label: 'المبلغ الكلي لهذا الشهر',
+          detail: 'بدون الديون السابقة',
+          value: money(data?.charges),
+          icon: Icons.monetization_on_outlined,
+          colors: const [navy, Color(0xFF142A45)],
+        ),
+      ],
+    );
+  }
+}
+
+class _PaymentRing extends StatelessWidget {
+  const _PaymentRing({
+    required this.title,
+    required this.count,
+    required this.total,
+    required this.amount,
+    required this.amountLabel,
+    required this.color,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String title;
+  final int? count;
+  final int? total;
+  final int? amount;
+  final String amountLabel;
+  final Color color;
+  final IconData icon;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = count == null || total == null || total == 0
+        ? 0.0
+        : count! / total!;
+    return Card(
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: color.withValues(alpha: 0.3)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            children: [
+              Icon(icon, color: color, size: 19),
+              Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: 92,
+                height: 92,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    SizedBox.expand(
+                      child: CircularProgressIndicator(
+                        value: progress,
+                        strokeWidth: 9,
+                        strokeCap: StrokeCap.round,
+                        color: color,
+                        backgroundColor: color.withValues(alpha: 0.12),
+                      ),
+                    ),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          LegacyOwnerDashboard.number(count),
+                          style: TextStyle(
+                            color: color,
+                            fontSize: 25,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const Text('مشترك', style: TextStyle(fontSize: 11)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 24),
+              Text(amountLabel, style: const TextStyle(fontSize: 10)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  LegacyOwnerDashboard.money(amount),
+                  style: TextStyle(color: color, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Metric extends StatelessWidget {
+  const _Metric({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final String value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: EdgeInsets.zero,
+    child: Padding(
+      padding: const EdgeInsets.all(8),
+      child: Column(
+        children: [
+          Text(label, textAlign: TextAlign.center, maxLines: 2),
+          const SizedBox(height: 6),
+          FittedBox(
+            child: Text(
+              value,
+              style: TextStyle(color: color, fontWeight: FontWeight.w900),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _BalanceTile extends StatelessWidget {
+  const _BalanceTile({
+    required this.label,
+    required this.detail,
+    required this.value,
+    required this.icon,
+    required this.colors,
+    this.onTap,
+  });
+
+  final String label;
+  final String detail;
+  final String value;
+  final IconData icon;
+  final List<Color> colors;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Colors.transparent,
+    borderRadius: BorderRadius.circular(24),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(24),
+      child: Ink(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: colors),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: const Color(0xFFF2B544), size: 29),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  Text(
+                    detail,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  value,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 19,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}

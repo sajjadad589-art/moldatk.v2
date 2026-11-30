@@ -9,6 +9,7 @@ import '../../cashbox/domain/cashbox_reset_coordinator.dart';
 import '../../cashbox/data/pending_cashbox_reset_store.dart';
 import '../../reports/domain/monthly_report.dart';
 import 'operations_dashboard.dart';
+import 'legacy_owner_dashboard.dart';
 import 'generator_settings_overview.dart';
 import '../../settings/domain/line_settings_command.dart';
 import '../../settings/domain/month_activation_command.dart';
@@ -91,6 +92,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   CachedSubscriberSnapshot? _historicalSnapshot;
   CashboxSnapshot? _cashbox;
   MonthlyReport? _monthlyReport;
+  MonthlyReport? _dashboardReport;
+  int? _dashboardBalance;
   SubscriberDraftContext? _settingsOverview;
   static const _cacheEnabled = bool.fromEnvironment(
     'ENABLE_STAGING_LOCAL_CACHE',
@@ -215,6 +218,52 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     });
   }
 
+  Future<void> _refreshDashboard() async {
+    final account = _session.account;
+    if (account == null ||
+        account.role != OperatorRole.owner ||
+        !_foreground ||
+        _session.busy ||
+        _paymentBusy) {
+      return;
+    }
+    setState(() {
+      _paymentBusy = true;
+      _dashboardReport = null;
+      _dashboardBalance = null;
+      _paymentMessage = null;
+    });
+    MonthlyReport? report;
+    int? balance;
+    try {
+      final now = DateTime.now().toUtc().add(const Duration(hours: 3));
+      final month = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+      report = await _session.readAuthorized(
+        (verified) => _gateway.readMonthlyReport(verified, month),
+      );
+      if (_sameVisibleOwner(account)) {
+        final cashbox = await _session.readAuthorized(_gateway.readCashbox);
+        balance = cashbox.balance;
+      }
+    } catch (_) {
+      report = null;
+      balance = null;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _paymentBusy = false;
+          if (_sameVisibleOwner(account)) {
+            _dashboardReport = report;
+            _dashboardBalance = balance;
+            if (report == null) {
+              _paymentMessage = 'الحسابات الشهرية غير متاحة أو غير مؤكدة.';
+            }
+          }
+        });
+      }
+    }
+  }
+
   void _changed() {
     if (!mounted) return;
     setState(() {
@@ -223,6 +272,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
           _session.phase != SessionPhase.checking) {
         _cashbox = null;
         _monthlyReport = null;
+        _dashboardReport = null;
+        _dashboardBalance = null;
         _settingsOverview = null;
         _historicalSnapshot = null;
         _showSubscribers = false;
@@ -247,6 +298,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentMessage = null;
       _cashbox = null;
       _monthlyReport = null;
+      _dashboardReport = null;
+      _dashboardBalance = null;
       _historicalSnapshot = null;
       _settingsOverview = null;
       _showSubscribers = false;
@@ -342,6 +395,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _settingsOverview = null;
       _cashbox = null;
       _monthlyReport = null;
+      _dashboardReport = null;
+      _dashboardBalance = null;
       _historicalSnapshot = null;
       _showSubscribers = false;
       _selectedSubscriberId = null;
@@ -467,6 +522,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentMessage = null;
       _cashbox = null;
       _monthlyReport = null;
+      _dashboardReport = null;
+      _dashboardBalance = null;
       _historicalSnapshot = null;
       _settingsOverview = null;
       _showSubscribers = false;
@@ -584,6 +641,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentMessage = null;
       _cashbox = null;
       _monthlyReport = null;
+      _dashboardReport = null;
+      _dashboardBalance = null;
       _historicalSnapshot = null;
       _showSubscribers = false;
       _selectedSubscriberId = null;
@@ -700,6 +759,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentMessage = null;
       _cashbox = null;
       _monthlyReport = null;
+      _dashboardReport = null;
+      _dashboardBalance = null;
       _historicalSnapshot = null;
       _selectedSubscriberId = null;
       _showSubscribers = false;
@@ -743,6 +804,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentMessage = null;
       _cashbox = null;
       _monthlyReport = null;
+      _dashboardReport = null;
+      _dashboardBalance = null;
       _historicalSnapshot = null;
       _settingsOverview = null;
     });
@@ -833,6 +896,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentMessage = null;
       _cashbox = null;
       _monthlyReport = null;
+      _dashboardReport = null;
+      _dashboardBalance = null;
       _historicalSnapshot = null;
       _showSubscribers = false;
       _selectedSubscriberId = null;
@@ -933,6 +998,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentBusy = true;
       _cashbox = null;
       _monthlyReport = null;
+      _dashboardReport = null;
+      _dashboardBalance = null;
       _historicalSnapshot = null;
       _paymentMessage = null;
       _selectedSubscriberId = null;
@@ -997,6 +1064,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentMessage = null;
       _cashbox = null;
       _monthlyReport = null;
+      _dashboardReport = null;
+      _dashboardBalance = null;
     });
     String? message;
     try {
@@ -1071,6 +1140,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentMessage = null;
       _cashbox = null;
       _monthlyReport = null;
+      _dashboardReport = null;
+      _dashboardBalance = null;
       _historicalSnapshot = null;
       _showSubscribers = false;
       _selectedSubscriberId = null;
@@ -1122,6 +1193,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentMessage = null;
       _cashbox = null;
       _monthlyReport = null;
+      _dashboardReport = null;
+      _dashboardBalance = null;
     });
     String message;
     try {
@@ -1173,6 +1246,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentMessage = null;
       _cashbox = null;
       _monthlyReport = null;
+      _dashboardReport = null;
+      _dashboardBalance = null;
     });
     String message;
     try {
@@ -1228,6 +1303,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentMessage = null;
       _cashbox = null;
       _monthlyReport = null;
+      _dashboardReport = null;
+      _dashboardBalance = null;
     });
     String message;
     try {
@@ -1274,6 +1351,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentMessage = null;
       _cashbox = null;
       _monthlyReport = null;
+      _dashboardReport = null;
+      _dashboardBalance = null;
       _historicalSnapshot = null;
     });
     String? message;
@@ -1349,6 +1428,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentMessage = null;
       _cashbox = null;
       _monthlyReport = null;
+      _dashboardReport = null;
+      _dashboardBalance = null;
     });
     String message;
     try {
@@ -1398,6 +1479,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentMessage = null;
       _cashbox = null;
       _monthlyReport = null;
+      _dashboardReport = null;
+      _dashboardBalance = null;
     });
     String? message;
     try {
@@ -1500,6 +1583,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentMessage = null;
       _cashbox = null;
       _monthlyReport = null;
+      _dashboardReport = null;
+      _dashboardBalance = null;
     });
     String? message;
     try {
@@ -1667,6 +1752,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         _foreground = false;
         _cashbox = null;
         _monthlyReport = null;
+        _dashboardReport = null;
+        _dashboardBalance = null;
         _settingsOverview = null;
         _historicalSnapshot = null;
         _showSubscribers = false;
@@ -1905,6 +1992,26 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                 ),
               ),
             ] else ...[
+              if (account.role == OperatorRole.owner) ...[
+                LegacyOwnerDashboard(
+                  report: _dashboardReport,
+                  balance: _dashboardBalance,
+                  onSubscribers: !_session.busy && !_paymentBusy
+                      ? () => setState(() => _showSubscribers = true)
+                      : null,
+                  onRefresh: !_session.busy && !_paymentBusy
+                      ? _refreshDashboard
+                      : null,
+                  onCashbox: !_session.busy && !_paymentBusy
+                      ? _openCashbox
+                      : null,
+                  onAdd: !_session.busy && !_paymentBusy ? _openDraft : null,
+                  onPricing: !_session.busy && !_paymentBusy
+                      ? _openSettingsOverview
+                      : null,
+                ),
+                const SizedBox(height: 16),
+              ],
               _operationsHome(account),
             ],
             TextButton(
