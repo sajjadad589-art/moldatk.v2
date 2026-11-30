@@ -26,6 +26,9 @@ void main() {
     final list = find.byType(Scrollable).first;
     await tester.scrollUntilVisible(amount, 150, scrollable: list);
     await tester.enterText(amount, '40000');
+    // Dismiss the iOS keyboard before scrolling the payment viewport.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
     final preview = find.text('معاينة التسديد');
     await tester.scrollUntilVisible(preview, 150, scrollable: list);
     await tester.tap(preview);
@@ -43,8 +46,12 @@ void main() {
     await tester.tap(find.byTooltip('إعادة بيانات المثال'));
     await tester.pumpAndSettle();
     expect(find.text('المتبقي: 80000 د.ع'), findsOneWidget);
-    await tester.pageBack();
+    // Material AppBar uses BackButton on iOS too, not a Cupertino bar.
+    final back = find.byType(BackButton).hitTestable();
+    expect(back, findsOneWidget);
+    await tester.tap(back);
     await tester.pumpAndSettle();
+    expect(find.text('تأسيس التطبيق'), findsOneWidget);
     final dashboard = find.text('معاينة الواجهة الرئيسية');
     await tester.ensureVisible(dashboard);
     await tester.tap(dashboard);
