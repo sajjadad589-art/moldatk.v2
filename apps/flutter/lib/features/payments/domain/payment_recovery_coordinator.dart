@@ -61,7 +61,11 @@ class PaymentRecoveryCoordinator {
     }
     return _session.readAuthorized((account) async {
       pending.assertAccount(account);
-      final verified = await _store.resolve(account, receipt);
+      final verified = await _store.resolve(
+        account,
+        receipt,
+        expectedCommand: pending,
+      );
       return PaymentRecoveryResult(state, receipt: verified);
     });
   }

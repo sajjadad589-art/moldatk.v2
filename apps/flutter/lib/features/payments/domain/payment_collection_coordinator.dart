@@ -99,7 +99,7 @@ class PaymentCollectionCoordinator {
                 jsonEncode(command.toRecoveryJson())) {
           throw StateError('Pending command changed before archive');
         }
-        return _store.resolve(account, reply);
+        return _store.resolve(account, reply, expectedCommand: command);
       });
     } catch (_) {
       throw const WriteOutcomeUnknown();

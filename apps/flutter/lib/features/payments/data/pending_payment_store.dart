@@ -125,10 +125,18 @@ class PendingPaymentStore {
   /// The original receipt is validated before clearing the recovery record.
   Future<VerifiedPaymentReceipt> resolve(
     OperatorAccount account,
-    Object? serverReceipt,
-  ) => _exclusive(() async {
+    Object? serverReceipt, {
+    PaymentCommand? expectedCommand,
+  }) => _exclusive(() async {
     final pending = await _read(account);
     if (pending == null) throw StateError('No pending payment');
+    if (expectedCommand != null) {
+      expectedCommand.assertAccount(account);
+      if (jsonEncode(pending.toRecoveryJson()) !=
+          jsonEncode(expectedCommand.toRecoveryJson())) {
+        throw StateError('Pending command changed before resolution');
+      }
+    }
     final receipt = VerifiedPaymentReceipt.decode(
       serverReceipt,
       command: pending,

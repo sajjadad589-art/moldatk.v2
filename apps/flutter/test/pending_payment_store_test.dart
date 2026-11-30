@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moldatk_flutter/features/auth/domain/operator_account.dart';
 import 'package:moldatk_flutter/features/payments/data/pending_payment_store.dart';
+import 'package:moldatk_flutter/features/payments/domain/payment_command.dart';
 
 import 'payment_command_test.dart' as fixture;
 import 'secure_session_store_test.dart' as storage_fixture;
@@ -82,6 +83,41 @@ void main() {
       expect(storage.values[key], '{bad');
     },
   );
+
+  test('resolution rejects a changed command with the same request id', () async {
+    final store = PendingPaymentStore(
+      storage_fixture.config('abcdefghijklmnopqrst'),
+      storage_fixture.MemoryStorage(),
+    );
+    final original = fixture.command();
+    final changed = PaymentCommand.restore({
+      ...original.toRecoveryJson(),
+      'epoch': original.epoch + 1,
+    }, account: fixture.owner);
+    await store.stage(fixture.owner, changed);
+    await expectLater(
+      store.resolve(
+        fixture.owner,
+        fixture.response(original),
+        expectedCommand: original,
+      ),
+      throwsStateError,
+    );
+    expect((await store.load(fixture.owner))?.epoch, changed.epoch);
+    expect(
+      await store.readArchivedCommand(
+        fixture.owner,
+        original.payload['requestId'] as String,
+      ),
+      isNull,
+    );
+    await store.resolve(
+      fixture.owner,
+      fixture.response(changed),
+      expectedCommand: changed,
+    );
+    expect(await store.load(fixture.owner), isNull);
+  });
 
   test('different staging projects cannot load each other', () async {
     final storage = storage_fixture.MemoryStorage();
