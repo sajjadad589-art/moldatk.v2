@@ -60,6 +60,43 @@ void main() {
     }
   });
 
+  test('out of order report rows cannot hide missing accounts', () async {
+    final reader = MonthlyReportReader(
+      (_) async => {'authorized': true, 'epoch': 1},
+      (_, _, _, _) async => [row(id: 'b'), row(id: 'a')],
+    );
+    await expectLater(
+      reader.read(fixture.owner, '2026-11'),
+      throwsFormatException,
+    );
+  });
+
+  test('pagination cannot move behind the previous cursor', () async {
+    final reader = MonthlyReportReader(
+      (_) async => {'authorized': true, 'epoch': 1},
+      (_, _, cursor, _) async {
+        if (cursor != null) return [row(id: 'a')];
+        return List.generate(100, (i) {
+          final suffix = i.toString().padLeft(3, '0');
+          return row(id: 'b$suffix');
+        });
+      },
+    );
+    await expectLater(
+      reader.read(fixture.owner, '2026-11'),
+      throwsFormatException,
+    );
+  });
+
+  test('reset epoch change rejects otherwise identical report', () async {
+    var reads = 0;
+    final reader = MonthlyReportReader(
+      (_) async => {'authorized': true, 'epoch': ++reads},
+      (_, _, _, _) async => [row()],
+    );
+    await expectLater(reader.read(fixture.owner, '2026-11'), throwsStateError);
+  });
+
   test('changed projection is not displayed', () async {
     var reads = 0;
     final reader = MonthlyReportReader(

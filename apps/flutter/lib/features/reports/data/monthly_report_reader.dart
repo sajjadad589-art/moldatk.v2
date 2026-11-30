@@ -37,11 +37,16 @@ class MonthlyReportReader {
       if (next.length > pageSize) {
         throw const FormatException('Invalid report page');
       }
+      var previous = cursor;
       for (final row in next) {
         final id = row['id'];
-        if (id is! String || id.isEmpty || !seen.add(id)) {
-          throw const FormatException('Duplicate report row');
+        if (id is! String ||
+            id.isEmpty ||
+            (previous != null && id.compareTo(previous) <= 0) ||
+            !seen.add(id)) {
+          throw const FormatException('Unordered or duplicate report row');
         }
+        previous = id;
         rows.add(Map<String, dynamic>.unmodifiable(row));
         if (rows.length > maxRows) throw StateError('Report exceeds capacity');
       }
