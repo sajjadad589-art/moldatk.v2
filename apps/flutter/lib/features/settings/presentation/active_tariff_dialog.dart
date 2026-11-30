@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../auth/domain/operator_account.dart';
 import '../../subscribers/domain/subscriber_draft.dart';
 import '../domain/active_tariff_preview_request.dart';
+import '../domain/tariff_amount_input.dart';
 import '../domain/empty_active_tariff_command.dart';
 import '../domain/unpaid_active_tariff_preview.dart';
 
@@ -59,7 +60,7 @@ class _ActiveTariffDialogState extends State<ActiveTariffDialog> {
   }
 
   String? _validate(String? value, {required bool positive}) {
-    final n = int.tryParse((value ?? '').trim());
+    final n = parseTariffAmount(value);
     return n == null || n < (positive ? 1 : 0) || n > 999999999
         ? 'أدخل مبلغاً صحيحاً بالدينار'
         : null;
@@ -74,8 +75,8 @@ class _ActiveTariffDialogState extends State<ActiveTariffDialog> {
         prices: {
           for (final tier in widget.options.tiers)
             tier.id: {
-              'pricePerAmpere': int.parse(_rate[tier.id]!.text.trim()),
-              'fixedFee': int.parse(_fee[tier.id]!.text.trim()),
+              'pricePerAmpere': parseTariffAmount(_rate[tier.id]!.text)!,
+              'fixedFee': parseTariffAmount(_fee[tier.id]!.text)!,
             },
         },
       );

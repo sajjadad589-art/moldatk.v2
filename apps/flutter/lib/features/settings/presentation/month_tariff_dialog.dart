@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../auth/domain/operator_account.dart';
 import '../../subscribers/domain/subscriber_draft.dart';
 import '../domain/month_activation_command.dart';
+import '../domain/tariff_amount_input.dart';
 
 class MonthTariffDialog extends StatefulWidget {
   const MonthTariffDialog({
@@ -57,7 +58,7 @@ class _MonthTariffDialogState extends State<MonthTariffDialog> {
   }
 
   String? _validate(String? value, {required bool positive}) {
-    final n = int.tryParse((value ?? '').trim());
+    final n = parseTariffAmount(value);
     return n == null || n < (positive ? 1 : 0) || n > 999999999
         ? 'أدخل مبلغاً صحيحاً بالدينار'
         : null;
@@ -72,8 +73,8 @@ class _MonthTariffDialogState extends State<MonthTariffDialog> {
         prices: {
           for (final tier in widget.options.tiers)
             tier.id: {
-              'pricePerAmpere': int.parse(_rate[tier.id]!.text.trim()),
-              'fixedFee': int.parse(_fee[tier.id]!.text.trim()),
+              'pricePerAmpere': parseTariffAmount(_rate[tier.id]!.text)!,
+              'fixedFee': parseTariffAmount(_fee[tier.id]!.text)!,
             },
         },
       );

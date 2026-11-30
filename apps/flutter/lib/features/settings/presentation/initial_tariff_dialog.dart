@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../auth/domain/operator_account.dart';
 import '../../subscribers/domain/subscriber_draft.dart';
 import '../domain/initial_tariff_command.dart';
+import '../domain/tariff_amount_input.dart';
 
 class InitialTariffDialog extends StatefulWidget {
   const InitialTariffDialog({
@@ -41,8 +42,7 @@ class _InitialTariffDialogState extends State<InitialTariffDialog> {
         account: widget.account,
         options: widget.options,
         prices: {
-          for (final e in _prices.entries)
-            e.key: int.parse(e.value.text.trim()),
+          for (final e in _prices.entries) e.key: parseTariffAmount(e.value.text)!,
         },
         now: DateTime.now(),
       );
@@ -72,7 +72,7 @@ class _InitialTariffDialogState extends State<InitialTariffDialog> {
                         '${InitialTariffCommand.labels[type]} — سعر الأمبير',
                   ),
                   validator: (value) {
-                    final n = int.tryParse((value ?? '').trim());
+                    final n = parseTariffAmount(value);
                     return n == null || n < 1 || n > 999999999
                         ? 'أدخل سعراً صحيحاً بالدينار'
                         : null;
