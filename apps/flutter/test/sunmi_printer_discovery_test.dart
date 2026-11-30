@@ -115,4 +115,18 @@ void main() {
     );
     expect(calls, 1);
   });
+
+  test('lump sample sends no real financial data', () async {
+    messenger.setMockMethodCallHandler(SunmiPrinterDiscovery.channel, (
+      call,
+    ) async {
+      expect(call.method, 'printSampleLumpReceipt');
+      expect(call.arguments, isNull);
+      return 'submitted';
+    });
+    expect(
+      await const SunmiPrinterDiscovery().printSampleLumpReceipt(),
+      SunmiDiagnosticResult.submitted,
+    );
+  });
 }
