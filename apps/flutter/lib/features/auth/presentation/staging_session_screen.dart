@@ -2029,12 +2029,11 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                     ? () => _session.readAuthorized(_gateway.readDraftOptions)
                     : null,
                 onCollect: StagingPaymentRpc.enabled ? _collectPayment : null,
-                onReverse: StagingPaymentRpc.enabled &&
+                onReverse:
+                    StagingPaymentRpc.enabled &&
                         StagingPaymentRpc.reversalEnabled
-                    ? (id) => _runReversal(
-                        retry: false,
-                        expectedSubscriberId: id,
-                      )
+                    ? (id) =>
+                          _runReversal(retry: false, expectedSubscriberId: id)
                     : null,
                 reversalEnabled: _canReverse,
                 paymentEnabled: !StagingPaymentRpc.enabled || _canStartPayment,

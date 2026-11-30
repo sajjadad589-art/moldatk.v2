@@ -487,7 +487,9 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
                             Text('المسدد: ${_money(invoice.paid)}'),
                             Text('المتبقي: ${_money(invoice.remaining)}'),
                             const SizedBox(height: 12),
-                            const Text('عرض الفاتورة المسجلة — ليس وصل قبض جديداً.'),
+                            const Text(
+                              'عرض الفاتورة المسجلة — ليس وصل قبض جديداً.',
+                            ),
                           ],
                         ),
                       ),
