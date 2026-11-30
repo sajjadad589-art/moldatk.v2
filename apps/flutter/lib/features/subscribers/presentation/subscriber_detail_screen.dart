@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../auth/domain/operator_account.dart';
 import '../../payments/domain/payment_command.dart';
 import '../../payments/presentation/payment_preview.dart';
 import '../domain/subscriber_detail.dart';
+import '../domain/subscriber_whatsapp.dart';
 import '../domain/subscriber_profile_command.dart';
 import '../domain/subscriber_line_command.dart';
 import '../domain/subscriber_draft.dart';
@@ -207,6 +209,20 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
     _ => 'غير معروف',
   };
 
+  Future<void> _openWhatsApp(Uri uri) async {
+    var opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      // Do not log the subscriber's phone number or contact URL.
+    }
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر فتح واتساب. تحقق من التطبيق.')),
+      );
+    }
+  }
+
   Color _statusColor(String status) => switch (status) {
     'paid' => const Color(0xFF176B45),
     'partial' => const Color(0xFF9A741B),
@@ -252,6 +268,7 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
     }
     if (detail == null) return const LinearProgressIndicator();
     final sub = detail.subscriber;
+    final whatsapp = subscriberWhatsAppUri(sub.phone);
     final canPreviewPayment =
         widget.account != null &&
         detail.activeMonth != null &&
@@ -332,6 +349,19 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
               ],
             ),
           ),
+        ),
+        const SizedBox(height: 10),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF059669),
+            foregroundColor: Colors.white,
+            minimumSize: const Size.fromHeight(56),
+          ),
+          onPressed: whatsapp != null && !_moving && widget.paymentEnabled
+              ? () => _openWhatsApp(whatsapp)
+              : null,
+          icon: const Icon(Icons.chat_outlined),
+          label: const Text('واتساب'),
         ),
         const SizedBox(height: 10),
         Card(
