@@ -29,10 +29,12 @@ class _SunmiDiagnosticPanelState extends State<SunmiDiagnosticPanel> {
     });
   }
 
-  Future<void> _print({bool sample = false}) async {
+  Future<void> _print({bool sample = false, bool lump = false}) async {
     if (_busy || !_available) return;
     setState(() => _busy = true);
-    final result = await (sample
+    final result = await (lump
+        ? _printer.printSampleLumpReceipt()
+        : sample
         ? _printer.printSampleReceipt()
         : _printer.printDiagnostic());
     if (!mounted) return;
@@ -74,6 +76,12 @@ class _SunmiDiagnosticPanelState extends State<SunmiDiagnosticPanel> {
                   ? null
                   : () => _print(sample: true),
               child: const Text('طباعة نموذج إيصال وهمي'),
+            ),
+            OutlinedButton(
+              onPressed: _busy || !_available
+                  ? null
+                  : () => _print(lump: true),
+              child: const Text('طباعة نموذج تسديد مقطوع وهمي'),
             ),
             const Text('اختبار تقني فقط، لا يسجل دفعة أو إيصالاً مالياً.'),
           ],

@@ -80,7 +80,11 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
             return;
         }
         if ("printSampleReceipt".equals(call.method)) {
-            printSampleReceipt(result);
+            printSampleReceipt(result, false);
+            return;
+        }
+        if ("printSampleLumpReceipt".equals(call.method)) {
+            printSampleReceipt(result, true);
             return;
         }
         if ("printStagingReceipt".equals(call.method)) {
@@ -199,7 +203,7 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
     }
 
     // Fixed synthetic data, no caller-supplied fields, server or customer data.
-    private void printSampleReceipt(MethodChannel.Result result) {
+    private void printSampleReceipt(MethodChannel.Result result, boolean lump) {
         if (!"com.mwaldatk.app.dev".equals(context.getPackageName())) {
             result.error("disabled", "Sample receipt requires debug installation", null);
             return;
@@ -228,6 +232,13 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
             ticket.put("appliedToCurrentMonth", "15000 د.ع");
             ticket.put("totalOutstandingAfter", "25000 د.ع");
             ticket.put("remainingAmount", "25000 د.ع");
+            if (lump) {
+                ticket.put("receiptNumber", "TEST-LUMP-NOT-A-PAYMENT");
+                ticket.put("status", "تسديد مقطوع — اختبار فقط");
+                ticket.put("waivedAmount", "25000 د.ع");
+                ticket.put("totalOutstandingAfter", "0 د.ع");
+                ticket.put("remainingAmount", "0 د.ع");
+            }
             ticket.put("note", "بيانات وهمية للاختبار — ليس وصلاً مالياً");
             ticket.put("showQr", false);
             ticket.put("showThankYou", false);
@@ -419,6 +430,11 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
         String appliedToCurrentMonth = raw(r, "appliedToCurrentMonth");
         if (showAppliedToCurrentMonth && !appliedToCurrentMonth.isEmpty()) {
             addField(lines, val(r, "appliedToCurrentMonthLabel", "تسديد الشهر الحالي"), appliedToCurrentMonth, false);
+        }
+
+        String waivedAmount = raw(r, "waivedAmount");
+        if (!waivedAmount.isEmpty()) {
+            addField(lines, "فرق التسوية المعفى", waivedAmount, true);
         }
 
         String remainingAmount = raw(r, "totalOutstandingAfter");

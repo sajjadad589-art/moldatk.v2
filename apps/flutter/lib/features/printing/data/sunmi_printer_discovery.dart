@@ -20,6 +20,9 @@ class SunmiPrinterDiscovery {
   Future<SunmiDiagnosticResult> printSampleReceipt() =>
       _printTest('printSampleReceipt');
 
+  Future<SunmiDiagnosticResult> printSampleLumpReceipt() =>
+      _printTest('printSampleLumpReceipt');
+
   Future<SunmiDiagnosticResult> _printTest(String method) async {
     try {
       final response = await channel
