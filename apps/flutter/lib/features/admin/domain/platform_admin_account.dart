@@ -48,8 +48,7 @@ class PlatformAdminAccount {
         canCreateGenerator: true,
       );
     }
-    if (role != 'super_admin_manager' ||
-        managerResponse['is_owner'] == true) {
+    if (role != 'super_admin_manager' || managerResponse['is_owner'] == true) {
       throw const FormatException('Administrative role mismatch');
     }
     final matches = (managerResponse['managers'] as List)

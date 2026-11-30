@@ -27,15 +27,13 @@ class AdminGeneratorSummary {
     required DateTime? endsAt,
     required DateTime now,
   }) {
-    if (generatorStatus == 'suspended' ||
-        subscriptionStatus == 'suspended') {
+    if (generatorStatus == 'suspended' || subscriptionStatus == 'suspended') {
       return AdminGeneratorStatus.suspended;
     }
     if (!const {'active', 'expired'}.contains(generatorStatus)) {
       return AdminGeneratorStatus.unknown;
     }
-    if (subscriptionStatus == null ||
-        subscriptionStatus == 'expired') {
+    if (subscriptionStatus == null || subscriptionStatus == 'expired') {
       return AdminGeneratorStatus.expired;
     }
     if (subscriptionStatus != 'active' || endsAt == null) {
@@ -48,8 +46,11 @@ class AdminGeneratorSummary {
 
   bool matches(String query) {
     final term = query.trim().toLowerCase();
-    return [name, owner, area, phone].any(
-      (value) => value.toLowerCase().contains(term),
-    );
+    return [
+      name,
+      owner,
+      area,
+      phone,
+    ].any((value) => value.toLowerCase().contains(term));
   }
 }

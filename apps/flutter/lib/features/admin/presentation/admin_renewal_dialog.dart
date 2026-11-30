@@ -114,7 +114,9 @@ class _AdminRenewalDialogState extends State<AdminRenewalDialog> {
               TextField(
                 controller: _minutes,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'مدة الفحص بالدقائق'),
+                decoration: const InputDecoration(
+                  labelText: 'مدة الفحص بالدقائق',
+                ),
                 onChanged: (_) => _clear(),
               ),
             TextField(

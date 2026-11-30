@@ -37,7 +37,11 @@ void main() {
   });
 
   test('tenant operator and inactive manager cannot become platform admin', () {
-    for (final role in ['generator_admin', 'collector', 'super_admin_manager']) {
+    for (final role in [
+      'generator_admin',
+      'collector',
+      'super_admin_manager',
+    ]) {
       expect(
         () => PlatformAdminAccount.fromVerifiedResponses(
           authenticatedUserId: 'admin',

@@ -66,21 +66,21 @@ class _AdminGeneratorListState extends State<AdminGeneratorList> {
               ),
               Text('صلاحية التعديل: ${widget.account.canEdit ? 'نعم' : 'لا'}'),
               if (widget.demoRenewalEnabled)
-              OutlinedButton(
-                onPressed: widget.account.canActivate
-                    ? () {
-                        Navigator.pop(context);
-                        showDialog<void>(
-                          context: this.context,
-                          builder: (_) => AdminRenewalDialog(
-                            account: widget.account,
-                            generator: item,
-                          ),
-                        );
-                      }
-                    : null,
-                child: const Text('معاينة تجديد الاشتراك'),
-              ),
+                OutlinedButton(
+                  onPressed: widget.account.canActivate
+                      ? () {
+                          Navigator.pop(context);
+                          showDialog<void>(
+                            context: this.context,
+                            builder: (_) => AdminRenewalDialog(
+                              account: widget.account,
+                              generator: item,
+                            ),
+                          );
+                        }
+                      : null,
+                  child: const Text('معاينة تجديد الاشتراك'),
+                ),
               const Text('عرض فقط — لا توجد عمليات حفظ متصلة بالخادم.'),
             ],
           ),

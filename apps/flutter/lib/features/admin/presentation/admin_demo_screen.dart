@@ -115,9 +115,27 @@ class _AdminDemoScreenState extends State<AdminDemoScreen> {
                 demoRenewalEnabled: true,
                 generators: [
                   for (final (id, name, area, state, count) in const [
-                    ('g1', 'مولدة تجريبية 1', 'المنطقة الأولى', AdminGeneratorStatus.active, 420),
-                    ('g2', 'مولدة تجريبية 2', 'المنطقة الثانية', AdminGeneratorStatus.expired, 160),
-                    ('g3', 'مولدة تجريبية 3', 'المنطقة الثالثة', AdminGeneratorStatus.suspended, 85),
+                    (
+                      'g1',
+                      'مولدة تجريبية 1',
+                      'المنطقة الأولى',
+                      AdminGeneratorStatus.active,
+                      420,
+                    ),
+                    (
+                      'g2',
+                      'مولدة تجريبية 2',
+                      'المنطقة الثانية',
+                      AdminGeneratorStatus.expired,
+                      160,
+                    ),
+                    (
+                      'g3',
+                      'مولدة تجريبية 3',
+                      'المنطقة الثالثة',
+                      AdminGeneratorStatus.suspended,
+                      85,
+                    ),
                   ])
                     AdminGeneratorSummary(
                       id: id,
