@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/app_config.dart';
 import '../../printing/presentation/sunmi_diagnostic_panel.dart';
 import 'local_demo_screen.dart';
+import 'dashboard_demo_screen.dart';
 
 /// Internal engineering screen, not a completed sign-in or production UI.
 class BootstrapScreen extends ConsumerWidget {
@@ -53,6 +54,16 @@ class BootstrapScreen extends ConsumerWidget {
                       ),
                       icon: const Icon(Icons.play_arrow),
                       label: const Text('تجربة التحصيل ببيانات وهمية'),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const DashboardDemoScreen(),
+                        ),
+                      ),
+                      icon: const Icon(Icons.dashboard_outlined),
+                      label: const Text('معاينة الواجهة الرئيسية'),
                     ),
                     const SizedBox(height: 12),
                     const SunmiDiagnosticPanel(),

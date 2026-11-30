@@ -43,5 +43,15 @@ void main() {
     await tester.tap(find.byTooltip('إعادة بيانات المثال'));
     await tester.pumpAndSettle();
     expect(find.text('المتبقي: 80000 د.ع'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    final dashboard = find.text('معاينة الواجهة الرئيسية');
+    await tester.ensureVisible(dashboard);
+    await tester.tap(dashboard);
+    await tester.pumpAndSettle();
+    expect(find.text('مولدة تجريبية — بيانات اصطناعية فقط'), findsOneWidget);
+    expect(find.text('84'), findsOneWidget);
+    expect(find.text('36'), findsOneWidget);
+    expect(find.text('القاصة'), findsOneWidget);
   });
 }
