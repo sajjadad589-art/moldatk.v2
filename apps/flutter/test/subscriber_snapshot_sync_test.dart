@@ -108,6 +108,32 @@ void main() {
     expect(db.select('SELECT * FROM subscriber_snapshot'), isEmpty);
   });
 
+  test('backward cursor rejects scan and retains prior cache', () async {
+    await cache.replace(
+      account: fixture.owner,
+      epoch: 1,
+      capturedAt: time,
+      subscribers: [sub('old')],
+    );
+    final rows = List.generate(100, (i) => sub(i.toString().padLeft(3, '0')));
+    final sync = SubscriberSnapshotSync(
+      controller,
+      cache,
+      (_) async => {'authorized': true, 'epoch': 1},
+      (_, cursor, _) async => cursor == null
+          ? SubscriberPage(rows, nextCursor: '099')
+          : SubscriberPage([sub('000a')], nextCursor: null),
+      clock: () => time,
+    );
+    await expectLater(sync.refresh(), throwsFormatException);
+    final saved = await cache.read(
+      account: fixture.owner,
+      expectedEpoch: 1,
+      now: time,
+    );
+    expect(saved?.subscribers.single.id, 'old');
+  });
+
   test('repeated subscriber rejects scan and preserves cache', () async {
     await cache.replace(
       account: fixture.owner,

@@ -49,10 +49,14 @@ class SubscriberSnapshotSync {
                   result.nextCursor != result.items.last.id))) {
         throw const FormatException('Invalid complete page');
       }
+      var previous = cursor;
       for (final sub in result.items) {
-        if (sub.generatorId != account.generatorId || !seen.add(sub.id)) {
-          throw const FormatException('Invalid snapshot scope or duplicate');
+        if (sub.generatorId != account.generatorId ||
+            (previous != null && sub.id.compareTo(previous) <= 0) ||
+            !seen.add(sub.id)) {
+          throw const FormatException('Invalid snapshot scope or order');
         }
+        previous = sub.id;
         items.add(sub);
         if (items.length > EncryptedSubscriberCache.maxSubscribers) {
           throw StateError('Snapshot exceeds cache capacity');
