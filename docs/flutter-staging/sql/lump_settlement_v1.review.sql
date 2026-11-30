@@ -8,6 +8,8 @@ create table moldatk_private.flutter_lump_requests(
  actor_id uuid not null, request_id uuid not null, epoch bigint not null,
  fingerprint text not null, subscriber_id text not null, payment_id text not null,
  receipt jsonb not null, before_ledger jsonb not null, after_ledger jsonb not null,
+ before_meta jsonb not null, after_meta jsonb not null,
+ before_subscriber jsonb not null, after_subscriber jsonb not null,
  primary key(generator_id,actor_id,request_id)
 );
 alter table moldatk_private.flutter_lump_requests enable row level security;
@@ -23,7 +25,8 @@ declare
  month_now text; month_name text; sid text; pid text; receipt_no text; amount_value bigint; due bigint;
  cash_left bigint; applied bigint; waived bigint; waived_sum bigint:=0; current_paid bigint; prior_debt bigint;
  current_charge bigint; current_price bigint; applied_prior bigint:=0; applied_current bigint:=0;
- after_ledger jsonb;
+ after_ledger jsonb; before_meta jsonb; after_meta jsonb;
+ before_subscriber jsonb; after_subscriber jsonb;
  n integer:=0; allocation_list jsonb:='[]'::jsonb; ledger jsonb; receipt jsonb;
  received timestamptz; received_day date; portal_snapshot jsonb;
  portal_allocations jsonb:='[]'::jsonb; current_issue_date date;
@@ -135,6 +138,8 @@ begin
            and j.month_id<a.month_id and j.status not in ('cancelled','free')),0)
        or a.remaining_amount is distinct from a.carried_debt+i.remaining_amount)
  ) then raise exception 'monthly_account_reconciliation_required'; end if;
+ select coalesce(jsonb_agg(jsonb_build_object('id',id,'notes',notes,'paymentDate',payment_date) order by id),'[]'::jsonb) into before_meta from public.generator_invoices where generator_id=gid and subscriber_id=sid;
+ select jsonb_build_object('amountDue',amount_due,'amountPaid',amount_paid,'status',payment_status,'lastPaymentDate',last_payment_date) into before_subscriber from public.generator_subscribers where generator_id=gid and id=sid;
  pid:='flutter-lump-'||rid::text;
  receipt_no:='REC-'||rid::text;
  received:=clock_timestamp(); received_day:=(received at time zone 'Asia/Baghdad')::date;
@@ -207,8 +212,10 @@ begin
    then raise exception 'cashbox_projection_missing'; end if;
  select coalesce(jsonb_agg(jsonb_build_object('id',id,'month',month_id,'status',status,'total',total_amount,'paid',paid_amount,'remaining',remaining_amount) order by month_id,id),'[]'::jsonb)
    into after_ledger from public.generator_invoices where generator_id=gid and subscriber_id=sid;
- insert into moldatk_private.flutter_lump_requests(generator_id,actor_id,request_id,epoch,fingerprint,subscriber_id,payment_id,receipt,before_ledger,after_ledger)
-   values(gid,actor,rid,epoch_now,fingerprint,sid,pid,receipt,ledger,after_ledger);
+ select coalesce(jsonb_agg(jsonb_build_object('id',id,'notes',notes,'paymentDate',payment_date) order by id),'[]'::jsonb) into after_meta from public.generator_invoices where generator_id=gid and subscriber_id=sid;
+ select jsonb_build_object('amountDue',amount_due,'amountPaid',amount_paid,'status',payment_status,'lastPaymentDate',last_payment_date) into after_subscriber from public.generator_subscribers where generator_id=gid and id=sid;
+ insert into moldatk_private.flutter_lump_requests(generator_id,actor_id,request_id,epoch,fingerprint,subscriber_id,payment_id,receipt,before_ledger,after_ledger,before_meta,after_meta,before_subscriber,after_subscriber)
+   values(gid,actor,rid,epoch_now,fingerprint,sid,pid,receipt,ledger,after_ledger,before_meta,after_meta,before_subscriber,after_subscriber);
  return receipt;
 end;
 $$;

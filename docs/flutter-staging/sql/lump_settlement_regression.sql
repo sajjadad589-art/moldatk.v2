@@ -18,7 +18,7 @@ select set_config('fixture.access','active',true);
 select set_config('request.headers','{"x-moldatk-sync-epoch":"0"}',true);
 
 do $$
-declare sid text; command jsonb; response jsonb; ledger jsonb; caught boolean;
+declare sid text; command jsonb; response jsonb; ledger jsonb; caught boolean; pid text; reversal jsonb;
 begin
  response:=moldatk_private.flutter_create_subscriber_v1(
  '{"requestId":"11111111-0000-4000-8000-111111111111","fullName":"Fixture","code":null,"phone":"","tierId":"normal","lineId":"line-a","amperes":10,"discountAmperes":2,"debtMode":"prior","priorMonth":"2026-10","expectedCurrentMonth":"2026-11","expectedDebtIqd":85000}',0);
@@ -109,6 +109,63 @@ begin
    or (select sum(amount) from generator_cashbox_entries)<>45000 then raise exception 'duplicate collection'; end if;
  if has_function_privilege('authenticated','moldatk_private.flutter_lump_settlement_v1(jsonb,bigint)','EXECUTE') then
   raise exception 'unexpected direct access'; end if;
+ pid:=response->>'paymentId';
+ reversal:=jsonb_build_object('requestId','abababab-0000-4000-8000-abababababab',
+   'paymentId',pid,'reason','Fixture refund','expectedUpdatedAt',(select updated_at from generator_subscribers where id=sid));
+ -- A changed note is a ledger provenance change, not safe to overwrite.
+ update generator_invoices set notes=concat_ws(' | ',notes,'fixture independent edit') where subscriber_id=sid and month_id='2026-10';
+ caught:=false;
+ begin
+  perform moldatk_private.flutter_reverse_lump_v1(reversal,0);
+ exception when others then
+  if sqlerrm<>'invoice_ledger_changed' then raise; end if;
+  caught:=true;
+ end;
+ if not caught then raise exception 'independent edit accepted'; end if;
+ update generator_invoices i set notes=m->>'notes' from moldatk_private.flutter_lump_requests p,
+   jsonb_array_elements(p.after_meta) m where p.payment_id=pid and i.id=m->>'id' and i.subscriber_id=sid;
+ insert into generator_cashbox_resets(generator_id,request_id,reset_at,baseline_sequence)
+ select generator_id,'cccccccc-cccc-4ccc-8ccc-cccccccccccc',clock_timestamp(),sequence
+ from generator_cashbox_entries where source_id=pid;
+ caught:=false;
+ begin
+  perform moldatk_private.flutter_reverse_lump_v1(reversal,0);
+ exception when others then
+  if sqlerrm<>'payment_precedes_cashbox_reset' then raise; end if;
+  caught:=true;
+ end;
+ if not caught then raise exception 'reset guard failed'; end if;
+ delete from generator_cashbox_resets;
+ perform set_config('fixture.fail_invoice','yes',true);
+ caught:=false;
+ begin
+  perform moldatk_private.flutter_reverse_lump_v1(reversal,0);
+ exception when others then
+  if sqlerrm<>'fixture_invoice_failure' then raise; end if;
+  caught:=true;
+ end;
+ if not caught or (select sum(amount) from generator_cashbox_entries)<>45000
+   or (select amount_due from generator_subscribers where id=sid)<>0 then raise exception 'reversal rollback failed'; end if;
+ perform set_config('fixture.fail_invoice','no',true);
+ response:=moldatk_private.flutter_reverse_lump_v1(reversal,0);
+ if response->>'reversedAmount' is distinct from '45000' or response->>'restoredWaiver' is distinct from '40000'
+   or response->>'debtAfter' is distinct from '85000' or (select sum(amount) from generator_cashbox_entries)<>0
+   or (select count(*) from generator_payments)<>1 or (select count(*) from generator_payment_allocations)<>1
+   or not exists(select 1 from generator_invoices where subscriber_id=sid and month_id='2026-10' and total_amount=85000 and paid_amount=0 and remaining_amount=85000)
+   or not exists(select 1 from generator_monthly_accounts where subscriber_id=sid and month_id='2026-10' and month_charge=85000 and remaining_amount=85000)
+ then raise exception 'lump reversal mismatch'; end if;
+ response:=moldatk_private.flutter_reverse_lump_v1(reversal,0);
+ if response->>'replayed' is distinct from 'true' or (select count(*) from generator_cashbox_entries)<>2 then raise exception 'duplicate refund'; end if;
+ caught:=false;
+ begin
+   perform moldatk_private.flutter_lump_settlement_v1(command,0);
+ exception when others then
+   if sqlerrm<>'payment_already_reversed' then raise; end if;
+   caught:=true;
+ end;
+ if not caught then raise exception 'reversed settlement reported active'; end if;
+ if has_function_privilege('authenticated','moldatk_private.flutter_reverse_lump_v1(jsonb,bigint)','EXECUTE') then raise exception 'unexpected reversal access'; end if;
+ raise notice 'PASS: lump reversal restores full debt and offsets actual cash, refuses independent changes and reset, replay and rollback';
  raise notice 'PASS: lump settlement, waiver, actual cash only, rollback, replay, overpayment and monthly-account guard';
 end;
 $$;
