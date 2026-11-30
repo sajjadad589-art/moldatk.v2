@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../auth/domain/operator_account.dart';
 import '../../payments/domain/payment_command.dart';
 import '../../payments/presentation/payment_preview.dart';
+import '../../payments/presentation/lump_settlement_preview.dart';
 import '../domain/subscriber_detail.dart';
 import '../domain/subscriber_whatsapp.dart';
 import '../domain/subscriber_profile_command.dart';
@@ -411,6 +412,17 @@ class _SubscriberDetailScreenState extends State<SubscriberDetailScreen> {
             detail: detail,
             onCollect: widget.onCollect,
             enabled: widget.paymentEnabled && !_moving,
+          ),
+        if (canPreviewPayment && !sub.isExempted)
+          OutlinedButton.icon(
+            onPressed: widget.paymentEnabled && !_moving
+                ? () => showDialog<void>(
+                    context: context,
+                    builder: (_) => LumpSettlementPreview(detail: detail),
+                  )
+                : null,
+            icon: const Icon(Icons.calculate_outlined),
+            label: const Text('معاينة التسديد المقطوع'),
           ),
         if (widget.onReverse != null &&
             detail.activeMonth != null &&
