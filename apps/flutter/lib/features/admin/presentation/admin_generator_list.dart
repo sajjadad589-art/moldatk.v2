@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../domain/admin_generator_summary.dart';
 import '../domain/platform_admin_account.dart';
 import 'admin_renewal_dialog.dart';
+import 'admin_account_demo_dialog.dart';
 
 class AdminGeneratorList extends StatefulWidget {
   const AdminGeneratorList({
@@ -44,6 +45,18 @@ class _AdminGeneratorListState extends State<AdminGeneratorList> {
     return '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
   }
 
+  void _preview(AdminDemoAction action, [AdminGeneratorSummary? item]) {
+    if (!widget.demoRenewalEnabled) return;
+    showDialog<void>(
+      context: context,
+      builder: (_) => AdminAccountDemoDialog(
+        account: widget.account,
+        action: action,
+        generator: item,
+      ),
+    );
+  }
+
   void _open(AdminGeneratorSummary item) {
     showDialog<void>(
       context: context,
@@ -81,6 +94,35 @@ class _AdminGeneratorListState extends State<AdminGeneratorList> {
                       : null,
                   child: const Text('معاينة تجديد الاشتراك'),
                 ),
+              if (widget.demoRenewalEnabled) ...[
+                OutlinedButton(
+                  onPressed: widget.account.canEdit
+                      ? () {
+                          Navigator.pop(context);
+                          _preview(AdminDemoAction.email, item);
+                        }
+                      : null,
+                  child: const Text('معاينة تعديل البريد'),
+                ),
+                OutlinedButton(
+                  onPressed: widget.account.canActivate
+                      ? () {
+                          Navigator.pop(context);
+                          _preview(
+                            item.status == AdminGeneratorStatus.suspended
+                                ? AdminDemoAction.resume
+                                : AdminDemoAction.suspend,
+                            item,
+                          );
+                        }
+                      : null,
+                  child: Text(
+                    item.status == AdminGeneratorStatus.suspended
+                        ? 'معاينة رفع التقييد'
+                        : 'معاينة إيقاف الحساب',
+                  ),
+                ),
+              ],
               const Text('عرض فقط — لا توجد عمليات حفظ متصلة بالخادم.'),
             ],
           ),
@@ -104,6 +146,14 @@ class _AdminGeneratorListState extends State<AdminGeneratorList> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.demoRenewalEnabled)
+          OutlinedButton.icon(
+            onPressed: widget.account.canCreateGenerator
+                ? () => _preview(AdminDemoAction.create)
+                : null,
+            icon: const Icon(Icons.person_add_outlined),
+            label: const Text('معاينة إنشاء حساب صاحب مولدة'),
+          ),
         TextField(
           decoration: const InputDecoration(
             prefixIcon: Icon(Icons.search),
