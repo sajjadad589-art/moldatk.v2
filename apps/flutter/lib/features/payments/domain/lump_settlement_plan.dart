@@ -58,13 +58,16 @@ class LumpSettlementPlan {
       for (final allocation in cash.allocations)
         allocation.invoiceId: allocation.amount,
     };
-    final payable = invoices
-        .where((invoice) =>
-            invoice.status != 'cancelled' &&
-            invoice.status != 'free' &&
-            invoice.remaining > 0)
-        .toList()
-      ..sort((a, b) => a.month.compareTo(b.month));
+    final payable =
+        invoices
+            .where(
+              (invoice) =>
+                  invoice.status != 'cancelled' &&
+                  invoice.status != 'free' &&
+                  invoice.remaining > 0,
+            )
+            .toList()
+          ..sort((a, b) => a.month.compareTo(b.month));
     final allocations = [
       for (final invoice in payable)
         LumpSettlementAllocation(
@@ -77,10 +80,7 @@ class LumpSettlementPlan {
         ),
     ];
     final waived = allocations.fold<int>(0, (sum, row) => sum + row.waived);
-    final received = allocations.fold<int>(
-      0,
-      (sum, row) => sum + row.received,
-    );
+    final received = allocations.fold<int>(0, (sum, row) => sum + row.received);
     if (received != amount ||
         received + waived != cash.debtBefore ||
         allocations.any((row) => row.adjustedTotal != row.paidAfter)) {

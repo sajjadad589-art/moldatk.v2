@@ -87,8 +87,7 @@ class _LumpSettlementPreviewState extends State<LumpSettlementPreview> {
               onPressed: _calculate,
               child: const Text('احتساب التسوية'),
             ),
-            if (_invalid)
-              const Text('المبلغ أو سجل الديون غير متطابق.'),
+            if (_invalid) const Text('المبلغ أو سجل الديون غير متطابق.'),
             if (plan != null) ...[
               const Divider(),
               Text('المقبوض المقترح: ${plan.received} د.ع'),
@@ -98,9 +97,7 @@ class _LumpSettlementPreviewState extends State<LumpSettlementPreview> {
                 Text('${row.month}: قبض ${row.received}، إعفاء ${row.waived}'),
             ],
             const SizedBox(height: 12),
-            const Text(
-              'معاينة فقط — لا يتم قبض مبلغ أو تعديل دين أو فاتورة.',
-            ),
+            const Text('معاينة فقط — لا يتم قبض مبلغ أو تعديل دين أو فاتورة.'),
           ],
         ),
       ),
