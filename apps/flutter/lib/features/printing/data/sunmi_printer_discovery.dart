@@ -26,7 +26,7 @@ class SunmiPrinterDiscovery {
   Future<SunmiDiagnosticResult> _printTest(String method) async {
     try {
       final response = await channel
-          .invokeMethod<String>(method)
+          .invokeMethod<Object?>(method)
           .timeout(timeout);
       return switch (response) {
         'unavailable' => SunmiDiagnosticResult.unavailable,
@@ -54,7 +54,7 @@ class SunmiPrinterDiscovery {
     if (!stagingReceiptEnabled) return SunmiDiagnosticResult.unavailable;
     try {
       final response = await channel
-          .invokeMethod<String>('printStagingReceipt', payload.fields)
+          .invokeMethod<Object?>('printStagingReceipt', payload.fields)
           .timeout(timeout);
       return switch (response) {
         'unavailable' => SunmiDiagnosticResult.unavailable,
@@ -74,8 +74,10 @@ class SunmiPrinterDiscovery {
 
   Future<bool> isAvailable() async {
     try {
-      return await channel.invokeMethod<bool>('isAvailable').timeout(timeout) ==
-          true;
+      final response = await channel
+          .invokeMethod<Object?>('isAvailable')
+          .timeout(timeout);
+      return response is bool && response;
     } on TimeoutException {
       return false;
     } on PlatformException {

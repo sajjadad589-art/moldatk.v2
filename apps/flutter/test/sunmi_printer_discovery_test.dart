@@ -85,6 +85,20 @@ void main() {
     }
   });
 
+  test('malformed native replies fail closed without retry', () async {
+    var calls = 0;
+    messenger.setMockMethodCallHandler(SunmiPrinterDiscovery.channel, (
+      _,
+    ) async {
+      calls++;
+      return 1;
+    });
+    const printer = SunmiPrinterDiscovery();
+    expect(await printer.isAvailable(), isFalse);
+    expect(await printer.printDiagnostic(), SunmiDiagnosticResult.unknown);
+    expect(calls, 2);
+  });
+
   test('stalled availability check fails closed', () async {
     final pending = Completer<Object?>();
     messenger.setMockMethodCallHandler(

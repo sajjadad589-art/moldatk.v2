@@ -42,7 +42,8 @@ class _InitialTariffDialogState extends State<InitialTariffDialog> {
         account: widget.account,
         options: widget.options,
         prices: {
-          for (final e in _prices.entries) e.key: parseTariffAmount(e.value.text)!,
+          for (final e in _prices.entries)
+            e.key: parseTariffAmount(e.value.text)!,
         },
         now: DateTime.now(),
       );
