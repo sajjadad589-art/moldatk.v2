@@ -108,6 +108,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   bool _failed = false;
   bool _foreground = true;
   bool _showSubscribers = false;
+  bool _showSettingsMenu = false;
   String? _selectedSubscriberId;
   bool _showDraft = false;
   int _draftRequest = 0;
@@ -271,6 +272,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       if (_session.phase == SessionPhase.signedOut) _paymentMessage = null;
       if (_session.phase != SessionPhase.active &&
           _session.phase != SessionPhase.checking) {
+        _showSettingsMenu = false;
         _cashbox = null;
         _monthlyReport = null;
         _dashboardReport = null;
@@ -1751,6 +1753,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         state == AppLifecycleState.detached) {
       setState(() {
         _foreground = false;
+        _showSettingsMenu = false;
         _cashbox = null;
         _monthlyReport = null;
         _dashboardReport = null;
@@ -1798,9 +1801,15 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     super.dispose();
   }
 
-  void _returnHome({bool subscribers = false, bool add = false}) {
-    if (!_foreground || _session.account == null ||
-        _session.busy || _paymentBusy) {
+  void _returnHome({
+    bool subscribers = false,
+    bool add = false,
+    bool settings = false,
+  }) {
+    if (!_foreground ||
+        _session.account == null ||
+        _session.busy ||
+        _paymentBusy) {
       return;
     }
     setState(() {
@@ -1812,6 +1821,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _paymentMessage = null;
       _clearDraft();
       _showSubscribers = subscribers;
+      _showSettingsMenu = settings;
     });
     if (add) _openDraft();
   }
@@ -1826,10 +1836,10 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         ? LegacyOwnerTab.subscribers
         : _showDraft
         ? LegacyOwnerTab.add
-        : _monthlyReport != null
-        ? LegacyOwnerTab.reports
-        : _settingsOverview != null
-        ? LegacyOwnerTab.more
+        : _showSettingsMenu ||
+              _monthlyReport != null ||
+              _settingsOverview != null
+        ? LegacyOwnerTab.settings
         : LegacyOwnerTab.home;
     return Scaffold(
       appBar: AppBar(title: const Text('مولدتك')),
@@ -1841,8 +1851,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                   ? () => _returnHome(subscribers: true)
                   : null,
               onAdd: ready && owner ? () => _returnHome(add: true) : null,
-              onReports: ready && owner ? _openMonthlyReport : null,
-              onMore: ready && owner ? _openSettingsOverview : null,
+              onSettings: ready && owner
+                  ? () => _returnHome(settings: true)
+                  : null,
             )
           : null,
       body: SafeArea(
@@ -2035,6 +2046,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                   (verified) => _gateway.readSubscribers(verified, afterId),
                 ),
               ),
+            ] else if (_showSettingsMenu &&
+                account.role == OperatorRole.owner) ...[
+              _settingsMenu(),
             ] else ...[
               if (account.role == OperatorRole.owner) ...[
                 LegacyOwnerDashboard(
@@ -2065,6 +2079,31 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
           ],
         );
     }
+  }
+
+  Widget _settingsMenu() {
+    final ready = !_session.busy && !_paymentBusy;
+    return OperationsDashboard(
+      sections: [
+        OperationSection(
+          title: 'الإعدادات',
+          actions: [
+            OperationAction(
+              label: 'التقارير',
+              description: 'الحسابات الشهرية والاستحقاقات والديون',
+              icon: Icons.calendar_month_outlined,
+              onPressed: ready ? _openMonthlyReport : null,
+            ),
+            OperationAction(
+              label: 'التسعيرات والكابينات',
+              description: 'مراجعة الإعدادات المسجلة',
+              icon: Icons.settings_outlined,
+              onPressed: ready ? _openSettingsOverview : null,
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   Widget _operationsHome(OperatorAccount account) {
@@ -2102,12 +2141,6 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                 description: 'رصيد مؤكد من السيرفر',
                 icon: Icons.account_balance_wallet_outlined,
                 onPressed: ready ? _openCashbox : null,
-              ),
-              OperationAction(
-                label: 'الحسابات الشهرية',
-                description: 'استحقاقات وديون ومسددات',
-                icon: Icons.bar_chart,
-                onPressed: ready ? _openMonthlyReport : null,
               ),
               if (StagingPaymentRpc.enabled &&
                   StagingPaymentRpc.reversalEnabled)

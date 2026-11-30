@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-enum LegacyOwnerTab { home, subscribers, add, reports, more, generator }
+enum LegacyOwnerTab { home, subscribers, add, settings, generator }
 
 /// Legacy tab order. Null actions remain disabled until their real workflow
 /// is available; no placeholder route pretends to manage a generator.
@@ -10,8 +10,7 @@ class LegacyOwnerNavigation extends StatelessWidget {
     required this.onHome,
     required this.onSubscribers,
     required this.onAdd,
-    required this.onReports,
-    required this.onMore,
+    required this.onSettings,
     this.onGenerator,
     super.key,
   });
@@ -20,8 +19,7 @@ class LegacyOwnerNavigation extends StatelessWidget {
   final VoidCallback? onHome;
   final VoidCallback? onSubscribers;
   final VoidCallback? onAdd;
-  final VoidCallback? onReports;
-  final VoidCallback? onMore;
+  final VoidCallback? onSettings;
   final VoidCallback? onGenerator;
 
   @override
@@ -38,10 +36,22 @@ class LegacyOwnerNavigation extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
           child: Row(
             children: [
-              _tab(LegacyOwnerTab.home, 'الرئيسية', Icons.dashboard_outlined,
-                onHome, active, inactive),
-              _tab(LegacyOwnerTab.subscribers, 'المشتركون',
-                Icons.people_outline, onSubscribers, active, inactive),
+              _tab(
+                LegacyOwnerTab.home,
+                'الرئيسية',
+                Icons.dashboard_outlined,
+                onHome,
+                active,
+                inactive,
+              ),
+              _tab(
+                LegacyOwnerTab.subscribers,
+                'المشتركون',
+                Icons.people_outline,
+                onSubscribers,
+                active,
+                inactive,
+              ),
               Expanded(
                 child: Center(
                   child: IconButton.filled(
@@ -56,12 +66,22 @@ class LegacyOwnerNavigation extends StatelessWidget {
                   ),
                 ),
               ),
-              _tab(LegacyOwnerTab.reports, 'التقارير',
-                Icons.calendar_month_outlined, onReports, active, inactive),
-              _tab(LegacyOwnerTab.more, 'المزيد', Icons.folder_open_outlined,
-                onMore, active, inactive),
-              _tab(LegacyOwnerTab.generator, 'المولد', Icons.power_outlined,
-                onGenerator, active, inactive),
+              _tab(
+                LegacyOwnerTab.settings,
+                'الإعدادات',
+                Icons.settings_outlined,
+                onSettings,
+                active,
+                inactive,
+              ),
+              _tab(
+                LegacyOwnerTab.generator,
+                'المولد',
+                Icons.power_outlined,
+                onGenerator,
+                active,
+                inactive,
+              ),
             ],
           ),
         ),
