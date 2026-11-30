@@ -28,24 +28,26 @@ PlatformAdminAccount manager(bool allowed) =>
       },
     );
 
-AdminAccountPreview create({bool allowed = true, List<String> emails = const []}) =>
-    AdminAccountPreview.create(
-      account: manager(allowed),
-      name: 'Test',
-      owner: 'Owner',
-      email: 'DEMO@example.invalid',
-      plan: const AdminSubscriptionPlan(
-        id: 'monthly',
-        name: 'Monthly',
-        price: 30000,
-        active: true,
-        custom: false,
-        days: 30,
-      ),
-      startsAt: DateTime.utc(2026, 11, 1),
-      price: 30000,
-      existingEmails: emails,
-    );
+AdminAccountPreview create({
+  bool allowed = true,
+  List<String> emails = const [],
+}) => AdminAccountPreview.create(
+  account: manager(allowed),
+  name: 'Test',
+  owner: 'Owner',
+  email: 'DEMO@example.invalid',
+  plan: const AdminSubscriptionPlan(
+    id: 'monthly',
+    name: 'Monthly',
+    price: 30000,
+    active: true,
+    custom: false,
+    days: 30,
+  ),
+  startsAt: DateTime.utc(2026, 11, 1),
+  price: 30000,
+  existingEmails: emails,
+);
 
 void main() {
   test('creation preview normalizes email and never retains a password', () {
