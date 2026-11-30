@@ -2,16 +2,19 @@ import 'package:flutter/material.dart';
 
 import '../domain/admin_generator_summary.dart';
 import '../domain/platform_admin_account.dart';
+import 'admin_renewal_dialog.dart';
 
 class AdminGeneratorList extends StatefulWidget {
   const AdminGeneratorList({
     required this.account,
     required this.generators,
+    this.demoRenewalEnabled = false,
     super.key,
   });
 
   final PlatformAdminAccount account;
   final List<AdminGeneratorSummary> generators;
+  final bool demoRenewalEnabled;
 
   @override
   State<AdminGeneratorList> createState() => _AdminGeneratorListState();
@@ -62,6 +65,22 @@ class _AdminGeneratorListState extends State<AdminGeneratorList> {
                 'صلاحية التجديد: ${widget.account.canActivate ? 'نعم' : 'لا'}',
               ),
               Text('صلاحية التعديل: ${widget.account.canEdit ? 'نعم' : 'لا'}'),
+              if (widget.demoRenewalEnabled)
+              OutlinedButton(
+                onPressed: widget.account.canActivate
+                    ? () {
+                        Navigator.pop(context);
+                        showDialog<void>(
+                          context: this.context,
+                          builder: (_) => AdminRenewalDialog(
+                            account: widget.account,
+                            generator: item,
+                          ),
+                        );
+                      }
+                    : null,
+                child: const Text('معاينة تجديد الاشتراك'),
+              ),
               const Text('عرض فقط — لا توجد عمليات حفظ متصلة بالخادم.'),
             ],
           ),

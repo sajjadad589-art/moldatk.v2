@@ -112,6 +112,7 @@ class _AdminDemoScreenState extends State<AdminDemoScreen> {
             else if (_selected == 1)
               AdminGeneratorList(
                 account: account,
+                demoRenewalEnabled: true,
                 generators: [
                   for (final (id, name, area, state, count) in const [
                     ('g1', 'مولدة تجريبية 1', 'المنطقة الأولى', AdminGeneratorStatus.active, 420),
