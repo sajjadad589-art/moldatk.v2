@@ -10,6 +10,7 @@ import '../../cashbox/data/pending_cashbox_reset_store.dart';
 import '../../reports/domain/monthly_report.dart';
 import 'operations_dashboard.dart';
 import 'legacy_owner_dashboard.dart';
+import 'legacy_owner_navigation.dart';
 import 'generator_settings_overview.dart';
 import '../../settings/domain/line_settings_command.dart';
 import '../../settings/domain/month_activation_command.dart';
@@ -1797,10 +1798,53 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     super.dispose();
   }
 
+  void _returnHome({bool subscribers = false, bool add = false}) {
+    if (!_foreground || _session.account == null ||
+        _session.busy || _paymentBusy) {
+      return;
+    }
+    setState(() {
+      _cashbox = null;
+      _monthlyReport = null;
+      _settingsOverview = null;
+      _historicalSnapshot = null;
+      _selectedSubscriberId = null;
+      _paymentMessage = null;
+      _clearDraft();
+      _showSubscribers = subscribers;
+    });
+    if (add) _openDraft();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final account = _session.account;
+    final showNavigation = _foreground && account != null;
+    final ready = showNavigation && !_session.busy && !_paymentBusy;
+    final owner = account?.role == OperatorRole.owner;
+    final selected = _showSubscribers || _selectedSubscriberId != null
+        ? LegacyOwnerTab.subscribers
+        : _showDraft
+        ? LegacyOwnerTab.add
+        : _monthlyReport != null
+        ? LegacyOwnerTab.reports
+        : _settingsOverview != null
+        ? LegacyOwnerTab.more
+        : LegacyOwnerTab.home;
     return Scaffold(
       appBar: AppBar(title: const Text('مولدتك')),
+      bottomNavigationBar: showNavigation
+          ? LegacyOwnerNavigation(
+              selected: selected,
+              onHome: ready ? () => _returnHome() : null,
+              onSubscribers: ready
+                  ? () => _returnHome(subscribers: true)
+                  : null,
+              onAdd: ready && owner ? () => _returnHome(add: true) : null,
+              onReports: ready && owner ? _openMonthlyReport : null,
+              onMore: ready && owner ? _openSettingsOverview : null,
+            )
+          : null,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
