@@ -21,7 +21,10 @@ class _SubscribersScreenState extends State<SubscribersScreen> {
   String? _cursor;
   bool _busy = true;
   bool _failed = false;
+  final _search = TextEditingController();
   String _query = '';
+  String? _line;
+  bool _exemptOnly = false;
   int _request = 0;
 
   @override
@@ -40,6 +43,7 @@ class _SubscribersScreenState extends State<SubscribersScreen> {
       if (reset) {
         _items.clear();
         _cursor = null;
+        _line = null;
       }
     });
     try {
@@ -68,60 +72,239 @@ class _SubscribersScreenState extends State<SubscribersScreen> {
   @override
   void dispose() {
     _request++;
+    _search.dispose();
     _items.clear();
     super.dispose();
+  }
+
+  String? _lineKey(Subscriber item) {
+    if (item.lineId != null) return 'id:${item.lineId}';
+    final name = item.lineName?.trim();
+    return name == null || name.isEmpty ? null : 'name:$name';
   }
 
   @override
   Widget build(BuildContext context) {
     final query = _query.trim().toLowerCase();
+    final lines = <String, String>{};
+    for (final item in _items) {
+      final key = _lineKey(item);
+      if (key != null) lines[key] = item.lineName ?? 'كابينة غير مسماة';
+    }
     final visible = _items.where((item) {
-      return query.isEmpty ||
+      final matchesSearch = query.isEmpty ||
           item.name.toLowerCase().contains(query) ||
           item.code.toLowerCase().contains(query) ||
-          item.phone.contains(query);
+          item.phone.contains(query) ||
+          (item.lineName ?? '').toLowerCase().contains(query);
+      return matchesSearch &&
+          (_line == null || _lineKey(item) == _line) &&
+          (!_exemptOnly || item.isExempted);
     }).toList();
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final surface = dark ? const Color(0xFF111C38) : Colors.white;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('المشتركين', style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'المشتركون',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'تحديث المشتركين',
+              onPressed: _busy ? null : () => _load(reset: true),
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
         TextField(
+          controller: _search,
           onChanged: (value) => setState(() => _query = value),
-          decoration: const InputDecoration(
-            labelText: 'بحث ضمن المشتركين المحملين',
-            prefixIcon: Icon(Icons.search),
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            hintText: 'بحث بالاسم، الهاتف، الكود أو القاطع...',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: _query.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'مسح البحث',
+                    onPressed: () {
+                      _search.clear();
+                      setState(() => _query = '');
+                    },
+                    icon: const Icon(Icons.close),
+                  ),
+            filled: true,
+            fillColor: surface,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
           ),
         ),
         const SizedBox(height: 8),
-        Text('عدد السجلات المحملة: ${_items.length}'),
-        OutlinedButton.icon(
-          onPressed: _busy ? null : () => _load(reset: true),
-          icon: const Icon(Icons.refresh),
-          label: const Text('تحديث'),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              ChoiceChip(
+                label: const Text('كل الكابينات'),
+                selected: _line == null,
+                onSelected: (_) => setState(() => _line = null),
+              ),
+              for (final line in lines.entries) ...[
+                const SizedBox(width: 6),
+                ChoiceChip(
+                  label: Text(line.value),
+                  selected: _line == line.key,
+                  onSelected: (_) => setState(() => _line = line.key),
+                ),
+              ],
+            ],
+          ),
         ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          children: [
+            ChoiceChip(
+              label: const Text('الكل'),
+              selected: !_exemptOnly,
+              onSelected: (_) => setState(() => _exemptOnly = false),
+            ),
+            ChoiceChip(
+              label: const Text('إعفاء'),
+              selected: _exemptOnly,
+              onSelected: (_) => setState(() => _exemptOnly = true),
+            ),
+          ],
+        ),
+        Text(
+          'المعروض: ${visible.length} من ${_items.length} سجل محمل'
+          '${_cursor == null ? '' : ' — توجد صفحات أخرى'}',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
         if (_busy) const LinearProgressIndicator(),
         if (_failed)
           const Text('تعذر تحميل المشتركين. أعد المحاولة.')
         else if (!_busy && visible.isEmpty)
-          Text(
-            _items.isEmpty
-                ? 'لا توجد سجلات متاحة.'
-                : 'لا توجد نتائج ضمن القائمة المحملة.',
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 28),
+            child: Column(
+              children: [
+                Icon(Icons.people_outline, size: 40),
+                SizedBox(height: 8),
+                Text('لا توجد نتائج ضمن القائمة المحملة.'),
+              ],
+            ),
           ),
         for (final item in visible)
           Card(
-            child: ListTile(
+            color: item.isExempted ? surface : const Color(0xFF0B1F3B),
+            margin: const EdgeInsets.only(bottom: 6),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
               onTap: _busy || widget.onOpen == null
                   ? null
                   : () => widget.onOpen!(item.id),
-              title: Text(item.name.isEmpty ? item.code : item.name),
-              subtitle: Text(
-                '${item.code} • ${item.lineName ?? 'بدون خط'}\n${item.phone}',
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'اسم المشترك',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: item.isExempted
+                                  ? null
+                                  : Colors.white70,
+                            ),
+                          ),
+                          Text(
+                            item.name.isEmpty ? item.code : item.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: item.isExempted ? null : Colors.white,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          Text(
+                            '${item.code} • ${item.lineName ?? 'بدون خط'}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: item.isExempted
+                                  ? null
+                                  : Colors.white70,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Text(
+                            'الأمبير',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: item.isExempted
+                                  ? null
+                                  : Colors.white70,
+                            ),
+                          ),
+                          Text(
+                            '${item.amperes} A',
+                            style: const TextStyle(
+                              color: Color(0xFF22D3EE),
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Text(
+                            'المبلغ',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: item.isExempted
+                                  ? null
+                                  : Colors.white70,
+                            ),
+                          ),
+                          Text(
+                            item.isExempted ? 'إعفاء' : '—',
+                            style: TextStyle(
+                              color: item.isExempted ? null : Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              trailing: Text('${item.amperes} A'),
-              isThreeLine: true,
             ),
           ),
         if (_cursor != null && !_failed)
@@ -129,6 +312,11 @@ class _SubscribersScreenState extends State<SubscribersScreen> {
             onPressed: _busy ? null : () => _load(),
             child: const Text('تحميل المزيد'),
           ),
+        const SizedBox(height: 6),
+        const Text(
+          'البحث والفلاتر ضمن السجلات المحملة. المبالغ غير المؤكدة لا تُعرض.',
+          style: TextStyle(fontSize: 11),
+        ),
       ],
     );
   }
