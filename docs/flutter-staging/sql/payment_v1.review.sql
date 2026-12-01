@@ -216,14 +216,14 @@ end;
 $$;
 revoke all on function moldatk_private.flutter_collect_payment_v1_core(jsonb,bigint,boolean) from public,anon,authenticated,service_role;
 create function moldatk_private.flutter_collect_payment_v1(p_command jsonb,p_expected_epoch bigint)
-returns jsonb language sql security definer set search_path='' as $
+returns jsonb language sql security definer set search_path='' as $$
  select moldatk_private.flutter_collect_payment_v1_core(p_command,p_expected_epoch,false)
-$;
+$$;
 revoke all on function moldatk_private.flutter_collect_payment_v1(jsonb,bigint) from public,anon,authenticated,service_role;
 -- Separate collector entry point. No public wrapper or client enablement.
 create function moldatk_private.flutter_collect_collector_payment_v1(p_command jsonb,p_expected_epoch bigint)
-returns jsonb language sql security definer set search_path='' as $
+returns jsonb language sql security definer set search_path='' as $$
  select moldatk_private.flutter_collect_payment_v1_core(p_command,p_expected_epoch,true)
-$;
+$$;
 revoke all on function moldatk_private.flutter_collect_collector_payment_v1(jsonb,bigint) from public,anon,authenticated,service_role;
 commit;
