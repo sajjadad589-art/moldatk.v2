@@ -75,7 +75,8 @@ class _SunmiDiagnosticPanelState extends State<SunmiDiagnosticPanel> {
               OutlinedButton(
                 onPressed: () => setState(() {
                   _paperCheckRequired = false;
-                  _message = 'تمت مراجعة الورقة. افحص الاتصال قبل إعادة الاختبار.';
+                  _message =
+                      'تمت مراجعة الورقة. افحص الاتصال قبل إعادة الاختبار.';
                 }),
                 child: const Text('راجعت الورقة فعلياً'),
               ),
