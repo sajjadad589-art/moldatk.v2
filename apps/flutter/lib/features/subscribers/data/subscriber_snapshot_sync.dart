@@ -22,6 +22,7 @@ class SubscriberSnapshotSync {
     this._readEpoch,
     this._readPage, {
     DateTime Function()? clock,
+    this.readTimeout = const Duration(seconds: 20),
   }) : _clock = clock ?? DateTime.now;
 
   final SessionController _session;
@@ -29,12 +30,15 @@ class SubscriberSnapshotSync {
   final Future<Object?> Function(OperatorAccount) _readEpoch;
   final SnapshotPageReader _readPage;
   final DateTime Function() _clock;
+  final Duration readTimeout;
   bool _busy = false;
   static const pageSize = 100;
   static const maxPages = 101;
 
   Future<int> _epoch(OperatorAccount account) async =>
-      SubscriberDraftReader.decodeEpoch(await _readEpoch(account));
+      SubscriberDraftReader.decodeEpoch(
+        await _readEpoch(account).timeout(readTimeout),
+      );
 
   Future<List<Subscriber>> _scan(OperatorAccount account) async {
     final items = <Subscriber>[];
@@ -42,7 +46,11 @@ class SubscriberSnapshotSync {
     final cursors = <String>{};
     String? cursor;
     for (var page = 0; page < maxPages; page++) {
-      final result = await _readPage(account, cursor, pageSize);
+      final result = await _readPage(
+        account,
+        cursor,
+        pageSize,
+      ).timeout(readTimeout);
       if (result.items.length > pageSize ||
           (result.nextCursor != null &&
               (result.items.length != pageSize ||

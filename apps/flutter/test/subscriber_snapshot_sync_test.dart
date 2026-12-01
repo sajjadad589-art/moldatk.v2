@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moldatk_flutter/core/storage/encrypted_subscriber_cache.dart';
@@ -92,6 +94,39 @@ void main() {
       now: time,
     );
     expect(saved?.subscribers.single.id, 'old');
+  });
+
+  test('stalled scan preserves cache and allows a fresh retry', () async {
+    await cache.replace(
+      account: fixture.owner,
+      epoch: 1,
+      capturedAt: time,
+      subscribers: [sub('old')],
+    );
+    final pending = Completer<SubscriberPage>();
+    var stalled = true;
+    final sync = SubscriberSnapshotSync(
+      controller,
+      cache,
+      (_) async => {'authorized': true, 'epoch': 1},
+      (_, _, _) async => stalled
+          ? pending.future
+          : SubscriberPage([sub('fresh')], nextCursor: null),
+      clock: () => time,
+      readTimeout: const Duration(milliseconds: 50),
+    );
+    await expectLater(sync.refresh(), throwsA(isA<TimeoutException>()));
+    final saved = await cache.read(
+      account: fixture.owner,
+      expectedEpoch: 1,
+      now: time,
+    );
+    expect(saved?.subscribers.single.id, 'old');
+    stalled = false;
+    await controller.revalidate();
+    expect(await sync.refresh(), 1);
+    pending.complete(SubscriberPage([sub('late')], nextCursor: null));
+    expect((await sync.readHistorical())?.subscribers.single.id, 'fresh');
   });
 
   test('reset during persistence purges obsolete snapshot', () async {

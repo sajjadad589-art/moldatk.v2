@@ -25,10 +25,7 @@ class MoldatkTheme {
       backgroundColor: navy,
       foregroundColor: Colors.white,
     ),
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: navy,
-      brightness: brightness,
-    ),
+    colorScheme: ColorScheme.fromSeed(seedColor: navy, brightness: brightness),
     inputDecorationTheme: const InputDecorationTheme(
       border: OutlineInputBorder(),
     ),
