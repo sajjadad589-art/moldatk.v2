@@ -128,6 +128,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     DemoPaymentFilter.partial => 'مسدد جزئياً',
     DemoPaymentFilter.unpaid => 'غير مسدد',
     DemoPaymentFilter.outstanding => 'عليه دين',
+    DemoPaymentFilter.free => 'معفى',
   };
 
   void _notice(String message) {
@@ -463,6 +464,113 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     }
   }
 
+  Future<void> _editDiscount(DemoSubscriber s) async {
+    var input = s.discountHalfAmperes.toString();
+    final form = GlobalKey<FormState>();
+    final value = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('خصم الأمبيرات التجريبي'),
+        content: Form(
+          key: form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('كل وحدة خصم تساوي نصف أمبير؛ 2 تعني أمبيراً.'),
+              TextFormField(
+                initialValue: input,
+                keyboardType: TextInputType.number,
+                onChanged: (v) => input = v,
+                decoration: const InputDecoration(labelText: 'وحدات الخصم'),
+                validator: (_) {
+                  final n = parseTariffAmount(input);
+                  if (n == null) return 'أدخل عدداً صحيحاً';
+                  try {
+                    _ledger.previewDiscount(s.id, n);
+                    return null;
+                  } on FormatException {
+                    return 'خصم غير صالح';
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) {
+                Navigator.pop(context, parseTariffAmount(input));
+              }
+            },
+            child: const Text('معاينة'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || value == null) return;
+    try {
+      final charge = _ledger.previewDiscount(s.id, value);
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('تأكيد الخصم'),
+          content: Text(
+            'الفاتورة الجديدة: ${LegacyOwnerDashboard.money(charge)}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('رجوع'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('حفظ تجريبي'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      setState(() => _ledger.setDiscount(s.id, value));
+    } on FormatException {
+      if (mounted) _notice('تعذر تعديل الخصم.');
+    }
+  }
+
+  Future<void> _toggleExemption(DemoSubscriber s) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(s.exempted ? 'إلغاء الإعفاء' : 'إعفاء تجريبي'),
+        content: Text(
+          s.exempted
+              ? 'إعادة الفاتورة بسعرها الأصلي.'
+              : 'تصبح الفاتورة صفراً دون تسجيل أي تسديد.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('رجوع'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('تأكيد تجريبي'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    try {
+      setState(() => _ledger.setExemption(s.id, !s.exempted));
+    } on FormatException {
+      _notice('تعذر تعديل الإعفاء.');
+    }
+  }
+
   Future<void> _pricing() async {
     try {
       await editDemoRate(context, _ledger);
@@ -522,6 +630,27 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
           ),
         ),
         ListTile(
+          title: const Text('الخصم'),
+          subtitle: Text(LegacyOwnerDashboard.money(s.discount)),
+          trailing: TextButton(
+            onPressed: _ledger.canChangeAmperes(s) && !s.exempted
+                ? () => _editDiscount(s)
+                : null,
+            child: const Text('تعديل الخصم'),
+          ),
+        ),
+        ListTile(
+          title: const Text('الإعفاء'),
+          subtitle: Text(s.exempted ? 'معفى' : 'غير معفى'),
+          trailing: TextButton(
+            onPressed:
+                _ledger.canChangeAmperes(s) && s.discountHalfAmperes == 0
+                ? () => _toggleExemption(s)
+                : null,
+            child: Text(s.exempted ? 'إلغاء الإعفاء' : 'إعفاء'),
+          ),
+        ),
+        ListTile(
           title: const Text('فاتورة الشهر'),
           subtitle: const Text(OfflineDemoLedger.month),
           trailing: Text(LegacyOwnerDashboard.money(s.charge)),
@@ -573,7 +702,9 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     title: Text(s.name),
     subtitle: Text(
       '${s.amperes} أمبير — ${_ledger.cabin(s.cabinId).name}\n'
-      '${_paymentLabel(s.remaining == 0
+      '${_paymentLabel(s.exempted
+          ? DemoPaymentFilter.free
+          : s.remaining == 0
           ? DemoPaymentFilter.paid
           : s.paid == 0
           ? DemoPaymentFilter.unpaid
@@ -696,6 +827,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                   child: LegacyOwnerDashboard(
                     report: report,
                     balance: _ledger.cashBalance,
+                    discount: _ledger.totalDiscount,
                     onSubscribers: () => _select(LegacyOwnerTab.subscribers),
                     onPaidSubscribers: () =>
                         _openFiltered(DemoPaymentFilter.paid),

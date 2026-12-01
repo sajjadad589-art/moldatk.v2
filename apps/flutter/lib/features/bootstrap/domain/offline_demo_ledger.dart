@@ -4,7 +4,7 @@ import '../../auth/domain/operator_account.dart';
 import '../../payments/domain/payment_plan.dart';
 import '../../reports/domain/monthly_report.dart';
 
-enum DemoPaymentFilter { all, paid, partial, unpaid, outstanding }
+enum DemoPaymentFilter { all, paid, partial, unpaid, outstanding, free }
 
 /// Synthetic data; no network, credentials or production records.
 class OfflineDemoLedger {
@@ -89,6 +89,13 @@ class OfflineDemoLedger {
           ledger.editProfile(number('id'), string('name'), string('phone'));
         case 'amperes':
           ledger.changeAmperes(number('id'), number('amps'));
+        case 'discount':
+          ledger.setDiscount(number('id'), number('halfAmps'));
+        case 'exemption':
+          if (event['value'] is! bool) {
+            throw const FormatException('Invalid exemption');
+          }
+          ledger.setExemption(number('id'), event['value'] as bool);
         case 'collect':
           ledger.collect(number('id'), number('amount'));
         case 'reverse':
@@ -227,10 +234,11 @@ class OfflineDemoLedger {
         }
         return switch (payment) {
           DemoPaymentFilter.all => true,
-          DemoPaymentFilter.paid => s.remaining == 0,
+          DemoPaymentFilter.paid => s.status == 'paid',
           DemoPaymentFilter.partial => s.paid > 0 && s.remaining > 0,
-          DemoPaymentFilter.unpaid => s.paid == 0,
+          DemoPaymentFilter.unpaid => s.status == 'unpaid',
           DemoPaymentFilter.outstanding => s.remaining > 0,
+          DemoPaymentFilter.free => s.exempted,
         };
       }),
     );
@@ -251,7 +259,7 @@ class OfflineDemoLedger {
           'subscriber_id': 'subscriber-${s.id}',
           'generator_id': 'fixture-generator',
           'month_id': month,
-          'is_exempted': false,
+          'is_exempted': s.exempted,
           'amperes': s.amperes,
           'month_charge': s.charge,
           'carried_debt': 0,
@@ -321,11 +329,12 @@ class OfflineDemoLedger {
     if (!canChangeAmperes(s) ||
         amperes < 1 ||
         amperes > 100 ||
+        s.discountHalfAmperes >= amperes * 2 ||
         cabinLoad(s.cabinId) - s.amperes + amperes >
             cabin(s.cabinId).capacity) {
       throw const FormatException('Demo amperage change requires review');
     }
-    return amperes * s.invoiceRate;
+    return s.exempted ? 0 : amperes * s.invoiceRate - s.discount;
   }
 
   void changeAmperes(int id, int amperes) {
@@ -336,6 +345,43 @@ class OfflineDemoLedger {
     if (s.amperes == amperes) return;
     _record({'op': 'amperes', 'id': id, 'amps': amperes});
     _rows[index] = s.copyWith(amperes: amperes);
+  }
+
+  int get totalDiscount =>
+      _rows.fold(0, (sum, s) => sum + s.discount);
+
+  int previewDiscount(int id, int halfAmps) {
+    final s = subscriber(id);
+    final numerator = halfAmps * s.invoiceRate;
+    if (!canChangeAmperes(s) ||
+        s.exempted ||
+        halfAmps < 0 ||
+        halfAmps >= s.amperes * 2 ||
+        numerator.isOdd) {
+      throw const FormatException('Invalid demo discount');
+    }
+    return s.amperes * s.invoiceRate - numerator ~/ 2;
+  }
+
+  void setDiscount(int id, int halfAmps) {
+    previewDiscount(id, halfAmps);
+    final index = _rows.indexWhere((s) => s.id == id);
+    final s = _rows[index];
+    if (s.discountHalfAmperes == halfAmps) return;
+    _record({'op': 'discount', 'id': id, 'halfAmps': halfAmps});
+    _rows[index] = s.copyWith(discountHalfAmperes: halfAmps);
+  }
+
+  void setExemption(int id, bool value) {
+    final index = _rows.indexWhere((s) => s.id == id);
+    if (index < 0) throw const FormatException('Unknown demo subscriber');
+    final s = _rows[index];
+    if (!canChangeAmperes(s) || s.discountHalfAmperes != 0) {
+      throw const FormatException('Demo exemption requires review');
+    }
+    if (s.exempted == value) return;
+    _record({'op': 'exemption', 'id': id, 'value': value});
+    _rows[index] = s.copyWith(exempted: value);
   }
 
   void reverse(int receiptId) {
@@ -401,6 +447,8 @@ class DemoSubscriber {
     required this.amperes,
     required this.paid,
     this.phone = '',
+    this.discountHalfAmperes = 0,
+    this.exempted = false,
     this.cabinId = 1,
     this.invoiceRate = OfflineDemoLedger.rate,
   });
@@ -410,6 +458,8 @@ class DemoSubscriber {
   final int amperes;
   final int paid;
   final String phone;
+  final int discountHalfAmperes;
+  final bool exempted;
 
   final int cabinId;
   final int invoiceRate;
@@ -419,6 +469,8 @@ class DemoSubscriber {
     String? phone,
     int? paid,
     int? amperes,
+    int? discountHalfAmperes,
+    bool? exempted,
     int? cabinId,
   }) => DemoSubscriber(
     id: id,
@@ -426,13 +478,18 @@ class DemoSubscriber {
     amperes: amperes ?? this.amperes,
     paid: paid ?? this.paid,
     phone: phone ?? this.phone,
+    discountHalfAmperes: discountHalfAmperes ?? this.discountHalfAmperes,
+    exempted: exempted ?? this.exempted,
     cabinId: cabinId ?? this.cabinId,
     invoiceRate: invoiceRate,
   );
 
-  int get charge => amperes * invoiceRate;
+  int get discount => discountHalfAmperes * invoiceRate ~/ 2;
+  int get charge => exempted ? 0 : amperes * invoiceRate - discount;
   int get remaining => charge - paid;
-  String get status => remaining == 0
+  String get status => exempted
+      ? 'free'
+      : remaining == 0
       ? 'paid'
       : paid > 0
       ? 'partial'

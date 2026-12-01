@@ -190,6 +190,11 @@ class OfflineDemoSettings extends StatelessWidget {
               _moneyRow('المبلغ الكلي للشهر', report.charges),
               _moneyRow('إجمالي المسدد', report.paid),
               _moneyRow('إجمالي الديون', report.outstanding),
+              _moneyRow('إجمالي الخصومات', ledger.totalDiscount),
+              ListTile(
+                title: const Text('المعفون'),
+                trailing: Text('${report.freeCount}'),
+              ),
               ListTile(
                 title: const Text('عدد المشتركين'),
                 trailing: Text('${report.subscribers}'),

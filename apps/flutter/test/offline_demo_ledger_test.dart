@@ -240,4 +240,28 @@ void main() {
     expect(restored.subscriber(85).charge, 70000);
     expect(restored.cashBalance, 4200000);
   });
+
+  test('discounts and exemptions remain separate from actual collection', () {
+    final ledger = OfflineDemoLedger();
+    ledger.setDiscount(85, 3);
+    expect(ledger.subscriber(85).charge, 35000);
+    expect(ledger.totalDiscount, 15000);
+    expect(ledger.previewAmperes(85, 6), 45000);
+    expect(() => ledger.setExemption(85, true), throwsFormatException);
+    ledger.setExemption(86, true);
+    expect(ledger.report.freeCount, 1);
+    expect(ledger.report.paidCount, 84);
+    expect(ledger.report.outstanding, 1735000);
+    expect(ledger.cashBalance, 4200000);
+    expect(ledger.searchSubscribers(payment: DemoPaymentFilter.free).length, 1);
+    ledger.collect(85, 10000);
+    expect(() => ledger.setDiscount(85, 0), throwsFormatException);
+    final restored = OfflineDemoLedger.restore(ledger.journal);
+    expect(restored.totalDiscount, 15000);
+    expect(restored.report.freeCount, 1);
+    expect(restored.cashBalance, 4210000);
+    restored.setExemption(86, false);
+    expect(restored.subscriber(86).charge, 50000);
+    expect(restored.report.freeCount, 0);
+  });
 }

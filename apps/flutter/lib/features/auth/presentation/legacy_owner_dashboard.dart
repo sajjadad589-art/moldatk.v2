@@ -12,6 +12,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
     required this.onCashbox,
     required this.onAdd,
     required this.onPricing,
+    this.discount,
     this.onPaidSubscribers,
     this.onOutstandingSubscribers,
     super.key,
@@ -19,6 +20,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
 
   final MonthlyReport? report;
   final int? balance;
+  final int? discount;
   final VoidCallback? onSubscribers;
   final VoidCallback? onRefresh;
   final VoidCallback? onCashbox;
@@ -47,7 +49,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
   Widget build(BuildContext context) {
     final data = report;
     final unpaid = data == null ? null : data.partialCount + data.unpaidCount;
-    final total = data == null ? null : data.paidCount + unpaid!;
+    final total = data?.subscribers;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -93,6 +95,8 @@ class LegacyOwnerDashboard extends StatelessWidget {
               : 'إجمالي ${number(total)} مشترك — ${data.month}',
           style: Theme.of(context).textTheme.bodySmall,
         ),
+        if (data != null && data.freeCount > 0)
+          Text('المعفون: ${number(data.freeCount)} مشترك'),
         const SizedBox(height: 8),
         Row(
           children: [
@@ -142,8 +146,12 @@ class LegacyOwnerDashboard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
-            const Expanded(
-              child: _Metric(label: 'خصومات الشهر', value: '—', color: gold),
+            Expanded(
+              child: _Metric(
+                label: 'خصومات الشهر',
+                value: money(discount),
+                color: gold,
+              ),
             ),
           ],
         ),
