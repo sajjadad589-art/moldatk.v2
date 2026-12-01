@@ -1,0 +1,145 @@
+name: Flutter isolated offline preview packages
+on:
+  push:
+    branches: ['flutter/m01-foundation']
+    paths:
+      - '.github/workflows/flutter-offline-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: moldatk-offline-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  android-offline-preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/flutter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install pinned Flutter
+        run: |
+          git clone --depth 1 --branch 3.38.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Accept Android SDK licenses
+        run: |
+          set +o pipefail
+          yes | flutter doctor --android-licenses
+      - run: python3 tool/bootstrap_android.py
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: flutter analyze
+      - run: flutter test
+      - name: Compile ARM64 isolated offline debug app
+        run: |
+          flutter build apk --debug --target-platform android-arm64 \
+            --dart-define=APP_ENV=development \
+            --dart-define=ENABLE_OFFLINE_DEMO=true
+      - name: Verify package identity and APK signature
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          tools="$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$tools/aapt" dump badging "$apk" | grep "^package: name='com.mwaldatk.app.dev'"
+          "$tools/apksigner" verify "$apk"
+          out="$RUNNER_TEMP/offline-android"
+          mkdir -p "$out"
+          cp "$apk" "$out/Moldatk-V2-offline-arm64.apk"
+          cd "$out"
+          sha256sum Moldatk-V2-offline-arm64.apk > Moldatk-V2-offline-arm64.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moldatk-offline-android-arm64
+          path: ${{ runner.temp }}/offline-android/
+          if-no-files-found: error
+  ios-offline-preview:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/flutter
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Flutter
+        run: |
+          git clone --depth 1 --branch 3.38.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Prepare isolated iPhone project
+        run: |
+          flutter --version
+          xcodebuild -version
+          flutter precache --ios
+          python3 tool/bootstrap_ios.py
+          plutil -replace CFBundleDisplayName -string 'مولدتك V2 Offline' ios/Runner/Info.plist || plutil -insert CFBundleDisplayName -string 'مولدتك V2 Preview' ios/Runner/Info.plist
+          flutter pub get
+      - name: Verify shared source
+        run: |
+          dart format --output=none --set-exit-if-changed lib test
+          flutter analyze
+          flutter test
+      - name: Compile ARM64 physical iOS app without signing
+        run: |
+          flutter build ios --release --no-codesign \
+            --dart-define=APP_ENV=development \
+            --dart-define=ENABLE_OFFLINE_DEMO=true
+      - name: Verify device platform and package unsigned IPA
+        run: |
+          set -euo pipefail
+          app=build/ios/iphoneos/Runner.app
+          test -d "$app"
+          bundle="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
+          executable="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")"
+          test "$bundle" = com.mwaldatk.preview
+          test -x "$app/$executable"
+          lipo "$app/$executable" -verify_arch arm64
+          xcrun vtool -show-build "$app/$executable" | tee "$RUNNER_TEMP/ios-platform.txt"
+          grep -Ei '^[[:space:]]*platform[[:space:]]+IOS[[:space:]]*$' "$RUNNER_TEMP/ios-platform.txt"
+          if grep -q 'IOSSIMULATOR' "$RUNNER_TEMP/ios-platform.txt"; then
+            echo "Simulator app is not installable on a real phone"
+            exit 1
+          fi
+          out="$RUNNER_TEMP/moldatk-iphone"
+          mkdir -p "$out" "$RUNNER_TEMP/ipa-package/Payload"
+          ditto "$app" "$RUNNER_TEMP/ipa-package/Payload/Runner.app"
+          verified_binary="$(cd "$app" && pwd)/$executable"
+          cd "$RUNNER_TEMP/ipa-package"
+          ditto -c -k --keepParent Payload "$out/moldatk-v2-offline-unsigned.ipa"
+          unzip -t "$out/moldatk-v2-offline-unsigned.ipa"
+          python3 - "$out/moldatk-v2-offline-unsigned.ipa" "$verified_binary" "$executable" <<'PY'
+          import hashlib, plistlib, sys, zipfile
+          from pathlib import Path
+
+          archive, binary_path, executable = sys.argv[1:]
+          prefix = "Payload/Runner.app/"
+          with zipfile.ZipFile(archive) as ipa:
+              if ipa.namelist().count(prefix + "Info.plist") != 1:
+                  raise SystemExit("IPA must contain exactly one Runner Info.plist")
+              info = plistlib.loads(ipa.read(prefix + "Info.plist"))
+              if info.get("CFBundleIdentifier") != "com.mwaldatk.preview":
+                  raise SystemExit("Unexpected IPA bundle identity")
+              if info.get("CFBundleExecutable") != executable:
+                  raise SystemExit("Unexpected IPA executable name")
+              if "iPhoneOS" not in info.get("CFBundleSupportedPlatforms", []):
+                  raise SystemExit("IPA is not built for a physical iPhone")
+              if ipa.namelist().count(prefix + executable) != 1:
+                  raise SystemExit("Missing or duplicate IPA executable")
+              if hashlib.sha256(ipa.read(prefix + executable)).digest() != hashlib.sha256(Path(binary_path).read_bytes()).digest():
+                  raise SystemExit("Packaged executable differs from verified build")
+              if prefix + "embedded.mobileprovision" in ipa.namelist():
+                  raise SystemExit("Unexpected embedded provisioning profile")
+          print("Verified physical-device IPA payload identity and executable checksum")
+          PY
+          cd "$out"
+          shasum -a 256 moldatk-v2-offline-unsigned.ipa > moldatk-v2-offline-unsigned.ipa.sha256
+          cp "$RUNNER_TEMP/ios-platform.txt" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moldatk-offline-iphone-unsigned-ipa
+          path: ${{ runner.temp }}/moldatk-iphone/
+          if-no-files-found: error
