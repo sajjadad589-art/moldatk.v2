@@ -53,6 +53,40 @@ void main() {
     }
   });
 
+  test('missing or malformed owner flag never grants manager access', () {
+    for (final flag in [null, 'false', 0, true]) {
+      expect(
+        () => PlatformAdminAccount.fromVerifiedResponses(
+          authenticatedUserId: 'admin',
+          account: identity('super_admin_manager'),
+          managerResponse: {...permissions(), 'is_owner': flag},
+        ),
+        throwsFormatException,
+      );
+    }
+  });
+
+  test('duplicate manager records and foreign identity are rejected', () {
+    final response = permissions();
+    final rows = response['managers'] as List;
+    expect(
+      () => PlatformAdminAccount.fromVerifiedResponses(
+        authenticatedUserId: 'admin',
+        account: identity('super_admin_manager'),
+        managerResponse: {...response, 'managers': [...rows, ...rows]},
+      ),
+      throwsFormatException,
+    );
+    expect(
+      () => PlatformAdminAccount.fromVerifiedResponses(
+        authenticatedUserId: 'foreign',
+        account: identity('super_admin_manager'),
+        managerResponse: response,
+      ),
+      throwsFormatException,
+    );
+  });
+
   test('owner authority requires matching role and server owner flag', () {
     expect(
       () => PlatformAdminAccount.fromVerifiedResponses(

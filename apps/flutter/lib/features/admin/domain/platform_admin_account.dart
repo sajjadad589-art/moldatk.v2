@@ -34,6 +34,7 @@ class PlatformAdminAccount {
         (account['ownerName'] as String).trim().isEmpty ||
         managerResponse is! Map ||
         managerResponse['ok'] != true ||
+        managerResponse['is_owner'] is! bool ||
         managerResponse['managers'] is! List) {
       throw const FormatException('Administrative identity unavailable');
     }
@@ -48,7 +49,7 @@ class PlatformAdminAccount {
         canCreateGenerator: true,
       );
     }
-    if (role != 'super_admin_manager' || managerResponse['is_owner'] == true) {
+    if (role != 'super_admin_manager' || managerResponse['is_owner'] != false) {
       throw const FormatException('Administrative role mismatch');
     }
     final matches = (managerResponse['managers'] as List)
