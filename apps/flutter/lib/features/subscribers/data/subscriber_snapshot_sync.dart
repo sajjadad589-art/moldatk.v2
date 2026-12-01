@@ -120,7 +120,7 @@ class SubscriberSnapshotSync {
       // A reset may occur while encryption and persistence are in progress.
       // Do not report a successful refresh or retain the obsolete snapshot.
       if (await _epoch(account) != epoch) {
-        await _cache.purge(account);
+        await _cache.purgeEpoch(account, epoch);
         throw StateError('Reset during snapshot persistence');
       }
       return rows.length;

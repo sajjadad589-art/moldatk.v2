@@ -249,6 +249,21 @@ class EncryptedSubscriberCache {
     return snapshot;
   });
 
+  /// Remove only the obsolete epoch observed by the caller. A concurrent
+  /// refresh of a newer epoch must survive this cleanup.
+  Future<void> purgeEpoch(OperatorAccount account, int epoch) =>
+      _exclusive(() async {
+        final scope = await _scope(account);
+        final baseline = _envelope(scope);
+        if (baseline == null) return;
+        final snapshot = await _decode(account, scope, baseline);
+        if (snapshot?.epoch != epoch) return;
+        _db.execute(
+          'DELETE FROM subscriber_snapshot WHERE scope = ? AND envelope = ?',
+          [scope, baseline],
+        );
+      });
+
   Future<void> purge(OperatorAccount account) => _exclusive(() async {
     final scope = await _scope(account);
     _db.execute('DELETE FROM subscriber_snapshot WHERE scope = ?', [scope]);

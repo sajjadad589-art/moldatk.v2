@@ -108,6 +108,39 @@ void main() {
     expect(db.select('SELECT * FROM subscriber_snapshot'), isEmpty);
   });
 
+  test('reset cleanup preserves concurrently refreshed epoch', () async {
+    var reads = 0;
+    final otherCache = EncryptedSubscriberCache(
+      db,
+      storage.config('abcdefghijklmnopqrst'),
+      SecretKey(List.filled(32, 7)),
+    );
+    final sync = SubscriberSnapshotSync(
+      controller,
+      cache,
+      (_) async {
+        if (++reads == 5) {
+          await otherCache.replace(
+            account: fixture.owner,
+            epoch: 2,
+            capturedAt: time,
+            subscribers: [sub('new')],
+          );
+        }
+        return {'authorized': true, 'epoch': reads < 5 ? 1 : 2};
+      },
+      (_, _, _) async => SubscriberPage([sub('old')], nextCursor: null),
+      clock: () => time,
+    );
+    await expectLater(sync.refresh(), throwsStateError);
+    final saved = await cache.read(
+      account: fixture.owner,
+      expectedEpoch: 2,
+      now: time,
+    );
+    expect(saved?.subscribers.single.id, 'new');
+  });
+
   test('backward cursor rejects scan and retains prior cache', () async {
     await cache.replace(
       account: fixture.owner,
