@@ -271,6 +271,8 @@ class OfflineDemoSettings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final report = ledger.report;
+    final years = ledger.invoiceYears;
+    final months = ledger.invoiceMonths;
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
@@ -299,6 +301,41 @@ class OfflineDemoSettings extends StatelessWidget {
                   '${report.paidCount} / ${report.partialCount} / ${report.unpaidCount}',
                 ),
               ),
+            ],
+          ),
+        ),
+        Card(
+          child: ExpansionTile(
+            leading: const Icon(Icons.calendar_today_outlined),
+            title: const Text('التقارير السنوية'),
+            children: [
+              const ListTile(
+                subtitle: Text(
+                  'حسب شهر إصدار الفاتورة، وليس تاريخ القبض النقدي.',
+                ),
+              ),
+              for (final y in years.reversed) ...[
+                ListTile(
+                  title: Text('سنة ${y.period}'),
+                  subtitle: Text('عدد الفواتير: ${y.count}'),
+                ),
+                _moneyRow('إجمالي الاستحقاق', y.charges),
+                _moneyRow('المخصص للتسديد', y.paid),
+                _moneyRow('الدين المتبقي', y.outstanding),
+                for (final m in months.reversed)
+                  if (m.period.startsWith(y.period))
+                    ExpansionTile(
+                      title: Text(m.period),
+                      subtitle: Text(
+                        LegacyOwnerDashboard.money(m.outstanding),
+                      ),
+                      children: [
+                        _moneyRow('استحقاق الفواتير', m.charges),
+                        _moneyRow('المخصص للتسديد', m.paid),
+                        _moneyRow('المتبقي', m.outstanding),
+                      ],
+                    ),
+              ],
             ],
           ),
         ),

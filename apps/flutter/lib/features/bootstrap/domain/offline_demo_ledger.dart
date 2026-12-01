@@ -136,6 +136,34 @@ class OfflineDemoLedger {
   List<PayableInvoice> invoicesFor(int id) =>
       List.unmodifiable([...?_history[id], _currentInvoice(subscriber(id))]);
 
+  List<DemoInvoiceTotals> get invoiceMonths {
+    final groups = <String, List<PayableInvoice>>{};
+    for (final s in _rows) {
+      for (final i in invoicesFor(s.id)) {
+        (groups[i.month] ??= []).add(i);
+      }
+    }
+    final months = groups.keys.toList()..sort();
+    return List.unmodifiable([
+      for (final month in months)
+        DemoInvoiceTotals.fromInvoices(month, groups[month]!),
+    ]);
+  }
+
+  List<DemoInvoiceTotals> get invoiceYears {
+    final groups = <String, List<PayableInvoice>>{};
+    for (final s in _rows) {
+      for (final i in invoicesFor(s.id)) {
+        (groups[i.month.substring(0, 4)] ??= []).add(i);
+      }
+    }
+    final years = groups.keys.toList()..sort();
+    return List.unmodifiable([
+      for (final year in years)
+        DemoInvoiceTotals.fromInvoices(year, groups[year]!),
+    ]);
+  }
+
   int previousDebt(int id) =>
       (_history[id] ?? []).fold(0, (sum, i) => sum + i.remaining);
 
@@ -746,4 +774,35 @@ class DemoMonthPreview {
   final int carried;
 
   int get outstanding => charges + carried;
+}
+
+class DemoInvoiceTotals {
+  const DemoInvoiceTotals._(
+    this.period,
+    this.count,
+    this.charges,
+    this.paid,
+    this.outstanding,
+  );
+
+  final String period;
+  final int count;
+  final int charges;
+  final int paid;
+  final int outstanding;
+
+  factory DemoInvoiceTotals.fromInvoices(
+    String period,
+    List<PayableInvoice> invoices,
+  ) {
+    var charges = 0;
+    var paid = 0;
+    var due = 0;
+    for (final i in invoices) {
+      charges += i.total;
+      paid += i.paid;
+      due += i.remaining;
+    }
+    return DemoInvoiceTotals._(period, invoices.length, charges, paid, due);
+  }
 }

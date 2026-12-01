@@ -365,4 +365,25 @@ void main() {
       expect(ledger.invoicesFor(85).length, 2);
     },
   );
+
+  test('annual invoice report does not double-count carried debt', () {
+    final ledger = OfflineDemoLedger();
+    ledger.activateNextMonth('2026-12');
+    ledger.activateNextMonth('2027-01');
+    ledger.collect(85, 70000);
+    final reports = ledger.invoiceYears;
+    expect(reports.length, 2);
+    expect(reports.first.period, '2026');
+    expect(reports.first.charges, 12000000);
+    expect(reports.first.paid, 4270000);
+    expect(reports.first.outstanding, 7730000);
+    expect(reports.last.period, '2027');
+    expect(reports.last.charges, 6000000);
+    expect(reports.last.paid, 0);
+    expect(ledger.invoiceMonths.length, 3);
+    ledger.reverse(1);
+    expect(ledger.invoiceYears.first.paid, 4200000);
+    expect(ledger.invoiceYears.first.outstanding, 7800000);
+    expect(ledger.cashBalance, 4200000);
+  });
 }
