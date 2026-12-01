@@ -146,6 +146,7 @@ class OfflineDemoLedger {
     _record({'op': 'tierRate', 'tier': tier, 'value': value});
     _tierRates[tier] = value;
   }
+
   int _lastResetReceiptId = 0;
 
   int get newInvoiceRate => _newInvoiceRate;

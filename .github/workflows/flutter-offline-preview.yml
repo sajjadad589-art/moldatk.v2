@@ -4,9 +4,11 @@ on:
     branches: ['flutter/m01-foundation']
     paths:
       - '.github/workflows/flutter-offline-preview.yml'
-      - 'apps/flutter/test/offline_demo_owner_flow_test.dart'
-      - 'apps/flutter/lib/features/auth/presentation/legacy_owner_navigation.dart'
-      - 'apps/flutter/test/legacy_owner_navigation_test.dart'
+      - 'apps/flutter/lib/**'
+      - 'apps/flutter/test/**'
+      - 'apps/flutter/tool/bootstrap_android.py'
+      - 'apps/flutter/pubspec.yaml'
+      - 'apps/flutter/pubspec.lock'
   workflow_dispatch:
 permissions:
   contents: read
@@ -62,6 +64,8 @@ jobs:
           path: ${{ runner.temp }}/offline-android/
           if-no-files-found: error
   ios-offline-preview:
+    # Keep native iOS build verification available on demand; no store release.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     timeout-minutes: 30
     defaults:
