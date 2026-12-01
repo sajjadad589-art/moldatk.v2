@@ -92,4 +92,55 @@ void main() {
     expect(ledger.report.paid, 4210000);
     expect(() => ledger.resetCashbox(), throwsFormatException);
   });
+
+  test('journal restores all demo operations without a server', () {
+    final original = OfflineDemoLedger();
+    original.setNewInvoiceRate(12500);
+    original.saveCabin(name: 'Fourth', capacity: 50);
+    original.add('New', 2, cabinId: 4);
+    original.rename(121, 'Updated');
+    original.move(85, 4);
+    original.collect(121, 25000);
+    original.resetCashbox();
+    original.collect(85, 10000);
+    original.reverse(2);
+    final restored = OfflineDemoLedger.restore(original.journal);
+    expect(restored.journal, original.journal);
+    expect(restored.subscriber(121).name, 'Updated');
+    expect(restored.subscriber(121).invoiceRate, 12500);
+    expect(restored.cabinLoad(4), 7);
+    expect(restored.cashBalance, 0);
+    expect(restored.report.paid, 4225000);
+    expect(restored.receipts.last.reversed, isTrue);
+    expect(() => restored.reverse(1), throwsFormatException);
+  });
+
+  test('failed storage write does not mutate billing or receipts', () {
+    final ledger = OfflineDemoLedger(
+      persist: (_) => throw Exception('disk full'),
+    );
+    expect(() => ledger.collect(85, 10000), throwsFormatException);
+    expect(ledger.subscriber(85).paid, 0);
+    expect(ledger.receipts, isEmpty);
+    expect(ledger.report.paid, 4200000);
+    expect(
+      () => ledger.setNewInvoiceRate(12000),
+      throwsFormatException,
+    );
+    expect(ledger.newInvoiceRate, 10000);
+  });
+
+  test('corrupt or unsupported journals are rejected', () {
+    expect(() => OfflineDemoLedger.restore('not json'), throwsFormatException);
+    expect(
+      () => OfflineDemoLedger.restore('{"version":2,"events":[]}'),
+      throwsFormatException,
+    );
+    expect(
+      () => OfflineDemoLedger.restore(
+        '{"version":1,"events":[{"op":"collect","id":85,"amount":999999}]}',
+      ),
+      throwsFormatException,
+    );
+  });
 }

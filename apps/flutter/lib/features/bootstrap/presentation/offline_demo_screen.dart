@@ -4,6 +4,7 @@ import '../../auth/presentation/legacy_generator_monitor.dart';
 import '../../auth/presentation/legacy_owner_dashboard.dart';
 import '../../auth/presentation/legacy_owner_navigation.dart';
 import '../../settings/domain/tariff_amount_input.dart';
+import '../data/offline_demo_store.dart';
 import '../domain/offline_demo_ledger.dart';
 import 'offline_demo_settings.dart';
 
@@ -16,7 +17,49 @@ class OfflineDemoScreen extends StatefulWidget {
 }
 
 class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
-  final _ledger = OfflineDemoLedger();
+  late Future<OfflineDemoLedger> _open = OfflineDemoStore.openOnDevice();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<OfflineDemoLedger>(
+    future: _open,
+    builder: (context, snapshot) {
+      final ledger = snapshot.data;
+      if (ledger != null) return _OfflineDemoOwnerScreen(ledger: ledger);
+      return Scaffold(
+        appBar: AppBar(title: const Text('مولدتك — تجربة محلية')),
+        body: Center(
+          child: snapshot.hasError
+              ? Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('تعذر فتح بيانات التجربة المحلية.'),
+                    const Text('لم يتم حذف البيانات أو استبدالها.'),
+                    OutlinedButton(
+                      onPressed: () => setState(() {
+                        _open = OfflineDemoStore.openOnDevice();
+                      }),
+                      child: const Text('إعادة المحاولة'),
+                    ),
+                  ],
+                )
+              : const CircularProgressIndicator(),
+        ),
+      );
+    },
+  );
+}
+
+class _OfflineDemoOwnerScreen extends StatefulWidget {
+  const _OfflineDemoOwnerScreen({required this.ledger});
+
+  final OfflineDemoLedger ledger;
+
+  @override
+  State<_OfflineDemoOwnerScreen> createState() => _OfflineDemoOwnerScreenState();
+}
+
+class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
+  OfflineDemoLedger get _ledger => widget.ledger;
   var _tab = LegacyOwnerTab.home;
   var _query = '';
   int? _selectedId;
@@ -265,8 +308,12 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
   }
 
   Future<void> _pricing() async {
-    await editDemoRate(context, _ledger);
-    if (mounted) setState(() {});
+    try {
+      await editDemoRate(context, _ledger);
+      if (mounted) setState(() {});
+    } on FormatException {
+      if (mounted) _notice('تعذر حفظ التسعيرة محلياً.');
+    }
   }
 
   Widget _subscriberDetail(DemoSubscriber s) {
@@ -317,7 +364,7 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
           child: const Text('تسديد تجريبي'),
         ),
         const Divider(),
-        const Text('الإيصالات التجريبية لهذه الجلسة'),
+        const Text('الإيصالات التجريبية المحلية'),
         if (receipts.isEmpty) const Text('لا توجد إيصالات جديدة.'),
         for (final r in receipts)
           ListTile(
@@ -387,7 +434,7 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
           children: [
             const Padding(
               padding: EdgeInsets.all(8),
-              child: Text('بيانات وهمية مؤقتة — بدون اتصال بالسيرفر'),
+              child: Text('بيانات وهمية محفوظة محلياً — بدون اتصال بالسيرفر'),
             ),
             Expanded(
               child: switch (_tab) {

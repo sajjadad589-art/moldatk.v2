@@ -139,7 +139,7 @@ class OfflineDemoSettings extends StatelessWidget {
         title: const Text('تصفير القاصة التجريبية'),
         content: Text(
           'سحب ${LegacyOwnerDashboard.money(ledger.cashBalance)} من القاصة. '
-          'تبقى الفواتير والتقارير محفوظة في الجلسة، '
+          'تبقى الفواتير والتقارير محفوظة محلياً، '
           'ويُمنع إلغاء الإيصالات السابقة للتصفير في هذه المحاكاة.',
         ),
         actions: [
@@ -157,8 +157,14 @@ class OfflineDemoSettings extends StatelessWidget {
     if (!context.mounted || confirmed != true || ledger.cashBalance <= 0) {
       return;
     }
-    ledger.resetCashbox();
-    onChanged();
+    try {
+      ledger.resetCashbox();
+      onChanged();
+    } on FormatException {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر حفظ تصفير القاصة محلياً.')),
+      );
+    }
   }
 
   Widget _moneyRow(String title, int amount) => ListTile(
@@ -223,8 +229,15 @@ class OfflineDemoSettings extends StatelessWidget {
             ),
             trailing: const Icon(Icons.edit_outlined),
             onTap: () async {
-              await editDemoRate(context, ledger);
-              if (context.mounted) onChanged();
+              try {
+                await editDemoRate(context, ledger);
+                if (context.mounted) onChanged();
+              } on FormatException {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('تعذر حفظ التسعيرة محلياً.')),
+                );
+              }
             },
           ),
         ),
@@ -265,7 +278,7 @@ class OfflineDemoSettings extends StatelessWidget {
             ),
           ),
         ),
-        const Text('بيانات مؤقتة لا تُحفظ بعد إغلاق التطبيق.'),
+        const Text('البيانات التجريبية محفوظة على هذا الجهاز فقط.'),
       ],
     );
   }

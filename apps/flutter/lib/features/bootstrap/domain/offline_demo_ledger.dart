@@ -1,11 +1,101 @@
+import 'dart:convert';
+
 import '../../auth/domain/operator_account.dart';
 import '../../payments/domain/payment_plan.dart';
 import '../../reports/domain/monthly_report.dart';
 
-/// Disposable synthetic data; no network, credentials or persistence.
+/// Synthetic data; no network, credentials or production records.
 class OfflineDemoLedger {
   static const month = '2026-11';
   static const rate = 10000;
+  static const maxEvents = 5000;
+  static const maxJournalBytes = 4 * 1024 * 1024;
+  final _events = <Map<String, Object?>>[];
+  void Function(String)? _persist;
+
+  String get journal => jsonEncode({'version': 1, 'events': _events});
+
+  void _record(Map<String, Object?> event) {
+    if (_events.length >= maxEvents) {
+      throw const FormatException('Demo storage limit reached');
+    }
+    if (_persist != null) {
+      try {
+        _persist!(
+          jsonEncode({
+            'version': 1,
+            'events': [..._events, event],
+          }),
+        );
+      } on Exception {
+        throw const FormatException('Demo storage write failed');
+      }
+    }
+    _events.add(event);
+  }
+
+  factory OfflineDemoLedger.restore(
+    String source, {
+    void Function(String)? persist,
+  }) {
+    if (source.length > maxJournalBytes) {
+      throw const FormatException('Demo journal exceeds size limit');
+    }
+    final data = jsonDecode(source);
+    if (data is! Map || data['version'] != 1 || data['events'] is! List) {
+      throw const FormatException('Unsupported demo journal');
+    }
+    final events = data['events'] as List;
+    if (events.length > maxEvents) {
+      throw const FormatException('Demo journal exceeds event limit');
+    }
+    final ledger = OfflineDemoLedger();
+    for (final event in events) {
+      if (event is! Map) throw const FormatException('Invalid demo event');
+      int number(String key) {
+        final value = event[key];
+        if (value is! int) throw const FormatException('Invalid demo number');
+        return value;
+      }
+
+      String string(String key) {
+        final value = event[key];
+        if (value is! String) throw const FormatException('Invalid demo text');
+        return value;
+      }
+
+      switch (event['op']) {
+        case 'rate':
+          ledger.setNewInvoiceRate(number('value'));
+        case 'cabin':
+          ledger.saveCabin(
+            id: event['id'] == null ? null : number('id'),
+            name: string('name'),
+            capacity: number('capacity'),
+          );
+        case 'move':
+          ledger.move(number('id'), number('cabin'));
+        case 'reset':
+          ledger.resetCashbox();
+        case 'add':
+          ledger.add(
+            string('name'),
+            number('amps'),
+            cabinId: number('cabin'),
+          );
+        case 'rename':
+          ledger.rename(number('id'), string('name'));
+        case 'collect':
+          ledger.collect(number('id'), number('amount'));
+        case 'reverse':
+          ledger.reverse(number('id'));
+        default:
+          throw const FormatException('Unknown demo event');
+      }
+    }
+    ledger._persist = persist;
+    return ledger;
+  }
   final _rows = <DemoSubscriber>[];
   final _receipts = <DemoReceipt>[];
   final _cabins = <DemoCabin>[
@@ -33,6 +123,7 @@ class OfflineDemoLedger {
     if (value < 1 || value > 1000000) {
       throw const FormatException('Invalid demo tariff');
     }
+    _record({'op': 'rate', 'value': value});
     _newInvoiceRate = value;
   }
 
@@ -46,6 +137,12 @@ class OfflineDemoLedger {
       throw const FormatException('Invalid demo cabin');
     }
     if (id == null) {
+      _record({
+        'op': 'cabin',
+        'id': null,
+        'name': trimmed,
+        'capacity': capacity,
+      });
       _cabins.add(DemoCabin(_cabins.length + 1, trimmed, capacity));
       return;
     }
@@ -53,6 +150,12 @@ class OfflineDemoLedger {
     if (index < 0 || capacity < cabinLoad(id)) {
       throw const FormatException('Invalid demo capacity');
     }
+    _record({
+      'op': 'cabin',
+      'id': id,
+      'name': trimmed,
+      'capacity': capacity,
+    });
     _cabins[index] = DemoCabin(id, trimmed, capacity);
   }
 
@@ -66,12 +169,14 @@ class OfflineDemoLedger {
     if (cabinLoad(cabinId) + s.amperes > cabin(cabinId).capacity) {
       throw const FormatException('Demo cabin capacity exceeded');
     }
+    _record({'op': 'move', 'id': subscriberId, 'cabin': cabinId});
     _rows[index] = s.copyWith(cabinId: cabinId);
   }
 
   void resetCashbox() {
     final balance = cashBalance;
     if (balance <= 0) throw const FormatException('Empty demo cashbox');
+    _record({'op': 'reset'});
     _withdrawals.add(balance);
     _lastResetReceiptId = _receipts.length;
   }
@@ -85,7 +190,7 @@ class OfflineDemoLedger {
 
   DemoSubscriber subscriber(int id) => _rows.singleWhere((s) => s.id == id);
 
-  OfflineDemoLedger() {
+  OfflineDemoLedger({void Function(String)? persist}) : _persist = persist {
     for (var i = 1; i <= 120; i++) {
       _rows.add(
         DemoSubscriber(
@@ -138,6 +243,12 @@ class OfflineDemoLedger {
         cabinLoad(cabinId) + amperes > cabin(cabinId).capacity) {
       throw const FormatException('Invalid demo subscriber');
     }
+    _record({
+      'op': 'add',
+      'name': trimmed,
+      'amps': amperes,
+      'cabin': cabinId,
+    });
     _rows.add(
       DemoSubscriber(
         id: _rows.length + 1,
@@ -157,6 +268,7 @@ class OfflineDemoLedger {
       throw const FormatException('Invalid demo profile');
     }
     final s = _rows[index];
+    _record({'op': 'rename', 'id': id, 'name': trimmed});
     _rows[index] = s.copyWith(name: trimmed);
   }
 
@@ -171,6 +283,7 @@ class OfflineDemoLedger {
       throw const FormatException('Invalid demo balance');
     }
     final s = _rows[row];
+    _record({'op': 'reverse', 'id': receiptId});
     _rows[row] = s.copyWith(paid: s.paid - receipt.amount);
     _receipts[index] = DemoReceipt(
       id: receipt.id,
@@ -201,6 +314,7 @@ class OfflineDemoLedger {
         ),
       ],
     );
+    _record({'op': 'collect', 'id': id, 'amount': amount});
     _rows[index] = s.copyWith(paid: plan.currentPaidAfter);
     _receipts.add(
       DemoReceipt(
