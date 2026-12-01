@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/flutter-ios-simulator.yml'
       - 'apps/flutter/tool/bootstrap_ios.py'
+      - 'apps/flutter/tool/ios_simulator_log_ready.patch'
       - 'apps/flutter/integration_test/ios_smoke_test.dart'
       - 'apps/flutter/lib/**'
       - 'apps/flutter/pubspec.yaml'
@@ -31,6 +32,8 @@ jobs:
       - name: Install pinned Flutter
         run: |
           git clone --depth 1 --branch 3.38.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          # Backport the Flutter simulator log-stream startup fix from flutter/flutter#193142.
+          git -C "$RUNNER_TEMP/flutter" apply "$GITHUB_WORKSPACE/apps/flutter/tool/ios_simulator_log_ready.patch"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - name: Generate isolated iOS project
         run: |
@@ -89,16 +92,20 @@ jobs:
           xcrun simctl launch "$IOS_UDID" "$bundle" | tee "$RUNNER_TEMP/ios-evidence/launch.log"
           sleep 8
           xcrun simctl io "$IOS_UDID" screenshot "$RUNNER_TEMP/ios-evidence/startup.png"
-      - name: Exercise Arabic UI and simulated partial payment on iPhone
+      - name: Exercise Arabic UI, partial payment and reports on iPhone
         run: |
           set -eo pipefail
-          flutter test integration_test/ios_smoke_test.dart -d "$IOS_UDID" --dart-define=APP_ENV=development 2>&1 | tee "$RUNNER_TEMP/ios-evidence/integration.log"
+          xcrun simctl terminate "$IOS_UDID" com.mwaldatk.preview
+          flutter test --reporter expanded --timeout 360s integration_test/ios_smoke_test.dart \
+            -d "$IOS_UDID" --dart-define=APP_ENV=development 2>&1 | tee "$RUNNER_TEMP/ios-evidence/integration.log"
       - name: Collect final simulator evidence
         if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/ios-evidence"
           if [ -n "${IOS_UDID:-}" ]; then
             xcrun simctl io "$IOS_UDID" screenshot "$RUNNER_TEMP/ios-evidence/final.png" || true
+            xcrun simctl spawn "$IOS_UDID" log show --last 8m --style compact \
+              --predicate 'process == "Runner"' > "$RUNNER_TEMP/ios-evidence/runner.log" || true
           fi
       - uses: actions/upload-artifact@v4
         if: always()
