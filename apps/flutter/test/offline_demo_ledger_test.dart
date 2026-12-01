@@ -202,4 +202,22 @@ void main() {
       isEmpty,
     );
   });
+
+  test('profile changes survive replay without changing finances', () {
+    final ledger = OfflineDemoLedger();
+    ledger.collect(85, 10000);
+    ledger.editProfile(85, 'Updated', '00012345');
+    expect(ledger.searchSubscribers(query: '٠٠٠١٢٣٤٥').single.id, 85);
+    expect(ledger.subscriber(85).phone, '00012345');
+    expect(ledger.subscriber(85).paid, 10000);
+    expect(ledger.receipts.single.subscriberName, 'مشترك تجريبي 85');
+    final restored = OfflineDemoLedger.restore(ledger.journal);
+    expect(restored.subscriber(85).name, 'Updated');
+    expect(restored.subscriber(85).phone, '00012345');
+    expect(restored.report.paid, ledger.report.paid);
+    restored.editProfile(85, 'Updated', '');
+    expect(restored.subscriber(85).phone, isEmpty);
+    restored.rename(85, 'Renamed');
+    expect(restored.subscriber(85).phone, isEmpty);
+  });
 }

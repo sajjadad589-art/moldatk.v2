@@ -85,6 +85,8 @@ class OfflineDemoLedger {
           ledger.add(string('name'), number('amps'), cabinId: number('cabin'));
         case 'rename':
           ledger.rename(number('id'), string('name'));
+        case 'profile':
+          ledger.editProfile(number('id'), string('name'), string('phone'));
         case 'collect':
           ledger.collect(number('id'), number('amount'));
         case 'reverse':
@@ -216,7 +218,9 @@ class OfflineDemoLedger {
     return List.unmodifiable(
       _rows.where((s) {
         if (cabinId != null && s.cabinId != cabinId) return false;
-        if (!normalize(s.name).contains(term) && s.id.toString() != term) {
+        if (!normalize(s.name).contains(term) &&
+            !normalize(s.phone).contains(term) &&
+            s.id.toString() != term) {
           return false;
         }
         return switch (payment) {
@@ -291,6 +295,22 @@ class OfflineDemoLedger {
     _rows[index] = s.copyWith(name: trimmed);
   }
 
+  void editProfile(int id, String name, String phone) {
+    final index = _rows.indexWhere((s) => s.id == id);
+    final trimmed = name.trim();
+    final number = phone.trim();
+    if (index < 0 ||
+        trimmed.isEmpty ||
+        trimmed.length > 100 ||
+        number.runes.length > 40) {
+      throw const FormatException('Invalid demo profile');
+    }
+    final s = _rows[index];
+    if (s.name == trimmed && s.phone == number) return;
+    _record({'op': 'profile', 'id': id, 'name': trimmed, 'phone': number});
+    _rows[index] = s.copyWith(name: trimmed, phone: number);
+  }
+
   void reverse(int receiptId) {
     final index = _receipts.indexWhere((r) => r.id == receiptId);
     if (index < 0 || !canReverse(_receipts[index])) {
@@ -353,6 +373,7 @@ class DemoSubscriber {
     required this.name,
     required this.amperes,
     required this.paid,
+    this.phone = '',
     this.cabinId = 1,
     this.invoiceRate = OfflineDemoLedger.rate,
   });
@@ -361,19 +382,25 @@ class DemoSubscriber {
   final String name;
   final int amperes;
   final int paid;
+  final String phone;
 
   final int cabinId;
   final int invoiceRate;
 
-  DemoSubscriber copyWith({String? name, int? paid, int? cabinId}) =>
-      DemoSubscriber(
-        id: id,
-        name: name ?? this.name,
-        amperes: amperes,
-        paid: paid ?? this.paid,
-        cabinId: cabinId ?? this.cabinId,
-        invoiceRate: invoiceRate,
-      );
+  DemoSubscriber copyWith({
+    String? name,
+    String? phone,
+    int? paid,
+    int? cabinId,
+  }) => DemoSubscriber(
+    id: id,
+    name: name ?? this.name,
+    amperes: amperes,
+    paid: paid ?? this.paid,
+    phone: phone ?? this.phone,
+    cabinId: cabinId ?? this.cabinId,
+    invoiceRate: invoiceRate,
+  );
 
   int get charge => amperes * invoiceRate;
   int get remaining => charge - paid;

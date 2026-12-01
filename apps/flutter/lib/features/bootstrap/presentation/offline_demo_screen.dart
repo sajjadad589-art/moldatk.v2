@@ -271,22 +271,42 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     }
   }
 
-  Future<void> _rename(DemoSubscriber s) async {
+  Future<void> _editProfile(DemoSubscriber s) async {
     var name = s.name;
+    var phone = s.phone;
     final form = GlobalKey<FormState>();
-    final result = await showDialog<String>(
+    final result = await showDialog<(String, String)>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('تعديل اسم المشترك'),
+        title: const Text('تعديل بيانات المشترك'),
         content: Form(
           key: form,
-          child: TextFormField(
-            initialValue: s.name,
-            decoration: const InputDecoration(labelText: 'الاسم'),
-            onChanged: (v) => name = v,
-            validator: (v) => name.trim().isEmpty || name.length > 100
-                ? 'أدخل اسماً صحيحاً'
-                : null,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  initialValue: s.name,
+                  decoration: const InputDecoration(labelText: 'الاسم'),
+                  onChanged: (v) => name = v,
+                  validator: (v) => name.trim().isEmpty || name.length > 100
+                      ? 'أدخل اسماً صحيحاً'
+                      : null,
+                ),
+                TextFormField(
+                  initialValue: s.phone,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'رقم هاتف تجريبي',
+                  ),
+                  onChanged: (v) => phone = v,
+                  validator: (v) => phone.trim().runes.length > 40
+                      ? 'رقم الهاتف طويل جداً'
+                      : null,
+                ),
+                const Text('لا تدخل بيانات مشتركين حقيقيين.'),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -296,7 +316,9 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
           ),
           FilledButton(
             onPressed: () {
-              if (form.currentState!.validate()) Navigator.pop(context, name);
+              if (form.currentState!.validate()) {
+                Navigator.pop(context, (name, phone));
+              }
             },
             child: const Text('حفظ تجريبي'),
           ),
@@ -305,9 +327,9 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     );
     if (!mounted || result == null) return;
     try {
-      setState(() => _ledger.rename(s.id, result));
+      setState(() => _ledger.editProfile(s.id, result.$1, result.$2));
     } on FormatException {
-      _notice('تعذر تعديل الاسم.');
+      _notice('تعذر تعديل بيانات المشترك.');
     }
   }
 
@@ -389,11 +411,15 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
             title: Text(s.name),
             subtitle: Text('رقم تجريبي: ${s.id} — ${s.amperes} أمبير'),
             trailing: IconButton(
-              onPressed: () => _rename(s),
-              tooltip: 'تعديل اسم المشترك',
+              onPressed: () => _editProfile(s),
+              tooltip: 'تعديل بيانات المشترك',
               icon: const Icon(Icons.edit_outlined),
             ),
           ),
+        ),
+        ListTile(
+          title: const Text('الهاتف التجريبي'),
+          subtitle: Text(s.phone.isEmpty ? 'غير مسجل' : s.phone),
         ),
         ListTile(
           title: const Text('الكابينة'),
@@ -481,7 +507,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
           child: TextField(
             controller: _search,
             decoration: const InputDecoration(
-              labelText: 'بحث عن مشترك',
+              labelText: 'بحث بالاسم أو الهاتف أو الرقم',
               prefixIcon: Icon(Icons.search),
             ),
             onChanged: (v) => setState(() => _query = v.trim()),
