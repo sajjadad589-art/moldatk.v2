@@ -49,4 +49,47 @@ void main() {
     expect(() => ledger.rename(85, ' '), throwsFormatException);
     expect(ledger.subscriber(85).name, 'Renamed');
   });
+
+  test('new rate preserves issued invoice amounts and receipt reversals', () {
+    final ledger = OfflineDemoLedger();
+    ledger.collect(85, 10000);
+    ledger.setNewInvoiceRate(12000);
+    ledger.add('New', 3);
+    expect(ledger.subscriber(85).charge, 50000);
+    expect(ledger.subscriber(121).charge, 36000);
+    ledger.reverse(1);
+    expect(ledger.subscriber(85).remaining, 50000);
+    expect(ledger.report.charges, 6036000);
+  });
+
+  test('cabin capacity prevents overload and moves preserve bills', () {
+    final ledger = OfflineDemoLedger();
+    ledger.saveCabin(name: 'New cabin', capacity: 5);
+    ledger.move(85, 4);
+    expect(ledger.cabinLoad(4), 5);
+    expect(ledger.subscriber(85).charge, 50000);
+    expect(() => ledger.move(86, 4), throwsFormatException);
+    expect(() => ledger.add('Overload', 1, cabinId: 4), throwsFormatException);
+    expect(
+      () => ledger.saveCabin(id: 4, name: 'New cabin', capacity: 4),
+      throwsFormatException,
+    );
+    expect(ledger.cabinLoad(4), 5);
+  });
+
+  test('cashbox reset preserves reports and blocks pre-reset reversal', () {
+    final ledger = OfflineDemoLedger();
+    ledger.collect(85, 10000);
+    ledger.resetCashbox();
+    expect(ledger.cashBalance, 0);
+    expect(ledger.report.paid, 4210000);
+    expect(ledger.withdrawn, 4210000);
+    expect(() => ledger.reverse(1), throwsFormatException);
+    ledger.collect(85, 20000);
+    expect(ledger.cashBalance, 20000);
+    ledger.reverse(2);
+    expect(ledger.cashBalance, 0);
+    expect(ledger.report.paid, 4210000);
+    expect(() => ledger.resetCashbox(), throwsFormatException);
+  });
 }

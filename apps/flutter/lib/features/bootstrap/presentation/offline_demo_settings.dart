@@ -1,0 +1,260 @@
+import 'package:flutter/material.dart';
+
+import '../../auth/presentation/legacy_owner_dashboard.dart';
+import '../../settings/domain/tariff_amount_input.dart';
+import '../domain/offline_demo_ledger.dart';
+
+Future<void> editDemoRate(BuildContext context, OfflineDemoLedger ledger) async {
+  var input = ledger.newInvoiceRate.toString();
+  final form = GlobalKey<FormState>();
+  final value = await showDialog<int>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('تسعيرة الفواتير الجديدة'),
+      content: Form(
+        key: form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              initialValue: input,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'السعر بالدينار'),
+              onChanged: (v) => input = v,
+              validator: (v) {
+                final n = parseTariffAmount(input);
+                return n == null || n < 1 || n > 1000000
+                    ? 'أدخل سعراً صحيحاً'
+                    : null;
+              },
+            ),
+            const Text('لا تتغير الفواتير الموجودة أو المبالغ المسددة.'),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (form.currentState!.validate()) {
+              Navigator.pop(context, parseTariffAmount(input));
+            }
+          },
+          child: const Text('حفظ تجريبي'),
+        ),
+      ],
+    ),
+  );
+  if (value != null) ledger.setNewInvoiceRate(value);
+}
+
+class OfflineDemoSettings extends StatelessWidget {
+  const OfflineDemoSettings({
+    required this.ledger,
+    required this.onChanged,
+    super.key,
+  });
+
+  final OfflineDemoLedger ledger;
+  final VoidCallback onChanged;
+
+  Future<void> _editCabin(BuildContext context, DemoCabin? cabin) async {
+    var name = cabin?.name ?? '';
+    var capacity = cabin?.capacity.toString() ?? '';
+    final form = GlobalKey<FormState>();
+    final result = await showDialog<(String, int)>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(cabin == null ? 'إضافة كابينة' : 'تعديل الكابينة'),
+        content: Form(
+          key: form,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  initialValue: name,
+                  decoration: const InputDecoration(labelText: 'اسم الكابينة'),
+                  onChanged: (v) => name = v,
+                  validator: (v) => name.trim().isEmpty || name.length > 100
+                      ? 'أدخل اسماً صحيحاً'
+                      : null,
+                ),
+                TextFormField(
+                  initialValue: capacity,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'السعة بالأمبير'),
+                  onChanged: (v) => capacity = v,
+                  validator: (v) {
+                    final n = parseTariffAmount(capacity);
+                    final load = cabin == null ? 0 : ledger.cabinLoad(cabin.id);
+                    return n == null || n < 1 || n > 10000 || n < load
+                        ? 'السعة غير صالحة أو أقل من الحمل'
+                        : null;
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) {
+                Navigator.pop(context, (name, parseTariffAmount(capacity)!));
+              }
+            },
+            child: const Text('حفظ تجريبي'),
+          ),
+        ],
+      ),
+    );
+    if (!context.mounted || result == null) return;
+    try {
+      ledger.saveCabin(
+        id: cabin?.id,
+        name: result.$1,
+        capacity: result.$2,
+      );
+      onChanged();
+    } on FormatException {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اسم مكرر أو سعة غير صالحة.')),
+      );
+    }
+  }
+
+  Future<void> _resetCashbox(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('تصفير القاصة التجريبية'),
+        content: Text(
+          'سحب ${LegacyOwnerDashboard.money(ledger.cashBalance)} من القاصة. '
+          'تبقى الفواتير والتقارير محفوظة في الجلسة، '
+          'ويُمنع إلغاء الإيصالات السابقة للتصفير في هذه المحاكاة.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('رجوع'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('تأكيد التصفير التجريبي'),
+          ),
+        ],
+      ),
+    );
+    if (!context.mounted || confirmed != true || ledger.cashBalance <= 0) {
+      return;
+    }
+    ledger.resetCashbox();
+    onChanged();
+  }
+
+  Widget _moneyRow(String title, int amount) => ListTile(
+    title: Text(title),
+    trailing: Text(LegacyOwnerDashboard.money(amount)),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final report = ledger.report;
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        Card(
+          child: ExpansionTile(
+            initiallyExpanded: true,
+            leading: const Icon(Icons.analytics_outlined),
+            title: const Text('التقارير الشهرية'),
+            subtitle: Text(report.month),
+            children: [
+              _moneyRow('المبلغ الكلي للشهر', report.charges),
+              _moneyRow('إجمالي المسدد', report.paid),
+              _moneyRow('إجمالي الديون', report.outstanding),
+              ListTile(
+                title: const Text('عدد المشتركين'),
+                trailing: Text('${report.subscribers}'),
+              ),
+              ListTile(
+                title: const Text('المسددون / الجزئي / غير المسدد'),
+                trailing: Text(
+                  '${report.paidCount} / ${report.partialCount} / ${report.unpaidCount}',
+                ),
+              ),
+            ],
+          ),
+        ),
+        Card(
+          child: ExpansionTile(
+            leading: const Icon(Icons.account_balance_wallet_outlined),
+            title: const Text('الصندوق المالي'),
+            subtitle: Text(LegacyOwnerDashboard.money(ledger.cashBalance)),
+            children: [
+              _moneyRow('رصيد القاصة', ledger.cashBalance),
+              _moneyRow('إجمالي السحوبات', ledger.withdrawn),
+              for (var i = 0; i < ledger.withdrawals.length; i++)
+                _moneyRow('تصفير ${i + 1}', ledger.withdrawals[i]),
+              OutlinedButton(
+                onPressed: ledger.cashBalance > 0
+                    ? () => _resetCashbox(context)
+                    : null,
+                child: const Text('تصفير الصندوق'),
+              ),
+            ],
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.price_change_outlined),
+            title: const Text('تسعيرة الفواتير الجديدة'),
+            subtitle: Text(
+              '${LegacyOwnerDashboard.money(ledger.newInvoiceRate)} للأمبير',
+            ),
+            trailing: const Icon(Icons.edit_outlined),
+            onTap: () async {
+              await editDemoRate(context, ledger);
+              if (context.mounted) onChanged();
+            },
+          ),
+        ),
+        Card(
+          child: ExpansionTile(
+            leading: const Icon(Icons.electrical_services_outlined),
+            title: const Text('إدارة الكابينات'),
+            subtitle: Text('${ledger.cabins.length} كابينة'),
+            children: [
+              for (final c in ledger.cabins)
+                ListTile(
+                  title: Text(c.name),
+                  subtitle: Text(
+                    'الحمل: ${ledger.cabinLoad(c.id)} / ${c.capacity} أمبير',
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'تعديل الكابينة',
+                    onPressed: () => _editCabin(context, c),
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
+                ),
+              OutlinedButton.icon(
+                onPressed: () => _editCabin(context, null),
+                icon: const Icon(Icons.add),
+                label: const Text('إضافة كابينة'),
+              ),
+            ],
+          ),
+        ),
+        const Text('بيانات مؤقتة لا تُحفظ بعد إغلاق التطبيق.'),
+      ],
+    );
+  }
+}

@@ -5,6 +5,7 @@ import '../../auth/presentation/legacy_owner_dashboard.dart';
 import '../../auth/presentation/legacy_owner_navigation.dart';
 import '../../settings/domain/tariff_amount_input.dart';
 import '../domain/offline_demo_ledger.dart';
+import 'offline_demo_settings.dart';
 
 /// Local interactive demo only; never receives a server gateway.
 class OfflineDemoScreen extends StatefulWidget {
@@ -41,8 +42,9 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
   Future<void> _add() async {
     var name = '';
     var amps = '';
+    var cabinId = _ledger.cabins.first.id;
     final form = GlobalKey<FormState>();
-    final result = await showDialog<(String, int)>(
+    final result = await showDialog<(String, int, int)>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('إضافة مشترك تجريبي'),
@@ -70,7 +72,17 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
                         : null;
                   },
                 ),
-                const Text('التسعيرة التجريبية: 10000 د.ع للأمبير'),
+                DropdownButtonFormField<int>(
+                  initialValue: cabinId,
+                  decoration: const InputDecoration(labelText: 'الكابينة'),
+                  items: [
+                    for (final c in _ledger.cabins)
+                      DropdownMenuItem(value: c.id, child: Text(c.name)),
+                  ],
+                  onChanged: (v) => cabinId = v ?? cabinId,
+                ),
+                Text('سعر الفاتورة الجديدة: ${_ledger.newInvoiceRate} د.ع'),
+
               ],
             ),
           ),
@@ -83,7 +95,10 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
           FilledButton(
             onPressed: () {
               if (form.currentState!.validate()) {
-                Navigator.pop(context, (name, parseTariffAmount(amps)!));
+                Navigator.pop(
+                  context,
+                  (name, parseTariffAmount(amps)!, cabinId),
+                );
               }
             },
             child: const Text('حفظ تجريبي'),
@@ -94,7 +109,7 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
     if (!mounted || result == null) return;
     try {
       setState(() {
-        _ledger.add(result.$1, result.$2);
+        _ledger.add(result.$1, result.$2, cabinId: result.$3);
         _query = '';
         _search.clear();
         _selectedId = null;
@@ -226,6 +241,34 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
     }
   }
 
+  Future<void> _move(DemoSubscriber s) async {
+    final id = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('نقل المشترك إلى كابينة'),
+        children: [
+          for (final c in _ledger.cabins)
+            if (c.id != s.cabinId)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, c.id),
+                child: Text(c.name),
+              ),
+        ],
+      ),
+    );
+    if (!mounted || id == null) return;
+    try {
+      setState(() => _ledger.move(s.id, id));
+    } on FormatException {
+      _notice('تعذر النقل: تحقق من سعة الكابينة.');
+    }
+  }
+
+  Future<void> _pricing() async {
+    await editDemoRate(context, _ledger);
+    if (mounted) setState(() {});
+  }
+
   Widget _subscriberDetail(DemoSubscriber s) {
     final receipts = _ledger.receipts.where((r) => r.subscriberId == s.id);
     return ListView(
@@ -246,6 +289,14 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
               tooltip: 'تعديل اسم المشترك',
               icon: const Icon(Icons.edit_outlined),
             ),
+          ),
+        ),
+        ListTile(
+          title: const Text('الكابينة'),
+          subtitle: Text(_ledger.cabin(s.cabinId).name),
+          trailing: TextButton(
+            onPressed: () => _move(s),
+            child: const Text('نقل'),
           ),
         ),
         ListTile(
@@ -276,7 +327,7 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
             trailing: r.reversed
                 ? const Text('ملغى')
                 : TextButton(
-                    onPressed: () => _reverse(r),
+                    onPressed: _ledger.canReverse(r) ? () => _reverse(r) : null,
                     child: const Text('إلغاء التسديد'),
                   ),
           ),
@@ -345,36 +396,19 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
                   children: [
                     LegacyOwnerDashboard(
                       report: report,
-                      balance: report.paid,
+                      balance: _ledger.cashBalance,
                       onSubscribers: () => _select(LegacyOwnerTab.subscribers),
                       onRefresh: () => setState(() {}),
                       onCashbox: () => _select(LegacyOwnerTab.settings),
                       onAdd: _add,
-                      onPricing: null,
+                      onPricing: _pricing,
                     ),
                   ],
                 ),
                 LegacyOwnerTab.subscribers => _subscribers(),
-                LegacyOwnerTab.settings => ListView(
-                  padding: const EdgeInsets.all(14),
-                  children: [
-                    const Text('التقارير والقاصة التجريبية'),
-                    ListTile(
-                      title: const Text('إجمالي المقبوض'),
-                      trailing: Text(LegacyOwnerDashboard.money(report.paid)),
-                    ),
-                    ListTile(
-                      title: const Text('إجمالي الديون'),
-                      trailing: Text(
-                        LegacyOwnerDashboard.money(report.outstanding),
-                      ),
-                    ),
-                    ListTile(
-                      title: const Text('عدد المشتركين'),
-                      trailing: Text('${report.subscribers}'),
-                    ),
-                    const Text('لا يتم حفظ البيانات بعد إغلاق التطبيق.'),
-                  ],
+                LegacyOwnerTab.settings => OfflineDemoSettings(
+                  ledger: _ledger,
+                  onChanged: () => setState(() {}),
                 ),
                 LegacyOwnerTab.generator => ListView(
                   padding: const EdgeInsets.all(14),

@@ -8,6 +8,78 @@ class OfflineDemoLedger {
   static const rate = 10000;
   final _rows = <DemoSubscriber>[];
   final _receipts = <DemoReceipt>[];
+  final _cabins = <DemoCabin>[
+    const DemoCabin(1, 'كابينة 1', 500),
+    const DemoCabin(2, 'كابينة 2', 500),
+    const DemoCabin(3, 'كابينة 3', 500),
+  ];
+  final _withdrawals = <int>[];
+  int _newInvoiceRate = rate;
+  int _lastResetReceiptId = 0;
+
+  int get newInvoiceRate => _newInvoiceRate;
+  List<DemoCabin> get cabins => List.unmodifiable(_cabins);
+  List<int> get withdrawals => List.unmodifiable(_withdrawals);
+  int get withdrawn => _withdrawals.fold(0, (sum, amount) => sum + amount);
+  int get cashBalance => report.paid - withdrawn;
+
+  int cabinLoad(int id) => _rows
+      .where((s) => s.cabinId == id)
+      .fold(0, (sum, s) => sum + s.amperes);
+
+  DemoCabin cabin(int id) => _cabins.singleWhere((c) => c.id == id);
+
+  void setNewInvoiceRate(int value) {
+    if (value < 1 || value > 1000000) {
+      throw const FormatException('Invalid demo tariff');
+    }
+    _newInvoiceRate = value;
+  }
+
+  void saveCabin({int? id, required String name, required int capacity}) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty ||
+        trimmed.length > 100 ||
+        capacity < 1 ||
+        capacity > 10000 ||
+        _cabins.any((c) => c.id != id && c.name == trimmed)) {
+      throw const FormatException('Invalid demo cabin');
+    }
+    if (id == null) {
+      _cabins.add(DemoCabin(_cabins.length + 1, trimmed, capacity));
+      return;
+    }
+    final index = _cabins.indexWhere((c) => c.id == id);
+    if (index < 0 || capacity < cabinLoad(id)) {
+      throw const FormatException('Invalid demo capacity');
+    }
+    _cabins[index] = DemoCabin(id, trimmed, capacity);
+  }
+
+  void move(int subscriberId, int cabinId) {
+    final index = _rows.indexWhere((s) => s.id == subscriberId);
+    if (index < 0 || !_cabins.any((c) => c.id == cabinId)) {
+      throw const FormatException('Unknown demo subscriber or cabin');
+    }
+    final s = _rows[index];
+    if (s.cabinId == cabinId) return;
+    if (cabinLoad(cabinId) + s.amperes > cabin(cabinId).capacity) {
+      throw const FormatException('Demo cabin capacity exceeded');
+    }
+    _rows[index] = s.copyWith(cabinId: cabinId);
+  }
+
+  void resetCashbox() {
+    final balance = cashBalance;
+    if (balance <= 0) throw const FormatException('Empty demo cashbox');
+    _withdrawals.add(balance);
+    _lastResetReceiptId = _receipts.length;
+  }
+
+  bool canReverse(DemoReceipt receipt) =>
+      !receipt.reversed &&
+      receipt.id > _lastResetReceiptId &&
+      receipt.amount <= cashBalance;
 
   List<DemoReceipt> get receipts => List.unmodifiable(_receipts);
 
@@ -21,6 +93,7 @@ class OfflineDemoLedger {
           name: 'مشترك تجريبي $i',
           amperes: 5,
           paid: i <= 84 ? 50000 : 0,
+          cabinId: (i - 1) % 3 + 1,
         ),
       );
     }
@@ -54,13 +127,15 @@ class OfflineDemoLedger {
     ],
   );
 
-  void add(String name, int amperes) {
+  void add(String name, int amperes, {int cabinId = 1}) {
     final trimmed = name.trim();
     if (trimmed.isEmpty ||
         trimmed.length > 100 ||
         amperes < 1 ||
         amperes > 100 ||
-        _rows.length >= 1000) {
+        _rows.length >= 1000 ||
+        !_cabins.any((c) => c.id == cabinId) ||
+        cabinLoad(cabinId) + amperes > cabin(cabinId).capacity) {
       throw const FormatException('Invalid demo subscriber');
     }
     _rows.add(
@@ -69,6 +144,8 @@ class OfflineDemoLedger {
         name: trimmed,
         amperes: amperes,
         paid: 0,
+        cabinId: cabinId,
+        invoiceRate: _newInvoiceRate,
       ),
     );
   }
@@ -80,17 +157,12 @@ class OfflineDemoLedger {
       throw const FormatException('Invalid demo profile');
     }
     final s = _rows[index];
-    _rows[index] = DemoSubscriber(
-      id: s.id,
-      name: trimmed,
-      amperes: s.amperes,
-      paid: s.paid,
-    );
+    _rows[index] = s.copyWith(name: trimmed);
   }
 
   void reverse(int receiptId) {
     final index = _receipts.indexWhere((r) => r.id == receiptId);
-    if (index < 0 || _receipts[index].reversed) {
+    if (index < 0 || !canReverse(_receipts[index])) {
       throw const FormatException('Invalid demo receipt');
     }
     final receipt = _receipts[index];
@@ -99,12 +171,7 @@ class OfflineDemoLedger {
       throw const FormatException('Invalid demo balance');
     }
     final s = _rows[row];
-    _rows[row] = DemoSubscriber(
-      id: s.id,
-      name: s.name,
-      amperes: s.amperes,
-      paid: s.paid - receipt.amount,
-    );
+    _rows[row] = s.copyWith(paid: s.paid - receipt.amount);
     _receipts[index] = DemoReceipt(
       id: receipt.id,
       subscriberId: receipt.subscriberId,
@@ -134,12 +201,7 @@ class OfflineDemoLedger {
         ),
       ],
     );
-    _rows[index] = DemoSubscriber(
-      id: id,
-      name: s.name,
-      amperes: s.amperes,
-      paid: plan.currentPaidAfter,
-    );
+    _rows[index] = s.copyWith(paid: plan.currentPaidAfter);
     _receipts.add(
       DemoReceipt(
         id: _receipts.length + 1,
@@ -156,6 +218,8 @@ class DemoSubscriber {
     required this.name,
     required this.amperes,
     required this.paid,
+    this.cabinId = 1,
+    this.invoiceRate = OfflineDemoLedger.rate,
   });
 
   final int id;
@@ -163,7 +227,20 @@ class DemoSubscriber {
   final int amperes;
   final int paid;
 
-  int get charge => amperes * OfflineDemoLedger.rate;
+  final int cabinId;
+  final int invoiceRate;
+
+  DemoSubscriber copyWith({String? name, int? paid, int? cabinId}) =>
+      DemoSubscriber(
+        id: id,
+        name: name ?? this.name,
+        amperes: amperes,
+        paid: paid ?? this.paid,
+        cabinId: cabinId ?? this.cabinId,
+        invoiceRate: invoiceRate,
+      );
+
+  int get charge => amperes * invoiceRate;
   int get remaining => charge - paid;
   String get status => remaining == 0
       ? 'paid'
@@ -184,4 +261,12 @@ class DemoReceipt {
   final int subscriberId;
   final int amount;
   final bool reversed;
+}
+
+class DemoCabin {
+  const DemoCabin(this.id, this.name, this.capacity);
+
+  final int id;
+  final String name;
+  final int capacity;
 }
