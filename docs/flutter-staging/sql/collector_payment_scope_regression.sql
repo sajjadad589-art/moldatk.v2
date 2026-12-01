@@ -1,11 +1,4 @@
--- Disposable fixture only. Load the base fixture and private schema first.
--- Create roster fixture, load the guard, then exercise permission boundaries.
-create table public.generator_collectors(
-  id uuid primary key, generator_id uuid not null, is_active boolean not null,
-  permissions jsonb not null, assigned_line_id text,
-  assigned_line_ids jsonb not null, assigned_all_lines boolean not null
-);
-\ir collector_payment_scope_v1.review.sql
+-- Disposable fixture only. Load the base fixture and private guard first.
 begin;
 insert into generators values
  ('11111111-1111-4111-8111-111111111111'),
@@ -51,5 +44,3 @@ begin
 end;
 $$;
 rollback;
-drop function moldatk_private.flutter_assert_collector_payment_scope_v1(text,bigint);
-drop table public.generator_collectors;

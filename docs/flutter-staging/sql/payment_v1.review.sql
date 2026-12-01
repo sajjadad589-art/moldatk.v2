@@ -11,7 +11,7 @@ create table moldatk_private.flutter_payment_requests(
 alter table moldatk_private.flutter_payment_requests enable row level security;
 revoke all on moldatk_private.flutter_payment_requests from public,anon,authenticated,service_role;
 
-create function moldatk_private.flutter_collect_payment_v1(p_command jsonb,p_expected_epoch bigint)
+create function moldatk_private.flutter_collect_payment_v1_core(p_command jsonb,p_expected_epoch bigint,p_collector boolean)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
  actor uuid:=auth.uid(); gid uuid; actor_name text; access_state jsonb;
@@ -27,9 +27,18 @@ declare
  portal_allocations jsonb:='[]'::jsonb; current_issue_date date;
 begin
  if actor is null then raise exception 'not_authorized' using errcode='42501'; end if;
+ if p_collector is true then
+   -- Revalidate current roster and lock the target subscriber before replay/write.
+   gid:=moldatk_private.flutter_assert_collector_payment_scope_v1(p_command->>'subscriberId',p_expected_epoch);
+   select p.full_name into strict actor_name from public.profiles p
+     where p.id=actor and p.generator_id=gid and p.is_active and p.role='employee' for share;
+ elsif p_collector is false then
  select p.generator_id,p.full_name into strict gid,actor_name from public.profiles p
    where p.id=actor and p.is_active and p.role='generator_admin' for share;
  if gid is null or public.is_generator_admin_for(gid) is distinct from true then
+   raise exception 'not_authorized' using errcode='42501';
+ end if;
+ else
    raise exception 'not_authorized' using errcode='42501';
  end if;
  perform pg_advisory_xact_lock(hashtextextended(gid::text,89144));
@@ -205,5 +214,16 @@ begin
  return receipt;
 end;
 $$;
+revoke all on function moldatk_private.flutter_collect_payment_v1_core(jsonb,bigint,boolean) from public,anon,authenticated,service_role;
+create function moldatk_private.flutter_collect_payment_v1(p_command jsonb,p_expected_epoch bigint)
+returns jsonb language sql security definer set search_path='' as $
+ select moldatk_private.flutter_collect_payment_v1_core(p_command,p_expected_epoch,false)
+$;
 revoke all on function moldatk_private.flutter_collect_payment_v1(jsonb,bigint) from public,anon,authenticated,service_role;
+-- Separate collector entry point. No public wrapper or client enablement.
+create function moldatk_private.flutter_collect_collector_payment_v1(p_command jsonb,p_expected_epoch bigint)
+returns jsonb language sql security definer set search_path='' as $
+ select moldatk_private.flutter_collect_payment_v1_core(p_command,p_expected_epoch,true)
+$;
+revoke all on function moldatk_private.flutter_collect_collector_payment_v1(jsonb,bigint) from public,anon,authenticated,service_role;
 commit;

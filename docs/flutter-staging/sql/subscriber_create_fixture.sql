@@ -12,6 +12,12 @@ create table public.profiles(
   id uuid primary key, generator_id uuid references generators(id),
   full_name text not null, is_active boolean not null, role text not null
 );
+-- Synthetic collector roster; never copied from a real installation.
+create table public.generator_collectors(
+  id uuid primary key, generator_id uuid not null references generators(id),
+  is_active boolean not null, permissions jsonb not null, assigned_line_id text,
+  assigned_line_ids jsonb not null, assigned_all_lines boolean not null
+);
 create table public.generator_sync_state(
   generator_id uuid primary key references generators(id), epoch bigint not null
 );

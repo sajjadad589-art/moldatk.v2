@@ -48,6 +48,10 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/subscriber_line_v1.review.sql
       - name: Line move regression
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/subscriber_line_regression.sql
+      - name: Compile private collector scope candidate
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/collector_payment_scope_v1.review.sql
+      - name: Collector scope regression
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/collector_payment_scope_regression.sql
       - name: Compile private payment candidate
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/payment_v1.review.sql
       - name: Payment regression
@@ -64,6 +68,8 @@ jobs:
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/payment_reversal_v1.review.sql
       - name: Compile private payment recovery candidate
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/payment_status_v1.review.sql
+      - name: Collector payment and recovery regression
+        run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/collector_payment_regression.sql
       - name: Payment reversal regression
         run: psql -X -v ON_ERROR_STOP=1 -f docs/flutter-staging/sql/payment_reversal_regression.sql
       - name: Compile private cashbox reset candidate
