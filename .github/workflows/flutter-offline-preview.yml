@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/flutter-offline-preview.yml'
       - 'apps/flutter/test/offline_demo_owner_flow_test.dart'
+      - 'apps/flutter/lib/features/auth/presentation/legacy_owner_navigation.dart'
+      - 'apps/flutter/test/legacy_owner_navigation_test.dart'
   workflow_dispatch:
 permissions:
   contents: read

@@ -69,6 +69,7 @@ void main() {
       debugPrint('Subscriber action: ${tester.getRect(open)}');
       debugDumpApp();
     }
+    expect(open.hitTestable(), findsOneWidget);
     await tester.tap(open);
     await tester.pumpAndSettle();
     expect(
