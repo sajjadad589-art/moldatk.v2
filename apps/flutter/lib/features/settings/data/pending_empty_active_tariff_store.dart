@@ -92,6 +92,9 @@ class PendingEmptyActiveTariffStore {
     }
     final old = await _storage.read(archiveKey);
     if (old != null) {
+      if (old.length > 80000) {
+        throw const FormatException('Active tariff edit archive too large');
+      }
       final value = jsonDecode(old);
       if (value is! Map || jsonEncode(value['command']) != encoded) {
         throw StateError('Active tariff edit archive mismatch');

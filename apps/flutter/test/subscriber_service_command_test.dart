@@ -56,6 +56,58 @@ void main() {
     },
   );
 
+  test('restoration rejects a paid or partially paid current invoice', () {
+    final original = command();
+    for (final paid in [10000, 50000]) {
+      final payload = Map<String, Object?>.of(original.payload);
+      final rows = (payload['expectedLedger'] as List)
+          .map((row) => Map<String, Object?>.from(row as Map))
+          .toList();
+      final row = rows.singleWhere(
+        (row) => row['id'] == original.plan.currentInvoiceId,
+      );
+      row['total'] = 50000;
+      row['paid'] = paid;
+      row['remaining'] = 50000 - paid;
+      row['status'] = paid == 50000 ? 'paid' : 'partial';
+      payload['expectedLedger'] = rows;
+      expect(
+        () => SubscriberServiceCommand.restore({
+          ...original.toRecoveryJson(),
+          'payload': payload,
+        }, account: fixture.owner),
+        throwsFormatException,
+      );
+    }
+  });
+
+  test('interrupted service archive preserves original command', () async {
+    final disk = recovery.PendingDeleteFailureStorage();
+    final config = storage.config('abcdefghijklmnopqrst');
+    final first = PendingSubscriberServiceStore(config, disk);
+    final original = command();
+    await first.stage(fixture.owner, original);
+    await expectLater(
+      first.resolve(fixture.owner, original, receipt(original)),
+      throwsStateError,
+    );
+    final reopened = PendingSubscriberServiceStore(config, disk);
+    await expectLater(
+      reopened.resolve(fixture.owner, original, {
+        ...receipt(original),
+        'updatedAt': '2026-11-30T00:00:00Z',
+      }),
+      throwsStateError,
+    );
+    expect((await reopened.load(fixture.owner))?.payload, original.payload);
+    await reopened.resolve(fixture.owner, original, receipt(original));
+    expect(await reopened.load(fixture.owner), isNull);
+    await expectLater(
+      reopened.stage(fixture.owner, original),
+      throwsStateError,
+    );
+  });
+
   test(
     'lost response preserves request and exact retry archives once',
     () async {

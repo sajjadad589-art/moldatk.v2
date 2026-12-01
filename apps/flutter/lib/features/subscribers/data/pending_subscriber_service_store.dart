@@ -92,6 +92,9 @@ class PendingSubscriberServiceStore {
     }
     final old = await _storage.read(archiveKey);
     if (old != null) {
+      if (old.length > 520000) {
+        throw const FormatException('Service edit archive too large');
+      }
       final value = jsonDecode(old);
       if (value is! Map || jsonEncode(value['command']) != encoded) {
         throw StateError('Service edit archive mismatch');
