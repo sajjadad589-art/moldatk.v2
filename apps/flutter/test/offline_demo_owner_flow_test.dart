@@ -51,11 +51,19 @@ void main() {
 
     await tester.tap(find.text('المشتركون'));
     await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'لا يوجد هذا الاسم');
+    await tester.pumpAndSettle();
+    expect(find.text('لا يوجد مشترك مطابق للبحث.'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'مشترك تجريبي 85');
     await tester.pumpAndSettle();
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('مشترك تجريبي 85'));
+    final subscriber = find.byKey(const ValueKey('offline-subscriber-85'));
+    expect(subscriber, findsOneWidget);
+    await tester.ensureVisible(subscriber);
+    await tester.pumpAndSettle();
+    expect(subscriber.hitTestable(), findsOneWidget);
+    await tester.tap(subscriber);
     await tester.pumpAndSettle();
     final collect = find.text('تسديد تجريبي');
     await tester.ensureVisible(collect);

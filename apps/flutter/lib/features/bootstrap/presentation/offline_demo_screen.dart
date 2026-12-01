@@ -422,9 +422,20 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     );
   }
 
+  Widget _subscriberTile(DemoSubscriber s) => ListTile(
+    key: ValueKey('offline-subscriber-${s.id}'),
+    title: Text(s.name),
+    subtitle: Text('${s.amperes} أمبير'),
+    trailing: Text(LegacyOwnerDashboard.money(s.remaining)),
+    onTap: () => setState(() => _selectedId = s.id),
+  );
+
   Widget _subscribers() {
     final id = _selectedId;
     if (id != null) return _subscriberDetail(_ledger.subscriber(id));
+    final rows = _ledger.subscribers
+        .where((s) => s.name.contains(_query) || s.id.toString() == _query)
+        .toList();
     return Column(
       children: [
         Padding(
@@ -439,18 +450,18 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
           ),
         ),
         Expanded(
-          child: ListView(
-            children: [
-              for (final s in _ledger.subscribers)
-                if (s.name.contains(_query))
-                  ListTile(
-                    title: Text(s.name),
-                    subtitle: Text('${s.amperes} أمبير'),
-                    trailing: Text(LegacyOwnerDashboard.money(s.remaining)),
-                    onTap: () => setState(() => _selectedId = s.id),
-                  ),
-            ],
-          ),
+          child: rows.isEmpty
+              ? const Center(child: Text('لا يوجد مشترك مطابق للبحث.'))
+              : rows.length <= 20
+              ? SingleChildScrollView(
+                  key: ValueKey('offline-results-$_query'),
+                  child: Column(children: rows.map(_subscriberTile).toList()),
+                )
+              : ListView.builder(
+                  key: ValueKey('offline-results-$_query'),
+                  itemCount: rows.length,
+                  itemBuilder: (context, index) => _subscriberTile(rows[index]),
+                ),
         ),
       ],
     );
