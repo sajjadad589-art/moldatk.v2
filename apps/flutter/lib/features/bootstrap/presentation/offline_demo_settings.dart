@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../admin/presentation/admin_demo_screen.dart';
 import '../../auth/presentation/legacy_owner_dashboard.dart';
 import '../../settings/domain/tariff_amount_input.dart';
 import '../domain/offline_demo_ledger.dart';
@@ -251,6 +252,17 @@ class OfflineDemoSettings extends StatelessWidget {
                 label: const Text('إضافة كابينة'),
               ),
             ],
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.admin_panel_settings_outlined),
+            title: const Text('معاينة إدارة المنصة'),
+            subtitle: const Text('حسابات وصلاحيات تجريبية منفصلة'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const AdminDemoScreen()),
+            ),
           ),
         ),
         const Text('بيانات مؤقتة لا تُحفظ بعد إغلاق التطبيق.'),

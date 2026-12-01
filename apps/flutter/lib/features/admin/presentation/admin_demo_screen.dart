@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../domain/platform_admin_account.dart';
+import '../domain/admin_demo_data.dart';
 import '../domain/admin_generator_summary.dart';
 import 'admin_generator_list.dart';
 
-/// Synthetic development preview. No API, token, or mutation is available.
+/// Synthetic development preview. No API, token, or production mutation.
 class AdminDemoScreen extends StatefulWidget {
   const AdminDemoScreen({super.key});
 
@@ -14,37 +14,110 @@ class AdminDemoScreen extends StatefulWidget {
 
 class _AdminDemoScreenState extends State<AdminDemoScreen> {
   bool _owner = true;
+  bool _activate = false;
+  bool _edit = false;
+  bool _create = false;
   int _selected = 0;
 
-  PlatformAdminAccount get _fixture =>
-      PlatformAdminAccount.fromVerifiedResponses(
-        authenticatedUserId: 'demo',
-        account: {
-          'userId': 'demo',
-          'generatorId': '',
-          'ownerName': 'إدارة تجريبية',
-          'role': _owner ? 'super_admin' : 'super_admin_manager',
-        },
-        managerResponse: {
-          'ok': true,
-          'is_owner': _owner,
-          'managers': [
-            if (!_owner)
-              {
-                'id': 'demo',
-                'is_active': true,
-                'is_owner': false,
-                'can_activate': false,
-                'can_edit': false,
-                'can_create_generator': false,
-              },
-          ],
-        },
-      );
+  Widget _metric(String label, String value) => Card(
+    child: ListTile(
+      title: Text(label),
+      trailing: Text(
+        value,
+        style: const TextStyle(fontWeight: FontWeight.bold),
+      ),
+    ),
+  );
+
+  Widget _permissions() => Column(
+    children: [
+      const Text('محاكاة صلاحيات المدير المحدود — لا تعديل لحساب فعلي'),
+      SwitchListTile(
+        title: const Text('تجديد وإيقاف الحسابات'),
+        value: _activate,
+        onChanged: (v) => setState(() => _activate = v),
+      ),
+      SwitchListTile(
+        title: const Text('تعديل الحسابات'),
+        value: _edit,
+        onChanged: (v) => setState(() => _edit = v),
+      ),
+      SwitchListTile(
+        title: const Text('إنشاء حساب صاحب مولدة'),
+        value: _create,
+        onChanged: (v) => setState(() => _create = v),
+      ),
+    ],
+  );
+
+  Widget _panel(int selected) => switch (selected) {
+    0 => Column(
+      children: [
+        _metric('إجمالي أصحاب المولدات', '${AdminDemoData.generators.length}'),
+        _metric('إجمالي المشتركين', '${AdminDemoData.totalSubscribers}'),
+        _metric(
+          'الحسابات الفعالة',
+          '${AdminDemoData.count(AdminGeneratorStatus.active)}',
+        ),
+        _metric('تنتهي خلال 7 أيام', '${AdminDemoData.endingSoon}'),
+        _metric('تاريخ بيانات المثال', '2026-12-01'),
+      ],
+    ),
+    2 => Column(
+      children: [
+        _metric(
+          'الحسابات الفعالة',
+          '${AdminDemoData.count(AdminGeneratorStatus.active)}',
+        ),
+        _metric(
+          'الحسابات المنتهية',
+          '${AdminDemoData.count(AdminGeneratorStatus.expired)}',
+        ),
+        _metric(
+          'الحسابات الموقوفة',
+          '${AdminDemoData.count(AdminGeneratorStatus.suspended)}',
+        ),
+        const Card(
+          child: ListTile(
+            title: Text('إيرادات الاشتراكات'),
+            subtitle: Text('لا يوجد سجل تحصيل لمنصة الإنتاج في هذه المحاكاة.'),
+          ),
+        ),
+      ],
+    ),
+    3 => const Card(
+      child: ListTile(
+        leading: Icon(Icons.inbox_outlined),
+        title: Text('طلبات الموقع'),
+        subtitle: Text('لا توجد طلبات تجريبية. الاتصال بالموقع غير مفعّل.'),
+      ),
+    ),
+    4 => const Card(
+      child: ListTile(
+        leading: Icon(Icons.notifications_none),
+        title: Text('الإشعارات'),
+        subtitle: Text('لا توجد إشعارات منشورة في المعاينة.'),
+      ),
+    ),
+    5 => const Card(
+      child: ListTile(
+        leading: Icon(Icons.info_outline),
+        title: Text('الموقع والتحديثات'),
+        subtitle: Text('إصدار تطوير محلي. النشر والتحديث الفعلي معطلان.'),
+      ),
+    ),
+    6 => _permissions(),
+    _ => const SizedBox.shrink(),
+  };
 
   @override
   Widget build(BuildContext context) {
-    final account = _fixture;
+    final account = AdminDemoData.account(
+      owner: _owner,
+      canActivate: _activate,
+      canEdit: _edit,
+      canCreateGenerator: _create,
+    );
     final tabs = [
       ('الرئيسية', Icons.dashboard_outlined),
       ('أصحاب المولدات', Icons.people_outline),
@@ -89,73 +162,14 @@ class _AdminDemoScreenState extends State<AdminDemoScreen> {
               ],
             ),
             const SizedBox(height: 16),
-            if (_selected == 0)
-              for (final (label, value) in const [
-                ('إجمالي أصحاب المولدات', '12'),
-                ('إجمالي المشتركين', '1,240'),
-                ('الحسابات الفعالة', '9'),
-                ('تنتهي خلال 7 أيام', '2'),
-                ('إيراد هذا الشهر', '450,000 د.ع'),
-                ('إجمالي المستحصل', '1,200,000 د.ع'),
-                ('إيراد السنة', '1,200,000 د.ع'),
-                ('إشعارات منشورة', '3'),
-              ])
-                Card(
-                  child: ListTile(
-                    title: Text(label),
-                    trailing: Text(
-                      value,
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                )
-            else if (_selected == 1)
+            if (_selected == 1)
               AdminGeneratorList(
                 account: account,
                 demoRenewalEnabled: true,
-                generators: [
-                  for (final (id, name, area, state, count) in const [
-                    (
-                      'g1',
-                      'مولدة تجريبية 1',
-                      'المنطقة الأولى',
-                      AdminGeneratorStatus.active,
-                      420,
-                    ),
-                    (
-                      'g2',
-                      'مولدة تجريبية 2',
-                      'المنطقة الثانية',
-                      AdminGeneratorStatus.expired,
-                      160,
-                    ),
-                    (
-                      'g3',
-                      'مولدة تجريبية 3',
-                      'المنطقة الثالثة',
-                      AdminGeneratorStatus.suspended,
-                      85,
-                    ),
-                  ])
-                    AdminGeneratorSummary(
-                      id: id,
-                      name: name,
-                      owner: 'صاحب حساب افتراضي',
-                      area: area,
-                      phone: '—',
-                      subscribers: count,
-                      status: state,
-                      endsAt: DateTime.utc(2026, 12, 15),
-                    ),
-                ],
+                generators: AdminDemoData.generators,
               )
             else
-              Card(
-                child: ListTile(
-                  title: Text(tabs[_selected].$1),
-                  subtitle: const Text('الربط بالخادم غير مفعّل في المعاينة.'),
-                ),
-              ),
+              _panel(_selected),
           ],
         ),
       ),
