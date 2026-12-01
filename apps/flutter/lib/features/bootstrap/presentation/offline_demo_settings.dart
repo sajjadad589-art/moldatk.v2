@@ -326,9 +326,7 @@ class OfflineDemoSettings extends StatelessWidget {
                   if (m.period.startsWith(y.period))
                     ExpansionTile(
                       title: Text(m.period),
-                      subtitle: Text(
-                        LegacyOwnerDashboard.money(m.outstanding),
-                      ),
+                      subtitle: Text(LegacyOwnerDashboard.money(m.outstanding)),
                       children: [
                         _moneyRow('استحقاق الفواتير', m.charges),
                         _moneyRow('المخصص للتسديد', m.paid),

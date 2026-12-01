@@ -76,8 +76,12 @@ void main() {
       find.byKey(const ValueKey('offline-subscriber-detail-85')),
       findsOneWidget,
     );
+    final detailScroll = find.descendant(
+      of: find.byKey(const ValueKey('offline-subscriber-detail-85')),
+      matching: find.byType(Scrollable),
+    );
     final collect = find.text('تسديد تجريبي');
-    await tester.ensureVisible(collect);
+    await tester.scrollUntilVisible(collect, 200, scrollable: detailScroll);
     await tester.pumpAndSettle();
     expect(collect.hitTestable(), findsOneWidget);
     await tester.tap(collect);
@@ -92,7 +96,7 @@ void main() {
     expect(ledger.cashBalance, 4215000);
 
     final receipt = find.text('إيصال 1');
-    await tester.ensureVisible(receipt);
+    await tester.scrollUntilVisible(receipt, 200, scrollable: detailScroll);
     await tester.pumpAndSettle();
     expect(receipt.hitTestable(), findsOneWidget);
     await tester.tap(receipt);
@@ -103,7 +107,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final reverse = find.text('إلغاء التسديد');
-    await tester.ensureVisible(reverse);
+    await tester.scrollUntilVisible(reverse, 200, scrollable: detailScroll);
     await tester.pumpAndSettle();
     expect(reverse.hitTestable(), findsOneWidget);
     await tester.tap(reverse);
