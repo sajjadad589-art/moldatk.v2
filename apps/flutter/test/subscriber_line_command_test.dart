@@ -4,7 +4,11 @@ import 'package:moldatk_flutter/features/subscribers/domain/subscriber_line_comm
 
 import 'payment_command_test.dart' as fixture;
 
-SubscriberDraftContext options({int epoch = 1, String actor = 'owner'}) =>
+SubscriberDraftContext options({
+  int epoch = 1,
+  String actor = 'owner',
+  int load = 0,
+}) =>
     SubscriberDraftContext(
       currentMonth: '2026-11',
       syncEpoch: epoch,
@@ -14,7 +18,20 @@ SubscriberDraftContext options({int epoch = 1, String actor = 'owner'}) =>
       canAdd: true,
       canApplyFree: false,
       tiers: const [],
-      lines: const [SubscriberLineOption('new', 'New line')],
+      lines: [
+        SubscriberLineOption(
+          'new',
+          'New line',
+          metadata: LineMetadata(
+            zone: '',
+            technician: '',
+            capacity: 100,
+            load: load,
+            subscribers: 0,
+            updatedAt: '2026-11-29T00:00:00Z',
+          ),
+        ),
+      ],
       history: const [],
     );
 
@@ -43,6 +60,18 @@ void main() {
     expect(command.verifyReceipt(response), isFalse);
     expect(
       () => command.verifyReceipt({...response, 'generatorId': 'foreign'}),
+      throwsFormatException,
+    );
+  });
+
+  test('full target cabinet rejects move before network dispatch', () {
+    expect(
+      () => SubscriberLineCommand.prepare(
+        account: fixture.owner,
+        detail: fixture.detail(),
+        options: options(load: 100),
+        lineId: 'new',
+      ),
       throwsFormatException,
     );
   });

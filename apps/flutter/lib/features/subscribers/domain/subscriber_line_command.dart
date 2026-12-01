@@ -32,12 +32,21 @@ class SubscriberLineCommand {
         options.generatorId != account.generatorId ||
         options.actorId != account.userId ||
         epoch == null ||
+        epoch < 0 ||
         options.syncEpoch != epoch ||
         version == null ||
         lineId.isEmpty ||
         lineId == sub.lineId ||
         options.lines.where((line) => line.id == lineId).length != 1) {
       throw const FormatException('Invalid subscriber line move');
+    }
+    final target = options.lines.singleWhere((line) => line.id == lineId);
+    final metadata = target.metadata;
+    // The server repeats this check against locked, live cabinet counters.
+    if (metadata != null &&
+        metadata.capacity > 0 &&
+        metadata.load + sub.amperes > metadata.capacity) {
+      throw const FormatException('Target line capacity exceeded');
     }
     final random = Random.secure();
     final bytes = List.generate(16, (_) => random.nextInt(256));

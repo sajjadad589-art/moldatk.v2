@@ -73,7 +73,10 @@ void main() {
       () => PlatformAdminAccount.fromVerifiedResponses(
         authenticatedUserId: 'admin',
         account: identity('super_admin_manager'),
-        managerResponse: {...response, 'managers': [...rows, ...rows]},
+        managerResponse: {
+          ...response,
+          'managers': [...rows, ...rows],
+        },
       ),
       throwsFormatException,
     );
