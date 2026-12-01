@@ -239,6 +239,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
 
   Future<void> _collect(DemoSubscriber s) async {
     var amount = '';
+    final outstanding = _ledger.outstandingFor(s);
     final form = GlobalKey<FormState>();
     final result = await showDialog<int>(
       context: context,
@@ -249,19 +250,19 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('المتبقي: ${LegacyOwnerDashboard.money(s.remaining)}'),
+              Text('المتبقي: ${LegacyOwnerDashboard.money(outstanding)}'),
               TextFormField(
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(labelText: 'مبلغ التسديد'),
                 onChanged: (v) => amount = v,
                 validator: (v) {
                   final n = parseTariffAmount(amount);
-                  return n == null || n < 1 || n > s.remaining
+                  return n == null || n < 1 || n > outstanding
                       ? 'المبلغ يجب أن يكون موجباً ولا يتجاوز الدين'
                       : null;
                 },
               ),
-              const Text('محاكاة فقط، لا تُسجل دفعة حقيقية.'),
+              const Text('الأقدم أولاً. محاكاة فقط، لا تُسجل دفعة حقيقية.'),
             ],
           ),
         ),
@@ -668,6 +669,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
           subtitle: Text(s.exempted ? 'معفى' : 'غير معفى'),
           trailing: TextButton(
             onPressed: _ledger.canChangeAmperes(s) && s.discountHalfAmperes == 0
+                && _ledger.previousDebt(s.id) == 0
                 ? () => _toggleExemption(s)
                 : null,
             child: Text(s.exempted ? 'إلغاء الإعفاء' : 'إعفاء'),
@@ -675,7 +677,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
         ),
         ListTile(
           title: const Text('فاتورة الشهر'),
-          subtitle: const Text(OfflineDemoLedger.month),
+          subtitle: Text(_ledger.activeMonth),
           trailing: Text(LegacyOwnerDashboard.money(s.charge)),
         ),
         ListTile(
@@ -683,12 +685,27 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
           trailing: Text(LegacyOwnerDashboard.money(s.paid)),
         ),
         ListTile(
-          title: const Text('المتبقي'),
-          trailing: Text(LegacyOwnerDashboard.money(s.remaining)),
+          title: const Text('الدين السابق'),
+          trailing: Text(LegacyOwnerDashboard.money(_ledger.previousDebt(s.id))),
+        ),
+        ListTile(
+          title: const Text('إجمالي المتبقي'),
+          trailing: Text(LegacyOwnerDashboard.money(_ledger.outstandingFor(s))),
         ),
         FilledButton(
-          onPressed: s.remaining == 0 ? null : () => _collect(s),
+          onPressed: _ledger.outstandingFor(s) == 0 ? null : () => _collect(s),
           child: const Text('تسديد تجريبي'),
+        ),
+        ExpansionTile(
+          title: const Text('سجل الفواتير'),
+          children: [
+            for (final i in _ledger.invoicesFor(s.id).reversed)
+              ListTile(
+                title: Text(i.month),
+                subtitle: Text('الفاتورة: ${LegacyOwnerDashboard.money(i.total)}'),
+                trailing: Text(LegacyOwnerDashboard.money(i.remaining)),
+              ),
+          ],
         ),
         const Divider(),
         const Text('الإيصالات التجريبية المحلية'),
@@ -727,14 +744,14 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
       '${s.amperes} أمبير — ${_ledger.cabin(s.cabinId).name}\n'
       '${_paymentLabel(s.exempted
           ? DemoPaymentFilter.free
-          : s.remaining == 0
+          : _ledger.outstandingFor(s) == 0
           ? DemoPaymentFilter.paid
           : s.paid == 0
           ? DemoPaymentFilter.unpaid
           : DemoPaymentFilter.partial)}',
     ),
     isThreeLine: true,
-    trailing: Text(LegacyOwnerDashboard.money(s.remaining)),
+    trailing: Text(LegacyOwnerDashboard.money(_ledger.outstandingFor(s))),
     onTap: () => setState(() => _selectedId = s.id),
   );
 

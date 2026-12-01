@@ -186,7 +186,8 @@ class OfflineDemoSettings extends StatelessWidget {
   Future<void> _previewNextMonth(BuildContext context) async {
     try {
       final p = ledger.previewNextMonth();
-      await showDialog<void>(
+      final expected = ledger.savedOperations;
+      final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text('معاينة الشهر ${p.month}'),
@@ -200,7 +201,7 @@ class OfflineDemoSettings extends StatelessWidget {
                 _moneyRow('خصومات الشهر الجديد', p.discounts),
                 _moneyRow('الدين المرحل', p.carried),
                 _moneyRow('إجمالي الدين المتوقع', p.outstanding),
-                const Text('معاينة فقط، لا يتم إصدار فواتير أو قبض مبالغ.'),
+                const Text('الاعتماد يصدر فواتير وهمية محلية دون قبض مبالغ.'),
               ],
             ),
           ),
@@ -209,9 +210,16 @@ class OfflineDemoSettings extends StatelessWidget {
               onPressed: () => Navigator.pop(context),
               child: const Text('إغلاق'),
             ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('اعتماد شهر تجريبي'),
+            ),
           ],
         ),
       );
+      if (!context.mounted || confirmed != true) return;
+      ledger.activateNextMonth(p.month, expectedOperations: expected);
+      onChanged();
     } on FormatException {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -338,7 +346,7 @@ class OfflineDemoSettings extends StatelessWidget {
           child: ListTile(
             leading: const Icon(Icons.calendar_month_outlined),
             title: const Text('معاينة الشهر الجديد'),
-            subtitle: const Text('الفواتير والديون المتوقعة دون اعتماد'),
+            subtitle: const Text('معاينة ثم اعتماد محلي تجريبي'),
             onTap: () => _previewNextMonth(context),
           ),
         ),

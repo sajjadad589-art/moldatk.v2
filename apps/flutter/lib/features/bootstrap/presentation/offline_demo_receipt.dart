@@ -15,7 +15,7 @@ class OfflineDemoReceipt extends StatelessWidget {
     ('اسم المشترك وقت التسديد', receipt.subscriberName),
     ('رقم المشترك', '${receipt.subscriberId}'),
     ('الكابينة وقت التسديد', receipt.cabinName),
-    ('الشهر', OfflineDemoLedger.month),
+    ('شهر الإصدار', receipt.issuedMonth),
     ('الأمبيرات', '${receipt.amperes}'),
     ('سعر الأمبير', LegacyOwnerDashboard.money(receipt.invoiceRate)),
     ('قيمة الفاتورة', LegacyOwnerDashboard.money(receipt.charge)),
@@ -25,6 +25,8 @@ class OfflineDemoReceipt extends StatelessWidget {
       'الدين بعد التسديد وقت الإصدار',
       LegacyOwnerDashboard.money(receipt.debtAfter),
     ),
+    for (final a in receipt.allocations)
+      ('تسديد شهر ${a.month}', LegacyOwnerDashboard.money(a.amount)),
     ('الحالة', receipt.reversed ? 'ملغى' : 'تجريبي'),
   ];
 

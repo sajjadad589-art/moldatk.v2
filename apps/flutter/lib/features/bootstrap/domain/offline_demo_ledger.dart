@@ -104,6 +104,8 @@ class OfflineDemoLedger {
             throw const FormatException('Invalid exemption');
           }
           ledger.setExemption(number('id'), event['value'] as bool);
+        case 'month':
+          ledger.activateNextMonth(string('month'));
         case 'collect':
           ledger.collect(number('id'), number('amount'));
         case 'reverse':
@@ -116,6 +118,38 @@ class OfflineDemoLedger {
     return ledger;
   }
   final _rows = <DemoSubscriber>[];
+  final _history = <int, List<PayableInvoice>>{};
+  String _activeMonth = month;
+  int _closedMonths = 0;
+
+  String get activeMonth => _activeMonth;
+
+  PayableInvoice _currentInvoice(DemoSubscriber s) => PayableInvoice(
+    id: 'invoice-${s.id}-$_activeMonth',
+    month: _activeMonth,
+    status: s.status,
+    total: s.charge,
+    paid: s.paid,
+    remaining: s.remaining,
+  );
+
+  List<PayableInvoice> invoicesFor(int id) => List.unmodifiable([
+    ...?_history[id],
+    _currentInvoice(subscriber(id)),
+  ]);
+
+  int previousDebt(int id) =>
+      (_history[id] ?? []).fold(0, (sum, i) => sum + i.remaining);
+
+  int outstandingFor(DemoSubscriber s) => previousDebt(s.id) + s.remaining;
+
+  String billingStatus(DemoSubscriber s) => s.exempted
+      ? 'free'
+      : outstandingFor(s) == 0
+      ? 'paid'
+      : s.paid > 0
+      ? 'partial'
+      : 'unpaid';
   final _receipts = <DemoReceipt>[];
   final _cabins = <DemoCabin>[
     const DemoCabin(1, 'كابينة 1', 500),
@@ -153,7 +187,10 @@ class OfflineDemoLedger {
   List<DemoCabin> get cabins => List.unmodifiable(_cabins);
   List<int> get withdrawals => List.unmodifiable(_withdrawals);
   int get withdrawn => _withdrawals.fold(0, (sum, amount) => sum + amount);
-  int get cashBalance => report.paid - withdrawn;
+  int get cashBalance =>
+      _rows.fold(0, (int sum, s) => sum + s.paid) +
+      _history.values.expand((items) => items).fold(0, (int sum, i) => sum + i.paid) -
+      withdrawn;
 
   int cabinLoad(int id) =>
       _rows.where((s) => s.cabinId == id).fold(0, (sum, s) => sum + s.amperes);
@@ -265,10 +302,10 @@ class OfflineDemoLedger {
         }
         return switch (payment) {
           DemoPaymentFilter.all => true,
-          DemoPaymentFilter.paid => s.status == 'paid',
-          DemoPaymentFilter.partial => s.paid > 0 && s.remaining > 0,
-          DemoPaymentFilter.unpaid => s.status == 'unpaid',
-          DemoPaymentFilter.outstanding => s.remaining > 0,
+          DemoPaymentFilter.paid => billingStatus(s) == 'paid',
+          DemoPaymentFilter.partial => billingStatus(s) == 'partial',
+          DemoPaymentFilter.unpaid => billingStatus(s) == 'unpaid',
+          DemoPaymentFilter.outstanding => outstandingFor(s) > 0,
           DemoPaymentFilter.free => s.exempted,
         };
       }),
@@ -282,21 +319,21 @@ class OfflineDemoLedger {
       'generatorName': 'مولدة تجريبية',
       'role': 'generator_admin',
     }),
-    month: month,
+    month: _activeMonth,
     rows: [
       for (final s in _rows)
         {
           'id': 'invoice-${s.id}',
           'subscriber_id': 'subscriber-${s.id}',
           'generator_id': 'fixture-generator',
-          'month_id': month,
+          'month_id': _activeMonth,
           'is_exempted': s.exempted,
           'amperes': s.amperes,
           'month_charge': s.charge,
-          'carried_debt': 0,
+          'carried_debt': previousDebt(s.id),
           'paid_amount': s.paid,
-          'remaining_amount': s.remaining,
-          'status': s.status,
+          'remaining_amount': outstandingFor(s),
+          'status': billingStatus(s),
         },
     ],
   );
@@ -421,13 +458,36 @@ class OfflineDemoLedger {
       discounts += discount;
     }
     return DemoMonthPreview(
-      month: MonthPreviewRequest.nextMonth(month),
+      month: MonthPreviewRequest.nextMonth(_activeMonth),
       invoices: _rows.length,
       exempted: free,
       charges: charges,
       discounts: discounts,
       carried: report.outstanding,
     );
+  }
+
+  void activateNextMonth(String target, {int? expectedOperations}) {
+    final p = previewNextMonth();
+    if (target != p.month ||
+        _closedMonths >= 24 ||
+        (expectedOperations != null && expectedOperations != savedOperations)) {
+      throw const FormatException('Stale or invalid demo month');
+    }
+    final prices = newInvoiceRates;
+    final next = [
+      for (final s in _rows)
+        s.copyWith(paid: 0, invoiceRate: prices[s.tier] ?? s.invoiceRate),
+    ];
+    _record({'op': 'month', 'month': target});
+    for (final s in _rows) {
+      (_history[s.id] ??= []).add(_currentInvoice(s));
+    }
+    _rows
+      ..clear()
+      ..addAll(next);
+    _activeMonth = target;
+    _closedMonths++;
   }
 
   int previewDiscount(int id, int halfAmps) {
@@ -456,12 +516,40 @@ class OfflineDemoLedger {
     final index = _rows.indexWhere((s) => s.id == id);
     if (index < 0) throw const FormatException('Unknown demo subscriber');
     final s = _rows[index];
-    if (!canChangeAmperes(s) || s.discountHalfAmperes != 0) {
+    if (!canChangeAmperes(s) ||
+        s.discountHalfAmperes != 0 ||
+        previousDebt(id) != 0) {
       throw const FormatException('Demo exemption requires review');
     }
     if (s.exempted == value) return;
     _record({'op': 'exemption', 'id': id, 'value': value});
     _rows[index] = s.copyWith(exempted: value);
+  }
+
+  PayableInvoice _withPayment(PayableInvoice i, int paid) {
+    if (paid < 0 || paid > i.total || i.status == 'free') {
+      throw const FormatException('Invalid demo invoice payment');
+    }
+    return PayableInvoice(
+      id: i.id,
+      month: i.month,
+      status: paid == i.total
+          ? 'paid'
+          : paid > 0
+          ? 'partial'
+          : 'unpaid',
+      total: i.total,
+      paid: paid,
+      remaining: i.total - paid,
+    );
+  }
+
+  void _applyInvoices(int row, List<PayableInvoice> invoices) {
+    final s = _rows[row];
+    _history[s.id] = invoices.where((i) => i.month != _activeMonth).toList();
+    _rows[row] = s.copyWith(
+      paid: invoices.singleWhere((i) => i.month == _activeMonth).paid,
+    );
   }
 
   void reverse(int receiptId) {
@@ -471,12 +559,18 @@ class OfflineDemoLedger {
     }
     final receipt = _receipts[index];
     final row = _rows.indexWhere((s) => s.id == receipt.subscriberId);
-    if (row < 0 || _rows[row].paid < receipt.amount) {
-      throw const FormatException('Invalid demo balance');
+    if (row < 0) throw const FormatException('Unknown demo subscriber');
+    final invoices = invoicesFor(receipt.subscriberId).toList();
+    for (final allocation in receipt.allocations) {
+      final i = invoices.indexWhere((v) => v.id == allocation.invoiceId);
+      if (i < 0) throw const FormatException('Missing receipt invoice');
+      invoices[i] = _withPayment(
+        invoices[i],
+        invoices[i].paid - allocation.amount,
+      );
     }
-    final s = _rows[row];
     _record({'op': 'reverse', 'id': receiptId});
-    _rows[row] = s.copyWith(paid: s.paid - receipt.amount);
+    _applyInvoices(row, invoices);
     _receipts[index] = receipt.markReversed();
   }
 
@@ -484,25 +578,21 @@ class OfflineDemoLedger {
     final index = _rows.indexWhere((s) => s.id == id);
     if (index < 0) throw const FormatException('Unknown demo subscriber');
     final s = _rows[index];
+    final invoices = invoicesFor(id).toList();
     final plan = PaymentPlan.calculate(
-      activeMonth: month,
+      activeMonth: _activeMonth,
       amount: amount,
-      recordedOutstanding: s.remaining,
+      recordedOutstanding: outstandingFor(s),
       completeHistory: true,
       hasActiveTariff: true,
-      invoices: [
-        PayableInvoice(
-          id: 'invoice-$id',
-          month: month,
-          status: s.status,
-          total: s.charge,
-          paid: s.paid,
-          remaining: s.remaining,
-        ),
-      ],
+      invoices: invoices,
     );
+    for (final allocation in plan.allocations) {
+      final i = invoices.indexWhere((v) => v.id == allocation.invoiceId);
+      invoices[i] = _withPayment(invoices[i], allocation.paidAfter);
+    }
     _record({'op': 'collect', 'id': id, 'amount': amount});
-    _rows[index] = s.copyWith(paid: plan.currentPaidAfter);
+    _applyInvoices(index, invoices);
     _receipts.add(
       DemoReceipt(
         id: _receipts.length + 1,
@@ -515,6 +605,8 @@ class OfflineDemoLedger {
         charge: s.charge,
         debtBefore: plan.debtBefore,
         debtAfter: plan.debtAfter,
+        issuedMonth: _activeMonth,
+        allocations: plan.allocations,
       ),
     );
   }
@@ -554,6 +646,7 @@ class DemoSubscriber {
     int? discountHalfAmperes,
     bool? exempted,
     int? cabinId,
+    int? invoiceRate,
   }) => DemoSubscriber(
     id: id,
     name: name ?? this.name,
@@ -564,7 +657,7 @@ class DemoSubscriber {
     exempted: exempted ?? this.exempted,
     tier: tier,
     cabinId: cabinId ?? this.cabinId,
-    invoiceRate: invoiceRate,
+    invoiceRate: invoiceRate ?? this.invoiceRate,
   );
 
   int get discount => discountHalfAmperes * invoiceRate ~/ 2;
@@ -591,6 +684,8 @@ class DemoReceipt {
     required this.charge,
     required this.debtBefore,
     required this.debtAfter,
+    this.issuedMonth = OfflineDemoLedger.month,
+    this.allocations = const [],
     this.reversed = false,
   });
 
@@ -604,6 +699,8 @@ class DemoReceipt {
   final int charge;
   final int debtBefore;
   final int debtAfter;
+  final String issuedMonth;
+  final List<PaymentAllocation> allocations;
   final bool reversed;
 
   DemoReceipt markReversed() => DemoReceipt(
@@ -617,6 +714,8 @@ class DemoReceipt {
     charge: charge,
     debtBefore: debtBefore,
     debtAfter: debtAfter,
+    issuedMonth: issuedMonth,
+    allocations: allocations,
     reversed: true,
   );
 }

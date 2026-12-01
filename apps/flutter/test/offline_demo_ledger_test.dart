@@ -316,4 +316,53 @@ void main() {
     ledger.setNewInvoiceRate(10001);
     expect(ledger.previewNextMonth, throwsFormatException);
   });
+
+  test('month activation keeps old invoices and allocates oldest first', () {
+    final ledger = OfflineDemoLedger();
+    ledger.setNewInvoiceRate(12000);
+    final p = ledger.previewNextMonth();
+    ledger.activateNextMonth(p.month);
+    expect(ledger.activeMonth, '2026-12');
+    expect(ledger.report.carriedDebt, 1800000);
+    expect(ledger.report.charges, 7200000);
+    expect(ledger.cashBalance, 4200000);
+    expect(ledger.outstandingFor(ledger.subscriber(85)), 110000);
+    ledger.collect(85, 70000);
+    expect(ledger.receipts.single.allocations.map((a) => a.amount), [
+      50000,
+      20000,
+    ]);
+    expect(ledger.previousDebt(85), 0);
+    expect(ledger.subscriber(85).paid, 20000);
+    expect(ledger.report.paid, 20000);
+    expect(ledger.cashBalance, 4270000);
+    final restored = OfflineDemoLedger.restore(ledger.journal);
+    restored.reverse(1);
+    expect(restored.previousDebt(85), 50000);
+    expect(restored.subscriber(85).paid, 0);
+    expect(restored.cashBalance, 4200000);
+    expect(restored.invoicesFor(85).first.total, 50000);
+  });
+
+  test('activation rejects stale preview and preserves historical reversal', () {
+    final ledger = OfflineDemoLedger();
+    final p = ledger.previewNextMonth();
+    final expected = ledger.savedOperations;
+    ledger.collect(85, 10000);
+    expect(
+      () => ledger.activateNextMonth(p.month, expectedOperations: expected),
+      throwsFormatException,
+    );
+    ledger.activateNextMonth(p.month);
+    expect(ledger.previousDebt(85), 40000);
+    ledger.reverse(1);
+    expect(ledger.previousDebt(85), 50000);
+    expect(ledger.cashBalance, 4200000);
+    expect(
+      () => ledger.activateNextMonth(p.month),
+      throwsFormatException,
+    );
+    expect(() => ledger.setExemption(86, true), throwsFormatException);
+    expect(ledger.invoicesFor(85).length, 2);
+  });
 }
