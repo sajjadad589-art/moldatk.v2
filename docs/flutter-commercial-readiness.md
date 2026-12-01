@@ -84,3 +84,24 @@ See [release acceptance](flutter-release-acceptance.md),
    device/printing acceptance, migration/rollback and signed distribution.
 
 No additional points are credited merely for documenting these tasks.
+
+## Verification checkpoint — 2026-12-02
+
+Commercial engineering estimate: **66/100**. The previous review awarded
+64/100 after the navigation regression. The isolated collector authorization
+tests earn one point for authentication and permissions (8/12). Android
+packaging and release separation, plus the verified platform builds, earn one
+point for release and device operations (4/10). All other scores carry forward.
+
+- The public Android release remains `v1.3.33`. The APK and AAB match the [release](https://github.com/sajjadad589-art/moldatk.v2/releases/tag/v1.3.33) checksums and signing certificate. The APK opened the Arabic sign-in screen on an Android emulator. The AAB passed bundle validation.
+- Updated Capacitor Android [run 46762096172](https://github.com/sajjadad589-art/moldatk.v2/actions/runs/46762096172) passed its accounting, subscriber QR, subscription, login, Android and release checks and generated a debug APK. Signed-artifact generation and publication are separate manual choices. Publication requires an unused version tag, an increased version code and a passing live portal check.
+- Native Flutter [run 46761277212](https://github.com/sajjadad589-art/moldatk.v2/actions/runs/46761277212) passed analysis, test suite, APK signature and identity checks, ARM64 packaging and emulator launch. The [isolated SQL/JWT run 46756758372](https://github.com/sajjadad589-art/moldatk.v2/actions/runs/46756758372) passed scoped collector collection, status, revocation and concurrent replay tests on synthetic data.
+- The old Flutter offline package declared x86_64 through plugin libraries but lacked an x86_64 Flutter engine. The replacement [offline run 46763110867](https://github.com/sajjadad589-art/moldatk.v2/actions/runs/46763110867) verified Flutter and SQLite binaries for both x86_64 and ARM64. The downloaded APK matched its checksum, installed on an x86_64 Android emulator and showed monthly and annual reports from Settings using synthetic data.
+- The [iPhone PWA preview](https://moldatk-v2-git-codex-moldatk4-android-proj66.vercel.app) booted over HTTPS with an active service worker in an emulated iPhone viewport. A synthetic mobile UI exercise passed Settings → Reports, return navigation, reset-marker filtering and owner-only yearly reset. The native [device build 46762321311](https://github.com/sajjadad589-art/moldatk.v2/actions/runs/46762321311) produced a verified unsigned ARM64 IPA.
+- iOS [simulator run 46761277274](https://github.com/sajjadad589-art/moldatk.v2/actions/runs/46761277274) built the app and passed first launch. Interaction validation stopped while the Flutter debugger was connecting, before the first test executed. The simulator-only workflow backports [Flutter's log-stream startup fix](https://github.com/flutter/flutter/pull/193142). Re-verification is tracked in [run 46766353298](https://github.com/sajjadad589-art/moldatk.v2/actions/runs/46766353298).
+
+The production portal still reports `exceed_edge_functions_invocations_quota`.
+The linked projects and repository settings showed no dedicated Moldatk
+staging environment. Hosted authorization, financial parity, migration and
+rollback, physical Android/iPhone and SUNMI checks, and signed Flutter
+distribution remain open. Windows packaging follows the mobile launch.
