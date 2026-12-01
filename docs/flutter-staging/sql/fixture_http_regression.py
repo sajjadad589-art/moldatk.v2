@@ -202,6 +202,56 @@ def main():
     assert db(f"select amount_due from generator_subscribers where generator_id='{unpaid_gen}'") == "80000"
     assert db(f"select total_amount from generator_invoices where generator_id='{unpaid_gen}'") == "80000"
     assert db(f"select count(*) from generator_cashbox_entries where generator_id='{unpaid_gen}'") == "0"
+    # Collector path uses independent request IDs and the same financial ledger.
+    # Seeded collector is assigned to http-a, not http-b.
+    collector_create = {
+        **create, "requestId": rid(), "fullName": "HTTP collector fixture",
+        "lineId": "http-b",
+    }
+    collector_sid = rpc("create_subscriber", collector_create)["subscriberId"]
+    collector_ledger = json.loads(db(
+        "select jsonb_agg(jsonb_build_object('id',id,'month',month_id,"
+        "'status',status,'total',total_amount,'paid',paid_amount,"
+        "'remaining',remaining_amount) order by month_id,id) from generator_invoices "
+        f"where generator_id='{GEN}' and subscriber_id='{collector_sid}'"
+    ))
+    collector_payment = {
+        "requestId": rid(), "subscriberId": collector_sid,
+        "expectedUpdatedAt": version(collector_sid), "expectedMonth": "2026-11",
+        "expectedLedger": collector_ledger, "amountIqd": 45000,
+    }
+    collect_op = "collector_collect_payment"
+    status_op = "collector_payment_status"
+    collector_jwt = token(COLLECTOR)
+    assert rpc(collect_op, collector_payment, jwt=collector_jwt, ok=False) == 403
+    assert rpc(status_op, collector_payment, jwt=collector_jwt, ok=False) == 403
+    assert db(f"select sum(amount) from generator_cashbox_entries where generator_id='{GEN}'") == "0"
+    db("update generator_collectors set assigned_line_id='http-b',"
+       "assigned_line_ids='[\"http-b\"]' where id='" + COLLECTOR + "'")
+    rpc(collect_op, collector_payment, authenticated=False, ok=False)
+    rpc(collect_op, collector_payment, jwt=token(COLLECTOR, expired=True), ok=False)
+    assert rpc(collect_op, collector_payment, jwt=token(COLLECTOR, active=False), ok=False) == 403
+    assert rpc(collect_op, collector_payment, jwt=token(FOREIGN), ok=False) == 403
+    assert rpc(collect_op, collector_payment, jwt=token(OWNER), ok=False) == 403
+    rpc(collect_op, collector_payment, jwt=collector_jwt, epoch=None, ok=False)
+    assert rpc(status_op, collector_payment, jwt=collector_jwt)["state"] == "unconfirmed"
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        collector_receipts = list(pool.map(
+            lambda _: rpc(collect_op, collector_payment, jwt=collector_jwt), range(2),
+        ))
+    assert sorted(r["replayed"] for r in collector_receipts) == [False, True]
+    assert all(r["debtAfter"] == 40000 for r in collector_receipts)
+    assert collector_receipts[0]["paymentId"] == collector_receipts[1]["paymentId"]
+    assert collector_receipts[0]["printData"]["collectorName"] == "HTTP collector"
+    assert db(f"select count(*) from generator_payments where generator_id='{GEN}' and subscriber_id='{collector_sid}'") == "1"
+    assert db(f"select sum(amount) from generator_cashbox_entries where generator_id='{GEN}'") == "45000"
+    assert rpc(status_op, collector_payment, jwt=collector_jwt)["state"] == "committed"
+    db("update generator_collectors set permissions='{\"canCollectPayments\":false}' "
+       "where id='" + COLLECTOR + "'")
+    assert rpc(collect_op, collector_payment, jwt=collector_jwt, ok=False) == 403
+    assert rpc(status_op, collector_payment, jwt=collector_jwt, ok=False) == 403
+    assert db(f"select sum(amount) from generator_cashbox_entries where generator_id='{GEN}'") == "45000"
+    print("PASS: HTTP collector collection, concurrent replay, assigned lines, revocation, receipt and cashbox")
     print("PASS: HTTP RPCs, role, tenant, epoch, replay, cashbox reversal and safe active tariff repricing")
 
 if __name__ == "__main__":

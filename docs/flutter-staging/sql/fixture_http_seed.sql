@@ -10,6 +10,9 @@ insert into profiles values
  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','33333333-3333-4333-8333-333333333333','HTTP owner',true,'generator_admin'),
  ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','33333333-3333-4333-8333-333333333333','HTTP collector',true,'employee'),
  ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','44444444-4444-4444-8444-444444444444','Foreign owner',true,'generator_admin');
+insert into generator_collectors values
+ ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','33333333-3333-4333-8333-333333333333',
+ true,'{"canCollectPayments":true,"canPrintReceipts":true}','http-a','["http-a"]',false);
 insert into generator_sync_state values ('33333333-3333-4333-8333-333333333333',0),('44444444-4444-4444-8444-444444444444',0);
 insert into generator_lines(generator_id,id,name) values
  ('33333333-3333-4333-8333-333333333333','http-a','A'),
