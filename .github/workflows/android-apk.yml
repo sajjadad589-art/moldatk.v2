@@ -81,7 +81,7 @@ jobs:
           cache: gradle
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Typecheck launch build
         run: npm run lint
@@ -99,6 +99,10 @@ jobs:
 
       - name: Subscriber QR portal regression
         run: npm run test:portal
+
+      - name: Verify production subscriber portal before publication
+        if: env.SHOULD_PUBLISH == 'true'
+        run: npm run test:portal -- --live
 
       - name: Verify calm brand identity
         run: |
