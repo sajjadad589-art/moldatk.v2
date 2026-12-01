@@ -308,7 +308,9 @@ class OfflineDemoSettings extends StatelessWidget {
                   subtitle: Text(
                     ledger.newInvoiceRates[tier] == null
                         ? 'غير محدد'
-                        : LegacyOwnerDashboard.money(ledger.newInvoiceRates[tier]),
+                        : LegacyOwnerDashboard.money(
+                            ledger.newInvoiceRates[tier],
+                          ),
                   ),
                   trailing: IconButton(
                     tooltip: 'ضبط التسعيرة',

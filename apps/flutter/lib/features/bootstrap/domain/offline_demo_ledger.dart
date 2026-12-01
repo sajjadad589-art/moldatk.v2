@@ -390,8 +390,7 @@ class OfflineDemoLedger {
     _rows[index] = s.copyWith(amperes: amperes);
   }
 
-  int get totalDiscount =>
-      _rows.fold(0, (sum, s) => sum + s.discount);
+  int get totalDiscount => _rows.fold(0, (sum, s) => sum + s.discount);
 
   int previewDiscount(int id, int halfAmps) {
     final s = subscriber(id);

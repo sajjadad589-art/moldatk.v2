@@ -224,12 +224,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     if (!mounted || result == null) return;
     try {
       setState(() {
-        _ledger.add(
-          result.$1,
-          result.$2,
-          cabinId: result.$3,
-          tier: result.$4,
-        );
+        _ledger.add(result.$1, result.$2, cabinId: result.$3, tier: result.$4);
         _query = '';
         _search.clear();
         _payment = DemoPaymentFilter.all;
@@ -672,8 +667,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
           title: const Text('الإعفاء'),
           subtitle: Text(s.exempted ? 'معفى' : 'غير معفى'),
           trailing: TextButton(
-            onPressed:
-                _ledger.canChangeAmperes(s) && s.discountHalfAmperes == 0
+            onPressed: _ledger.canChangeAmperes(s) && s.discountHalfAmperes == 0
                 ? () => _toggleExemption(s)
                 : null,
             child: Text(s.exempted ? 'إلغاء الإعفاء' : 'إعفاء'),
