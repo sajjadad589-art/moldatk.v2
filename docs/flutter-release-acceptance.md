@@ -108,3 +108,9 @@ User explicitly selected existing molidatk (adluynhkikoodjljoxeu). Metadata-only
 User approved preserving the current visual design during functional development, with a dedicated branding pass before commercial release. Shared application theme and core owner dashboard/navigation/monitor colors are now centralized in `apps/flutter/lib/app/moldatk_theme.dart`. This is a visual-only refactor: existing palette, navigation, financial logic and storage remain unchanged. Login-specific styling, launcher assets, typography and native SUNMI receipt rendering still require a separate branding pass. No automatic theme change or production deployment is enabled.
 
 Verified baseline `751f6d256861b5b558d615fe3852d7bfd2fe9b29`: runs 46744969926, 46744969970 and 46744970082 succeeded. New theme refactor verification pending. Hosted writable staging, full production offline finance, physical SUNMI acceptance and signed release remain open.
+
+## Verified Android engineering baseline — 2026-12-01
+
+- Commit `78ed99277f8bb6456a8a9c35063ed8cb831adf02`: [verification run 46747745464](https://github.com/sajjadad589-art/moldatk.v2/actions/runs/46747745464) passed 11 synthetic Python acceptance tests, formatting, clean analysis, 255 Flutter tests, Android debug package verification, ARM64 packaging and emulator launch. Offline package run 46747745115 and live read-only build 46747745470 also passed.
+- Added a cashbox reset regression for interruption after archiving but before clearing the pending slot; a conflicting reset timestamp must not release the pending request, and an archived command must not be staged again. Existing archive size is bounded before decoding. New verification pending.
+- No hosted financial acceptance, physical printer acceptance, offline production financial capture or signed commercial release has been established.

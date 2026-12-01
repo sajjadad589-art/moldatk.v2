@@ -60,6 +60,33 @@ void main() {
     );
   });
 
+  test('interrupted reset archive preserves the original event', () async {
+    final disk = recovery.PendingDeleteFailureStorage();
+    final config = storage.config('abcdefghijklmnopqrst');
+    final first = PendingCashboxResetStore(config, disk);
+    final original = command();
+    await first.stage(fixture.owner, original);
+    await expectLater(
+      first.resolve(fixture.owner, original, receipt(original)),
+      throwsStateError,
+    );
+    expect(disk.values.length, 2);
+    final reopened = PendingCashboxResetStore(config, disk);
+    expect((await reopened.load(fixture.owner))?.payload, original.payload);
+    await expectLater(
+      reopened.resolve(fixture.owner, original, {
+        ...receipt(original),
+        'reset_at': '2026-11-30T00:00:00Z',
+      }),
+      throwsStateError,
+    );
+    expect(await reopened.load(fixture.owner), isNotNull);
+    await reopened.resolve(fixture.owner, original, receipt(original));
+    expect(await reopened.load(fixture.owner), isNull);
+    expect(disk.values.keys.single, contains('.receipt.'));
+    await expectLater(reopened.stage(fixture.owner, original), throwsStateError);
+  });
+
   test('lost reset reply retains the exact request until confirmed', () async {
     final controller = SessionController(recovery.RecoveryGateway());
     addTearDown(controller.dispose);

@@ -86,6 +86,9 @@ class PendingCashboxResetStore {
     }
     final old = await _storage.read(archiveKey);
     if (old != null) {
+      if (old.length > 16384) {
+        throw const FormatException('Reset archive too large');
+      }
       final value = jsonDecode(old);
       if (value is! Map || jsonEncode(value['command']) != encoded) {
         throw StateError('Reset archive mismatch');
