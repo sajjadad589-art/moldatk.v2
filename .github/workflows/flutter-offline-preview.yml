@@ -4,6 +4,7 @@ on:
     branches: ['flutter/m01-foundation']
     paths:
       - '.github/workflows/flutter-offline-preview.yml'
+      - 'apps/flutter/test/offline_demo_owner_flow_test.dart'
   workflow_dispatch:
 permissions:
   contents: read

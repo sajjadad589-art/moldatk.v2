@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:moldatk_flutter/features/auth/presentation/legacy_owner_dashboard.dart';
 import 'package:moldatk_flutter/features/bootstrap/domain/offline_demo_ledger.dart';
 import 'package:moldatk_flutter/features/bootstrap/presentation/offline_demo_receipt.dart';
 import 'package:moldatk_flutter/features/bootstrap/presentation/offline_demo_screen.dart';
@@ -11,6 +12,16 @@ Widget demoApp(Future<OfflineDemoLedger> Function() open) => MaterialApp(
   localizationsDelegates: GlobalMaterialLocalizations.delegates,
   home: OfflineDemoScreen(openLedger: open),
 );
+
+void expectInitialDashboard(WidgetTester tester) {
+  final finder = find.byType(LegacyOwnerDashboard);
+  expect(finder, findsOneWidget);
+  final dashboard = tester.widget<LegacyOwnerDashboard>(finder);
+  expect(dashboard.report?.paidCount, 84);
+  expect(dashboard.report?.unpaidCount, 36);
+  expect(dashboard.balance, 4200000);
+  expect(find.text('حالة تسديد المشتركين'), findsOneWidget);
+}
 
 void main() {
   testWidgets('owner can collect, inspect receipt and reverse offline', (
@@ -23,8 +34,8 @@ void main() {
     final ledger = OfflineDemoLedger();
     await tester.pumpWidget(demoApp(() async => ledger));
     await tester.pumpAndSettle();
-    expect(find.text('84'), findsOneWidget);
-    expect(find.text('36'), findsOneWidget);
+    await tester.pump();
+    expectInitialDashboard(tester);
 
     await tester.tap(find.text('المشتركون'));
     await tester.pumpAndSettle();
@@ -38,6 +49,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField), '15000');
     await tester.pumpAndSettle();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('تأكيد التسديد التجريبي'));
     await tester.pumpAndSettle();
     expect(ledger.subscriber(85).paid, 15000);
@@ -49,7 +62,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(OfflineDemoReceipt.warning), findsOneWidget);
     expect(find.text('DEMO-1'), findsOneWidget);
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(BackButton).hitTestable());
     await tester.pumpAndSettle();
 
     final reverse = find.text('إلغاء التسديد');
@@ -81,7 +94,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(attempts, 2);
     expect(find.text('تعذر فتح بيانات التجربة المحلية.'), findsNothing);
-    expect(find.text('84'), findsOneWidget);
+    await tester.pump();
+    expectInitialDashboard(tester);
     expect(tester.takeException(), isNull);
   });
 }
