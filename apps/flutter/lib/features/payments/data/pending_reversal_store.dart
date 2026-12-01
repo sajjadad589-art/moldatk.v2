@@ -50,6 +50,11 @@ class PendingReversalStore {
         if (await _read(account) != null) {
           throw StateError('Recover previous reversal first');
         }
+        final archiveKey =
+            '${_key(account)}.receipt.${command.payload['requestId']}';
+        if (await _storage.read(archiveKey) != null) {
+          throw StateError('Reversal already archived');
+        }
         final encoded = jsonEncode(command.toRecoveryJson());
         PaymentReversalCommand.restore(jsonDecode(encoded), account: account);
         if (encoded.length > 140000) {

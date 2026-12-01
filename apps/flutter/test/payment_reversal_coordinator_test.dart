@@ -80,6 +80,25 @@ void main() {
     },
   );
 
+  test('archived reversal cannot be dispatched again', () async {
+    final original = command();
+    var calls = 0;
+    final coordinator = PaymentReversalCoordinator(controller, store, (
+      _,
+      request,
+    ) async {
+      calls++;
+      return response(request);
+    });
+    expect(await coordinator.reverse(original), isTrue);
+    expect(await store.load(fixture.owner), isNull);
+    await expectLater(coordinator.reverse(original), throwsStateError);
+    expect(calls, 1);
+    await controller.revalidate();
+    await expectLater(coordinator.retryPending(), throwsStateError);
+    expect(calls, 1);
+  });
+
   test('invalid reversal receipt retains encrypted command', () async {
     final value = command();
     final coordinator = PaymentReversalCoordinator(

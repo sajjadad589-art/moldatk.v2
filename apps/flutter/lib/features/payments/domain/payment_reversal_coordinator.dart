@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../../auth/domain/operator_account.dart';
 import '../../auth/domain/session_controller.dart';
 import '../data/pending_reversal_store.dart';
@@ -47,6 +49,12 @@ class PaymentReversalCoordinator {
   Future<bool> _send(PaymentReversalCommand command) async {
     final reply = await _session.writeAuthorized((account) async {
       command.assertAccount(account);
+      final pending = await _store.load(account);
+      if (pending == null ||
+          jsonEncode(pending.toRecoveryJson()) !=
+              jsonEncode(command.toRecoveryJson())) {
+        throw StateError('Pending reversal changed before dispatch');
+      }
       final response = await _dispatch(account, command);
       command.verifyReceipt(response);
       return response;
