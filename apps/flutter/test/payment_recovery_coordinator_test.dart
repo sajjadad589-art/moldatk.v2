@@ -121,49 +121,52 @@ void main() {
     expect(await failing.load(payment.owner), isNotNull);
   });
 
-  test('interrupted cleanup recovers the original archived receipt', () async {
-    final disk = PendingDeleteFailureStorage();
-    final config = storage.config('abcdefghijklmnopqrst');
-    final first = PendingPaymentStore(config, disk);
-    await first.stageNew(payment.owner, original);
-    await expectLater(
-      first.resolve(payment.owner, payment.response(original)),
-      throwsStateError,
-    );
-    expect(await first.load(payment.owner), isNotNull);
-    expect(disk.values.length, 2);
+  test(
+    'interrupted cleanup recovers the original archived receipt',
+    () async {
+      final disk = PendingDeleteFailureStorage();
+      final config = storage.config('abcdefghijklmnopqrst');
+      final first = PendingPaymentStore(config, disk);
+      await first.stageNew(payment.owner, original);
+      await expectLater(
+        first.resolve(payment.owner, payment.response(original)),
+        throwsStateError,
+      );
+      expect(await first.load(payment.owner), isNotNull);
+      expect(disk.values.length, 2);
 
-    final reopened = PendingPaymentStore(config, disk);
-    var lookups = 0;
-    final recovery = PaymentRecoveryCoordinator(
-      controller,
-      reopened,
-      (_, command) async {
-        lookups++;
-        expect(command.payload, original.payload);
-        return {
-          'state': 'committed',
-          'requestId': command.payload['requestId'],
-          'receipt': payment.response(command),
-        };
-      },
-    );
-    final result = await recovery.recover();
-    expect(result.state, PaymentRecoveryState.committed);
-    expect(lookups, 1);
-    expect(await reopened.load(payment.owner), isNull);
-    expect(disk.values.keys.single, contains('.receipt.'));
-    await expectLater(
-      reopened.stage(payment.owner, original),
-      throwsStateError,
-    );
-    await expectLater(
-      reopened.stageNew(payment.owner, original),
-      throwsStateError,
-    );
-    expect((await recovery.recover()).state, PaymentRecoveryState.noPending);
-    expect(lookups, 1);
-  });
+      final reopened = PendingPaymentStore(config, disk);
+      var lookups = 0;
+      final recovery = PaymentRecoveryCoordinator(
+        controller,
+        reopened,
+        (_, command) async {
+          lookups++;
+          expect(command.payload, original.payload);
+          return {
+            'state': 'committed',
+            'requestId': command.payload['requestId'],
+            'receipt': payment.response(command),
+          };
+        },
+      );
+      final result = await recovery.recover();
+      expect(result.state, PaymentRecoveryState.committed);
+      expect(lookups, 1);
+      expect(await reopened.load(payment.owner), isNull);
+      expect(disk.values.keys.single, contains('.receipt.'));
+      await expectLater(
+        reopened.stage(payment.owner, original),
+        throwsStateError,
+      );
+      await expectLater(
+        reopened.stageNew(payment.owner, original),
+        throwsStateError,
+      );
+      expect((await recovery.recover()).state, PaymentRecoveryState.noPending);
+      expect(lookups, 1);
+    },
+  );
 
   test('logout during lookup cannot clear pending request', () async {
     final recovery = PaymentRecoveryCoordinator(controller, store, (

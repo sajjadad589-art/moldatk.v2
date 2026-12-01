@@ -13,10 +13,11 @@ class _SunmiDiagnosticPanelState extends State<SunmiDiagnosticPanel> {
   final _printer = const SunmiPrinterDiscovery();
   bool _busy = false;
   bool _available = false;
+  bool _paperCheckRequired = false;
   String _message = 'افحص اتصال الطابعة المدمجة أولاً.';
 
   Future<void> _check() async {
-    if (_busy) return;
+    if (_busy || _paperCheckRequired) return;
     setState(() => _busy = true);
     final available = await _printer.isAvailable();
     if (!mounted) return;
@@ -30,7 +31,7 @@ class _SunmiDiagnosticPanelState extends State<SunmiDiagnosticPanel> {
   }
 
   Future<void> _print({bool sample = false, bool lump = false}) async {
-    if (_busy || !_available) return;
+    if (_busy || !_available || _paperCheckRequired) return;
     setState(() => _busy = true);
     final result = await (lump
         ? _printer.printSampleLumpReceipt()
@@ -42,6 +43,9 @@ class _SunmiDiagnosticPanelState extends State<SunmiDiagnosticPanel> {
       _busy = false;
       // Require another explicit availability check for another test.
       _available = false;
+      _paperCheckRequired =
+          result == SunmiDiagnosticResult.submitted ||
+          result == SunmiDiagnosticResult.unknown;
       _message = switch (result) {
         SunmiDiagnosticResult.submitted =>
           'أُرسل الاختبار للطابعة. تحقق من الورقة فعلياً.',
@@ -64,9 +68,17 @@ class _SunmiDiagnosticPanelState extends State<SunmiDiagnosticPanel> {
             const Text('فحص طابعة SUNMI'),
             Text(_message),
             OutlinedButton(
-              onPressed: _busy ? null : _check,
+              onPressed: _busy || _paperCheckRequired ? null : _check,
               child: const Text('فحص الاتصال'),
             ),
+            if (_paperCheckRequired)
+              OutlinedButton(
+                onPressed: () => setState(() {
+                  _paperCheckRequired = false;
+                  _message = 'تمت مراجعة الورقة. افحص الاتصال قبل إعادة الاختبار.';
+                }),
+                child: const Text('راجعت الورقة فعلياً'),
+              ),
             FilledButton(
               onPressed: _busy || !_available ? null : () => _print(),
               child: const Text('طباعة ورقة اختبار'),
