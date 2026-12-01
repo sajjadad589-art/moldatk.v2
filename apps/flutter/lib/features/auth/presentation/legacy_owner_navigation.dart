@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/moldatk_theme.dart';
+
 enum LegacyOwnerTab { home, subscribers, add, settings, generator }
 
 /// Legacy tab order. Null actions remain disabled until their real workflow
@@ -25,10 +27,10 @@ class LegacyOwnerNavigation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final active = dark ? const Color(0xFFF2B544) : const Color(0xFF0B1F3B);
+    final active = dark ? MoldatkTheme.gold : MoldatkTheme.navy;
     final inactive = dark ? Colors.white60 : Colors.blueGrey;
     return Material(
-      color: dark ? const Color(0xFF0C1427) : Colors.white,
+      color: dark ? MoldatkTheme.darkNavigation : Colors.white,
       elevation: 6,
       child: SafeArea(
         top: false,
@@ -58,8 +60,8 @@ class LegacyOwnerNavigation extends StatelessWidget {
                   heightFactor: 1,
                   child: IconButton.filled(
                     style: IconButton.styleFrom(
-                      backgroundColor: const Color(0xFF0B1F3B),
-                      foregroundColor: const Color(0xFFF2B544),
+                      backgroundColor: MoldatkTheme.navy,
+                      foregroundColor: MoldatkTheme.gold,
                       minimumSize: const Size(46, 46),
                     ),
                     onPressed: onAdd,

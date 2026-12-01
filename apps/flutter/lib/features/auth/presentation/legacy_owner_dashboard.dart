@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/moldatk_theme.dart';
 import '../../reports/domain/monthly_report.dart';
 
 /// Shared native presentation. Missing values are never displayed as zero.
@@ -29,10 +30,10 @@ class LegacyOwnerDashboard extends StatelessWidget {
   final VoidCallback? onPaidSubscribers;
   final VoidCallback? onOutstandingSubscribers;
 
-  static const navy = Color(0xFF0B1F3B);
-  static const gold = Color(0xFFF2B544);
-  static const green = Color(0xFF10B981);
-  static const red = Color(0xFFF43F5E);
+  static const navy = MoldatkTheme.navy;
+  static const gold = MoldatkTheme.gold;
+  static const green = MoldatkTheme.green;
+  static const red = MoldatkTheme.red;
 
   static String number(int? value) {
     if (value == null) return '—';
@@ -161,7 +162,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
           detail: 'الرصيد المؤكد بعد آخر تصفير',
           value: money(balance),
           icon: Icons.account_balance_wallet_outlined,
-          colors: const [Color(0xFF059669), Color(0xFF0F172A)],
+          colors: MoldatkTheme.cashGradient,
           onTap: onCashbox,
         ),
         const SizedBox(height: 10),
@@ -170,7 +171,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
           detail: 'بدون الديون السابقة',
           value: money(data?.charges),
           icon: Icons.monetization_on_outlined,
-          colors: const [navy, Color(0xFF142A45)],
+          colors: MoldatkTheme.monthlyGradient,
         ),
       ],
     );
@@ -332,7 +333,7 @@ class _BalanceTile extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(icon, color: const Color(0xFFF2B544), size: 29),
+            Icon(icon, color: MoldatkTheme.gold, size: 29),
             const SizedBox(width: 10),
             Expanded(
               child: Column(

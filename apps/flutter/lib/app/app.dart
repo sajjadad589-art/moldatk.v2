@@ -9,6 +9,8 @@ import '../features/auth/presentation/live_readonly_screen.dart';
 import '../features/bootstrap/presentation/bootstrap_screen.dart';
 import '../features/bootstrap/presentation/offline_demo_screen.dart';
 
+import 'moldatk_theme.dart';
+
 class MoldatkApp extends ConsumerWidget {
   const MoldatkApp({super.key});
 
@@ -20,33 +22,8 @@ class MoldatkApp extends ConsumerWidget {
       locale: const Locale('ar'),
       supportedLocales: const [Locale('ar')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF7F9FC),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF0B1F3B),
-          foregroundColor: Colors.white,
-        ),
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B1F3B)),
-        inputDecorationTheme: const InputDecorationTheme(
-          border: OutlineInputBorder(),
-        ),
-      ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFF081521),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF0B1F3B),
-          foregroundColor: Colors.white,
-        ),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF0B1F3B),
-          brightness: Brightness.dark,
-        ),
-        inputDecorationTheme: const InputDecorationTheme(
-          border: OutlineInputBorder(),
-        ),
-      ),
+      theme: MoldatkTheme.build(Brightness.light),
+      darkTheme: MoldatkTheme.build(Brightness.dark),
       themeMode: ThemeMode.system,
       home: _home(ref.watch(appConfigProvider).environment),
     );

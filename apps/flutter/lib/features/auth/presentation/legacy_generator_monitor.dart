@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/moldatk_theme.dart';
+
 /// Matches the legacy monitor, which has no connected telemetry or controls.
 class LegacyGeneratorMonitor extends StatelessWidget {
   const LegacyGeneratorMonitor({super.key});
@@ -15,8 +17,8 @@ class LegacyGeneratorMonitor extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final surface = dark ? const Color(0xFF111C38) : Colors.white;
-    final amber = dark ? const Color(0xFFF2B544) : const Color(0xFF996100);
+    final surface = dark ? MoldatkTheme.darkMonitorSurface : Colors.white;
+    final amber = dark ? MoldatkTheme.gold : MoldatkTheme.lightMonitorAccent;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
