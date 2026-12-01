@@ -8,32 +8,31 @@ SubscriberDraftContext options({
   int epoch = 1,
   String actor = 'owner',
   int load = 0,
-}) =>
-    SubscriberDraftContext(
-      currentMonth: '2026-11',
-      syncEpoch: epoch,
-      actorId: actor,
-      generatorId: 'g',
-      hasPricing: true,
-      canAdd: true,
-      canApplyFree: false,
-      tiers: const [],
-      lines: [
-        SubscriberLineOption(
-          'new',
-          'New line',
-          metadata: LineMetadata(
-            zone: '',
-            technician: '',
-            capacity: 100,
-            load: load,
-            subscribers: 0,
-            updatedAt: '2026-11-29T00:00:00Z',
-          ),
-        ),
-      ],
-      history: const [],
-    );
+}) => SubscriberDraftContext(
+  currentMonth: '2026-11',
+  syncEpoch: epoch,
+  actorId: actor,
+  generatorId: 'g',
+  hasPricing: true,
+  canAdd: true,
+  canApplyFree: false,
+  tiers: const [],
+  lines: [
+    SubscriberLineOption(
+      'new',
+      'New line',
+      metadata: LineMetadata(
+        zone: '',
+        technician: '',
+        capacity: 100,
+        load: load,
+        subscribers: 0,
+        updatedAt: '2026-11-29T00:00:00Z',
+      ),
+    ),
+  ],
+  history: const [],
+);
 
 void main() {
   test('move includes no financial fields and verifies scoped receipt', () {

@@ -114,3 +114,9 @@ Verified baseline `751f6d256861b5b558d615fe3852d7bfd2fe9b29`: runs 46744969926, 
 - Commit `78ed99277f8bb6456a8a9c35063ed8cb831adf02`: [verification run 46747745464](https://github.com/sajjadad589-art/moldatk.v2/actions/runs/46747745464) passed 11 synthetic Python acceptance tests, formatting, clean analysis, 255 Flutter tests, Android debug package verification, ARM64 packaging and emulator launch. Offline package run 46747745115 and live read-only build 46747745470 also passed.
 - Added a cashbox reset regression for interruption after archiving but before clearing the pending slot; a conflicting reset timestamp must not release the pending request, and an archived command must not be staged again. Existing archive size is bounded before decoding. New verification pending.
 - No hosted financial acceptance, physical printer acceptance, offline production financial capture or signed commercial release has been established.
+
+## Collector parity review — 2026-12-02
+
+The legacy `src/CollectorApp.tsx` includes collector totals, tariff, line/search/payment filters, add/edit, collection and receipt printing. Native staging currently exposes only server-authorized subscriber reads and loaded-page search/line filtering. Owner-only navigation is no longer presented to collectors, and the collector home identifies its actual read-only scope. No owner-only financial endpoint was relaxed. Collector-specific authenticated billing, assigned-line enforcement on the server, allowed mutations, receipt verification and printer acceptance remain launch gates; the existing staging isolation script must be run against actual synthetic fixtures. Legacy local totals are not a trusted financial source.
+
+Run 46753283161 passed 262 Flutter tests, but failed committed formatting; the exact formatter patch for subscriber_line_command_test.dart is included. Full validation of the new commit remains pending.

@@ -1864,7 +1864,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         : LegacyOwnerTab.home;
     return Scaffold(
       appBar: AppBar(title: const Text('مولدتك')),
-      bottomNavigationBar: showNavigation
+      bottomNavigationBar: showNavigation && owner
           ? LegacyOwnerNavigation(
               selected: selected,
               onHome: ready ? () => _returnHome() : null,
@@ -2148,6 +2148,25 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   Widget _operationsHome(OperatorAccount account) {
     final owner = account.role == OperatorRole.owner;
     final ready = !_session.busy && !_paymentBusy;
+    if (!owner) {
+      return OperationsDashboard(
+        sections: [
+          OperationSection(
+            title: 'واجهة الجابي — قراءة فقط',
+            actions: [
+              OperationAction(
+                label: 'المشتركون',
+                description: 'عرض وبحث في السجلات المصرح بها',
+                icon: Icons.people_outline,
+                onPressed: ready
+                    ? () => setState(() => _showSubscribers = true)
+                    : null,
+              ),
+            ],
+          ),
+        ],
+      );
+    }
     return OperationsDashboard(
       sections: [
         OperationSection(
