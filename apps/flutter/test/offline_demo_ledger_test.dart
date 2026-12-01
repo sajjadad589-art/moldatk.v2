@@ -286,4 +286,34 @@ void main() {
     expect(restored.newInvoiceRates['commercial'], 18000);
     expect(restored.cashBalance, 4200000);
   });
+
+  test('next-month preview carries debt without issuing invoices', () {
+    final ledger = OfflineDemoLedger();
+    ledger.setNewInvoiceRate(12000);
+    ledger.setDiscount(85, 3);
+    ledger.setExemption(86, true);
+    ledger.setTierRate('commercial', 15000);
+    ledger.add('Shop', 3, tier: 'commercial');
+    ledger.collect(121, 5000);
+    final before = ledger.journal;
+    final cash = ledger.cashBalance;
+    final p = ledger.previewNextMonth();
+    expect(p.month, '2026-12');
+    expect(p.invoices, 121);
+    expect(p.exempted, 1);
+    expect(p.charges, 7167000);
+    expect(p.discounts, 18000);
+    expect(p.carried, 1775000);
+    expect(p.outstanding, 8942000);
+    expect(ledger.journal, before);
+    expect(ledger.cashBalance, cash);
+    expect(ledger.subscriber(1).charge, 50000);
+  });
+
+  test('next-month preview rejects fractional dinar discounts', () {
+    final ledger = OfflineDemoLedger();
+    ledger.setDiscount(85, 1);
+    ledger.setNewInvoiceRate(10001);
+    expect(ledger.previewNextMonth, throwsFormatException);
+  });
 }

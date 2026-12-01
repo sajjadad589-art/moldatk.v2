@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../../auth/domain/operator_account.dart';
 import '../../payments/domain/payment_plan.dart';
 import '../../reports/domain/monthly_report.dart';
+import '../../settings/domain/month_activation_command.dart';
 
 enum DemoPaymentFilter { all, paid, partial, unpaid, outstanding, free }
 
@@ -392,6 +393,42 @@ class OfflineDemoLedger {
 
   int get totalDiscount => _rows.fold(0, (sum, s) => sum + s.discount);
 
+  DemoMonthPreview previewNextMonth() {
+    final prices = newInvoiceRates;
+    var charges = 0;
+    var discounts = 0;
+    var free = 0;
+    for (final s in _rows) {
+      if (s.exempted) {
+        free++;
+        continue;
+      }
+      final price = prices[s.tier];
+      if (price == null) {
+        throw const FormatException('Missing next-month tariff');
+      }
+      final numerator = price * s.discountHalfAmperes;
+      if (numerator.isOdd) {
+        throw const FormatException('Fractional next-month discount');
+      }
+      final discount = numerator ~/ 2;
+      final charge = price * s.amperes - discount;
+      if (charge <= 0) {
+        throw const FormatException('Zero charge requires review');
+      }
+      charges += charge;
+      discounts += discount;
+    }
+    return DemoMonthPreview(
+      month: MonthPreviewRequest.nextMonth(month),
+      invoices: _rows.length,
+      exempted: free,
+      charges: charges,
+      discounts: discounts,
+      carried: report.outstanding,
+    );
+  }
+
   int previewDiscount(int id, int halfAmps) {
     final s = subscriber(id);
     final numerator = halfAmps * s.invoiceRate;
@@ -589,4 +626,24 @@ class DemoCabin {
   final int id;
   final String name;
   final int capacity;
+}
+
+class DemoMonthPreview {
+  const DemoMonthPreview({
+    required this.month,
+    required this.invoices,
+    required this.exempted,
+    required this.charges,
+    required this.discounts,
+    required this.carried,
+  });
+
+  final String month;
+  final int invoices;
+  final int exempted;
+  final int charges;
+  final int discounts;
+  final int carried;
+
+  int get outstanding => charges + carried;
 }

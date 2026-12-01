@@ -183,6 +183,43 @@ class OfflineDemoSettings extends StatelessWidget {
     }
   }
 
+  Future<void> _previewNextMonth(BuildContext context) async {
+    try {
+      final p = ledger.previewNextMonth();
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('معاينة الشهر ${p.month}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('عدد الفواتير: ${p.invoices}'),
+                Text('المعفون: ${p.exempted}'),
+                _moneyRow('استحقاق الشهر الجديد', p.charges),
+                _moneyRow('خصومات الشهر الجديد', p.discounts),
+                _moneyRow('الدين المرحل', p.carried),
+                _moneyRow('إجمالي الدين المتوقع', p.outstanding),
+                const Text('معاينة فقط، لا يتم إصدار فواتير أو قبض مبالغ.'),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('إغلاق'),
+            ),
+          ],
+        ),
+      );
+    } on FormatException {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('راجع أسعار الشهر والخصومات.')),
+      );
+    }
+  }
+
   Future<void> _resetCashbox(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -295,6 +332,14 @@ class OfflineDemoSettings extends StatelessWidget {
                 );
               }
             },
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.calendar_month_outlined),
+            title: const Text('معاينة الشهر الجديد'),
+            subtitle: const Text('الفواتير والديون المتوقعة دون اعتماد'),
+            onTap: () => _previewNextMonth(context),
           ),
         ),
         Card(
