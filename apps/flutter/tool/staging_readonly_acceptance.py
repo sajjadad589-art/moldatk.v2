@@ -13,6 +13,7 @@ import urllib.request
 from datetime import datetime
 
 PRODUCTION = "adluynhkikoodjljoxeu"
+UUID_PATTERN = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 
 
 class Rejected(Exception):
@@ -131,11 +132,13 @@ def collector_config(env, cases):
     require(all(values), "Complete synthetic collector fixtures required")
     ident, secret, allowed, denied, allowed_line, denied_line = values
     for value in (allowed, denied, allowed_line, denied_line):
-        require(re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", value),
+        require(re.fullmatch(UUID_PATTERN, value),
                 "Invalid collector fixture UUID")
     require(allowed != denied and allowed_line != denied_line,
             "Distinct subscriber and line fixtures required")
-    require(ident not in (cases[0][0], cases[1][0]), "Distinct collector required")
+    require(ident.strip().casefold() not in
+            (cases[0][0].strip().casefold(), cases[1][0].strip().casefold()),
+            "Distinct collector required")
     return values
 
 
@@ -151,7 +154,8 @@ def verify_collector(client, cases, owner_tokens, values):
         ], "Collector fixture row or line mismatch")
     token, account = login(client, ident, secret)
     require(account.get("role") == "collector" and account.get("generatorId") == gen
-            and account.get("userId") not in (owner_tokens[0][1], owner_tokens[1][1]),
+            and all(account.get("userId") != prior[1] and token != prior[0]
+                    for prior in owner_tokens),
             "Collector identity or tenant mismatch")
     access(client, token, gen, True)
     status, rows = client.call(subscriber_query(gen, allowed, include_line=True), token)
@@ -170,15 +174,21 @@ def verify(client, env):
                   for name in ("IDENTIFIER", "SECRET", "GENERATOR", "SUBSCRIBER")]
         require(all(values), "Synthetic owner credentials and row IDs required")
         ident, secret, gen, sub = values
-        require(re.fullmatch(r"[0-9a-fA-F-]{36}", gen), "Invalid generator ID")
+        require(re.fullmatch(UUID_PATTERN, gen), "Invalid generator ID")
+        require(re.fullmatch(UUID_PATTERN, sub), "Invalid subscriber ID")
         cases.append((ident, secret, gen, sub))
     require(cases[0][2] != cases[1][2], "Two distinct synthetic tenants required")
+    require(cases[0][3] != cases[1][3], "Two distinct synthetic subscribers required")
+    require(cases[0][0].strip().casefold() != cases[1][0].strip().casefold(),
+            "Two distinct owner credentials required")
     collector = collector_config(env, cases)
     owner_tokens = []
     for index, (ident, secret, gen, sub) in enumerate(cases):
         token, account = login(client, ident, secret)
         require(account.get("role") == "generator_admin"
                 and account.get("generatorId") == gen, "Owner scope mismatch")
+        require(all(account["userId"] != prior[1] and token != prior[0]
+                    for prior in owner_tokens), "Owner identity or token reused")
         owner_tokens.append((token, account["userId"]))
         access(client, token, gen, True)
         status, rows = client.call(subscriber_query(gen, sub), token)

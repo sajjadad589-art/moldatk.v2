@@ -6,11 +6,15 @@ def sample_env():
     env = {"STAGING_PROJECT_REF": "abcdefghijklmnopqrst",
            "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_fixture",
            "MOLDATK_SYNTHETIC_ONLY": "yes"}
-    for label, gen in (("A", "11111111-1111-4111-8111-111111111111"),
-                       ("B", "22222222-2222-4222-8222-222222222222")):
+    for label, gen, sub in (
+        ("A", "11111111-1111-4111-8111-111111111111",
+         "77777777-7777-4777-8777-777777777777"),
+        ("B", "22222222-2222-4222-8222-222222222222",
+         "88888888-8888-4888-8888-888888888888"),
+    ):
         env.update({"MOLDATK_TEST_" + label + "_" + k: v for k, v in {
             "IDENTIFIER": label, "SECRET": "fixture", "GENERATOR": gen,
-            "SUBSCRIBER": label,
+            "SUBSCRIBER": sub,
         }.items()})
     return env
 
@@ -39,7 +43,8 @@ class Fixture:
         for label in ("A", "B"):
             gen = self.env["MOLDATK_TEST_" + label + "_GENERATOR"]
             if gen in path and (token == label or self.leak):
-                return 200, [{"id": label, "generator_id": gen}]
+                return 200, [{"id": self.env["MOLDATK_TEST_" + label + "_SUBSCRIBER"],
+                              "generator_id": gen}]
         return 200, []
 
 
@@ -83,6 +88,21 @@ class CollectorFixture(Fixture):
         return super().call(path, token, body)
 
 
+class ReusedIdentityFixture(Fixture):
+    def call(self, path, token=None, body=None):
+        status, result = super().call(path, token, body)
+        if path == "/functions/v1/moldatk-auth" and body["identifier"] == "B":
+            result["account"]["userId"] = "A"
+        if path == "/auth/v1/user" and token == "B":
+            result["id"] = "A"
+        return status, result
+
+
+class NeverCallFixture:
+    def call(self, *args, **kwargs):
+        raise AssertionError("Invalid fixtures must be rejected before network access")
+
+
 class Tests(unittest.TestCase):
     def test_production_blocked(self):
         env = sample_env()
@@ -102,6 +122,24 @@ class Tests(unittest.TestCase):
 
     def test_owners_isolated(self):
         verify(Fixture(), sample_env())
+
+    def test_invalid_fixture_rejected_before_network(self):
+        for key, value in (
+            ("MOLDATK_TEST_A_GENERATOR", "-" * 36),
+            ("MOLDATK_TEST_A_SUBSCRIBER", "not-a-uuid"),
+            ("MOLDATK_TEST_B_IDENTIFIER", " a "),
+            ("MOLDATK_TEST_B_SUBSCRIBER",
+             "77777777-7777-4777-8777-777777777777"),
+        ):
+            with self.subTest(key=key):
+                env = sample_env()
+                env[key] = value
+                with self.assertRaises(Rejected):
+                    verify(NeverCallFixture(), env)
+
+    def test_reused_identity_is_failure(self):
+        with self.assertRaises(Rejected):
+            verify(ReusedIdentityFixture(), sample_env())
 
     def test_leak_is_failure(self):
         with self.assertRaises(Rejected):
