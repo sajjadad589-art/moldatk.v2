@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:moldatk_flutter/features/bootstrap/domain/offline_demo_ledger.dart';
+import 'package:moldatk_flutter/features/bootstrap/presentation/offline_demo_screen.dart';
 import 'package:moldatk_flutter/main.dart' as app;
 
 void main() {
@@ -60,5 +63,41 @@ void main() {
     expect(find.text('84'), findsOneWidget);
     expect(find.text('36'), findsOneWidget);
     expect(find.text('القاصة'), findsOneWidget);
+  });
+
+  testWidgets('monthly and annual reports are accessed from iOS settings', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: OfflineDemoScreen(openLedger: () async => OfflineDemoLedger()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('التقارير الشهرية'), findsNothing);
+    expect(find.text('التقارير السنوية'), findsNothing);
+
+    await tester.tap(find.text('الإعدادات').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('التقارير الشهرية').hitTestable(), findsOneWidget);
+    final annual = find.text('التقارير السنوية');
+    await tester.scrollUntilVisible(
+      annual,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(annual.hitTestable(), findsOneWidget);
+    await tester.tap(annual);
+    await tester.pumpAndSettle();
+    final invoiceTotal = find.text('إجمالي الاستحقاق');
+    await tester.scrollUntilVisible(
+      invoiceTotal,
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(invoiceTotal.hitTestable(), findsOneWidget);
   });
 }

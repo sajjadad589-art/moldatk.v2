@@ -1,11 +1,13 @@
 name: Flutter iOS simulator verification
 on:
   push:
-    branches: ['flutter/m01-foundation']
+    branches: ['flutter/m01-foundation', 'codex/moldatk4-*']
     paths:
       - '.github/workflows/flutter-ios-simulator.yml'
       - 'apps/flutter/tool/bootstrap_ios.py'
       - 'apps/flutter/integration_test/ios_smoke_test.dart'
+      - 'apps/flutter/lib/**'
+      - 'apps/flutter/pubspec.yaml'
   workflow_dispatch:
 permissions:
   contents: read

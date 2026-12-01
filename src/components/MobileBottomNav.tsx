@@ -2,10 +2,9 @@ import React from 'react';
 import {
   LayoutDashboard,
   Users,
-  FolderKanban,
+  Settings,
   Fuel,
   Plus,
-  CalendarRange,
 } from 'lucide-react';
 import { formatNumberArabic } from '../utils/formatters';
 
@@ -30,18 +29,18 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
       icon: Users,
       badge: totalSubscribersCount > 0 ? formatNumberArabic(totalSubscribersCount) : null,
     },
-    { id: 'reports', label: 'التقارير', icon: CalendarRange },
-    { id: 'settings', label: 'المزيد', icon: FolderKanban },
+    { id: 'settings', label: 'الإعدادات', icon: Settings },
     { id: 'monitor', label: 'المولد', icon: Fuel },
   ];
 
   const renderTab = (tab: typeof tabs[number]) => {
     const Icon = tab.icon;
-    const isActive = activeTab === tab.id;
+    const isActive = activeTab === tab.id || (tab.id === 'settings' && activeTab === 'reports');
     return (
       <button
         key={tab.id}
         id={`mobile-tab-${tab.id}`}
+        aria-current={isActive ? 'page' : undefined}
         onClick={() => onTabChange(tab.id)}
         className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1 rounded-xl transition-all cursor-pointer ${
           isActive

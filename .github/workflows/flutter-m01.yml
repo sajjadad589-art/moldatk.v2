@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - 'flutter/m01-foundation'
+      - 'codex/moldatk4-*'
     paths:
       - 'apps/flutter/**'
       - '.github/workflows/flutter-m01.yml'

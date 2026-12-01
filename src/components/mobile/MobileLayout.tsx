@@ -1,5 +1,6 @@
 import { useCashboxBalance } from '../../lib/useCashboxBalance';
 import React from 'react';
+import { ChevronRight } from 'lucide-react';
 import { MobileHeader } from './MobileHeader';
 import { MobileDashboard } from './MobileDashboard';
 import { MobileSubscribers } from './MobileSubscribers';
@@ -54,6 +55,10 @@ interface MobileLayoutProps {
   auditLogs?: AuditLogEntry[];
   walletResetTimestamp?: string;
   onClearWalletLogs?: () => void;
+  reportResetMarkers?: Array<{ year: number; resetAt: string }>;
+  onResetReportYear?: (year: number) => void;
+  isOwner?: boolean;
+  onSecureReset?: (password: string) => Promise<SecureResetResult>;
 }
 
 export const MobileLayout: React.FC<MobileLayoutProps> = ({
@@ -146,11 +151,25 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
         )}
 
         {activeTab === 'reports' && (
-          <MobileMonthlyReports
-            subscribers={subscribers}
-            currency={generatorSpecs.currency || 'د.ع'}
-            monthlyTariffs={monthlyTariffs}
-          />
+          <>
+            <div className="px-3.5 pt-3.5">
+              <button
+                type="button"
+                onClick={() => onTabChange('settings')}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-2 text-xs font-bold text-slate-700 dark:text-slate-200"
+              >
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                الإعدادات
+              </button>
+            </div>
+            <MobileMonthlyReports
+              subscribers={subscribers}
+              currency={generatorSpecs.currency || 'د.ع'}
+              monthlyTariffs={monthlyTariffs}
+              reportResetMarkers={reportResetMarkers}
+              onResetYear={isOwner ? onResetReportYear : undefined}
+            />
+          </>
         )}
 
         {activeTab === 'wallet' && (
@@ -188,6 +207,7 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
             folders={folders}
             onOpenPricingModal={onOpenPricingModal}
             onOpenFolderModal={onOpenFolderModal}
+            onOpenReports={() => onTabChange('reports')}
             onExportData={onExportData}
             onResetData={onResetData}
             subscriptionInfo={subscriptionInfo}

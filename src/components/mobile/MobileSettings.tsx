@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Download,
   ChevronLeft,
+  CalendarRange,
   Sliders,
   Sparkles,
   Users,
@@ -26,6 +27,7 @@ import {
 } from '../../types';
 import { SubscriptionInfoButton, SubscriptionInfo } from '../SubscriptionStatusUI';
 import { supabase } from '../../lib/supabase';
+import type { SecureResetResult } from '../SecureSystemReset';
 
 interface MobileSettingsProps {
   viewMode: DeviceViewMode;
@@ -38,10 +40,13 @@ interface MobileSettingsProps {
   folders: SettingsFolderItem[];
   onOpenPricingModal: () => void;
   onOpenFolderModal: (folderKey: string) => void;
+  onOpenReports: () => void;
   onExportData: () => void;
   onResetData: () => void;
   subscriptionInfo?: SubscriptionInfo | null;
   subscriptionLoading?: boolean;
+  isOwner?: boolean;
+  onSecureReset?: (password: string) => Promise<SecureResetResult>;
 }
 
 type AdminAdSlide = {
@@ -61,6 +66,7 @@ export const MobileSettings: React.FC<MobileSettingsProps> = ({
   folders,
   onOpenPricingModal,
   onOpenFolderModal,
+  onOpenReports,
   onExportData,
   onResetData,
   subscriptionInfo = null,
@@ -189,6 +195,19 @@ export const MobileSettings: React.FC<MobileSettingsProps> = ({
         </div>
 
         <div className="space-y-2 pt-1">
+          <button
+            type="button"
+            onClick={onOpenReports}
+            className="flex w-full items-center justify-between rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs transition-colors hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/60 dark:hover:bg-slate-800/80"
+          >
+            <span className="flex min-w-0 items-center gap-2.5">
+              <span className="rounded-lg bg-slate-100 p-1.5 dark:bg-slate-800">
+                <CalendarRange className="h-5 w-5 text-blue-500" aria-hidden="true" />
+              </span>
+              <span className="font-bold text-slate-800 dark:text-slate-200">التقارير</span>
+            </span>
+            <ChevronLeft className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+          </button>
           {folders.map((f) => (
             <div key={f.id} onClick={() => f.folderKey === 'pricing' ? onOpenPricingModal() : onOpenFolderModal(f.folderKey)} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800 text-xs cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800/80 transition-colors">
               <div className="flex items-center gap-2.5 min-w-0">
