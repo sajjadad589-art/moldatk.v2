@@ -455,7 +455,11 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     title: Text(s.name),
     subtitle: Text(
       '${s.amperes} أمبير — ${_ledger.cabin(s.cabinId).name}\n'
-      '${_paymentLabel(s.remaining == 0 ? DemoPaymentFilter.paid : s.paid == 0 ? DemoPaymentFilter.unpaid : DemoPaymentFilter.partial)}',
+      '${_paymentLabel(s.remaining == 0
+          ? DemoPaymentFilter.paid
+          : s.paid == 0
+          ? DemoPaymentFilter.unpaid
+          : DemoPaymentFilter.partial)}',
     ),
     isThreeLine: true,
     trailing: Text(LegacyOwnerDashboard.money(s.remaining)),
@@ -493,7 +497,10 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
               onSelected: (value) => setState(() => _payment = value),
               itemBuilder: (_) => [
                 for (final value in DemoPaymentFilter.values)
-                  PopupMenuItem(value: value, child: Text(_paymentLabel(value))),
+                  PopupMenuItem(
+                    value: value,
+                    child: Text(_paymentLabel(value)),
+                  ),
               ],
               child: Chip(
                 avatar: const Icon(Icons.filter_list),

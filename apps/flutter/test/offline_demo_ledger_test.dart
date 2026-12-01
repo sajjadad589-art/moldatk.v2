@@ -184,11 +184,14 @@ void main() {
       85,
     );
     expect(
-      ledger.searchSubscribers(
-        query: '٨٥',
-        payment: DemoPaymentFilter.partial,
-        cabinId: 1,
-      ).single.id,
+      ledger
+          .searchSubscribers(
+            query: '٨٥',
+            payment: DemoPaymentFilter.partial,
+            cabinId: 1,
+          )
+          .single
+          .id,
       85,
     );
     expect(ledger.searchSubscribers(query: '۸۵').single.id, 85);

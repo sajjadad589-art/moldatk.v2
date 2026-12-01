@@ -159,10 +159,7 @@ void main() {
     await tester.enterText(find.byType(TextField), '٨٥');
     await tester.pumpAndSettle();
     expect(find.text('النتائج: 1'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('offline-subscriber-85')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('offline-subscriber-85')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
