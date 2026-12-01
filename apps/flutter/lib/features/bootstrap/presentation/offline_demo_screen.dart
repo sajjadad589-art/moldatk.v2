@@ -141,8 +141,9 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     var name = '';
     var amps = '';
     var cabinId = _ledger.cabins.first.id;
+    var tier = 'normal';
     final form = GlobalKey<FormState>();
-    final result = await showDialog<(String, int, int)>(
+    final result = await showDialog<(String, int, int, String)>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('إضافة مشترك تجريبي'),
@@ -179,7 +180,22 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                   ],
                   onChanged: (v) => cabinId = v ?? cabinId,
                 ),
-                Text('سعر الفاتورة الجديدة: ${_ledger.newInvoiceRate} د.ع'),
+                DropdownButtonFormField<String>(
+                  initialValue: tier,
+                  decoration: const InputDecoration(labelText: 'نوع الاشتراك'),
+                  items: [
+                    for (final entry in _ledger.newInvoiceRates.entries)
+                      DropdownMenuItem(
+                        value: entry.key,
+                        child: Text(
+                          '${OfflineDemoLedger.tierLabels[entry.key]} — '
+                          '${entry.value} د.ع',
+                        ),
+                      ),
+                  ],
+                  onChanged: (v) => tier = v ?? tier,
+                ),
+                const Text('يمكن ضبط أسعار الأنواع من الإعدادات.'),
               ],
             ),
           ),
@@ -196,6 +212,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                   name,
                   parseTariffAmount(amps)!,
                   cabinId,
+                  tier,
                 ));
               }
             },
@@ -207,7 +224,12 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     if (!mounted || result == null) return;
     try {
       setState(() {
-        _ledger.add(result.$1, result.$2, cabinId: result.$3);
+        _ledger.add(
+          result.$1,
+          result.$2,
+          cabinId: result.$3,
+          tier: result.$4,
+        );
         _query = '';
         _search.clear();
         _payment = DemoPaymentFilter.all;
@@ -628,6 +650,13 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                 : null,
             child: const Text('تعديل'),
           ),
+        ),
+        ListTile(
+          title: const Text('نوع الاشتراك'),
+          subtitle: Text(
+            s.exempted ? 'مجاني' : OfflineDemoLedger.tierLabels[s.tier]!,
+          ),
+          trailing: Text(LegacyOwnerDashboard.money(s.invoiceRate)),
         ),
         ListTile(
           title: const Text('الخصم'),

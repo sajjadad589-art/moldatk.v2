@@ -264,4 +264,26 @@ void main() {
     expect(restored.subscriber(86).charge, 50000);
     expect(restored.report.freeCount, 0);
   });
+
+  test('tier tariffs require configuration and preserve issued invoices', () {
+    final ledger = OfflineDemoLedger();
+    expect(
+      () => ledger.add('Shop', 3, tier: 'commercial'),
+      throwsFormatException,
+    );
+    ledger.setTierRate('commercial', 15000);
+    ledger.add('Shop', 3, tier: 'commercial');
+    ledger.setTierRate('commercial', 18000);
+    ledger.add('Shop 2', 3, tier: 'commercial');
+    ledger.setTierRate('golden', 20000);
+    ledger.add('Gold', 2, tier: 'golden');
+    final restored = OfflineDemoLedger.restore(ledger.journal);
+    expect(restored.subscriber(121).tier, 'commercial');
+    expect(restored.subscriber(121).charge, 45000);
+    expect(restored.subscriber(122).charge, 54000);
+    expect(restored.subscriber(123).charge, 40000);
+    expect(restored.subscriber(1).charge, 50000);
+    expect(restored.newInvoiceRates['commercial'], 18000);
+    expect(restored.cashBalance, 4200000);
+  });
 }

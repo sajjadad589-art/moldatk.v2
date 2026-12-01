@@ -71,6 +71,8 @@ class OfflineDemoLedger {
       switch (event['op']) {
         case 'rate':
           ledger.setNewInvoiceRate(number('value'));
+        case 'tierRate':
+          ledger.setTierRate(string('tier'), number('value'));
         case 'cabin':
           ledger.saveCabin(
             id: event['id'] == null ? null : number('id'),
@@ -82,7 +84,12 @@ class OfflineDemoLedger {
         case 'reset':
           ledger.resetCashbox();
         case 'add':
-          ledger.add(string('name'), number('amps'), cabinId: number('cabin'));
+          ledger.add(
+            string('name'),
+            number('amps'),
+            cabinId: number('cabin'),
+            tier: event.containsKey('tier') ? string('tier') : 'normal',
+          );
         case 'rename':
           ledger.rename(number('id'), string('name'));
         case 'profile':
@@ -116,6 +123,28 @@ class OfflineDemoLedger {
   ];
   final _withdrawals = <int>[];
   int _newInvoiceRate = rate;
+  final _tierRates = <String, int>{};
+
+  static const tierLabels = {
+    'normal': 'نهاري',
+    'commercial': 'محلات',
+    'golden': 'ذهبي',
+  };
+
+  Map<String, int> get newInvoiceRates =>
+      Map.unmodifiable({'normal': _newInvoiceRate, ..._tierRates});
+
+  void setTierRate(String tier, int value) {
+    if (!tierLabels.containsKey(tier) || value < 1 || value > 1000000) {
+      throw const FormatException('Invalid demo tier rate');
+    }
+    if (tier == 'normal') {
+      setNewInvoiceRate(value);
+      return;
+    }
+    _record({'op': 'tierRate', 'tier': tier, 'value': value});
+    _tierRates[tier] = value;
+  }
   int _lastResetReceiptId = 0;
 
   int get newInvoiceRate => _newInvoiceRate;
@@ -270,10 +299,17 @@ class OfflineDemoLedger {
     ],
   );
 
-  void add(String name, int amperes, {int cabinId = 1}) {
+  void add(
+    String name,
+    int amperes, {
+    int cabinId = 1,
+    String tier = 'normal',
+  }) {
     final trimmed = name.trim();
+    final price = newInvoiceRates[tier];
     if (trimmed.isEmpty ||
         trimmed.length > 100 ||
+        price == null ||
         amperes < 1 ||
         amperes > 100 ||
         _rows.length >= 1000 ||
@@ -281,7 +317,13 @@ class OfflineDemoLedger {
         cabinLoad(cabinId) + amperes > cabin(cabinId).capacity) {
       throw const FormatException('Invalid demo subscriber');
     }
-    _record({'op': 'add', 'name': trimmed, 'amps': amperes, 'cabin': cabinId});
+    _record({
+      'op': 'add',
+      'name': trimmed,
+      'amps': amperes,
+      'cabin': cabinId,
+      if (tier != 'normal') 'tier': tier,
+    });
     _rows.add(
       DemoSubscriber(
         id: _rows.length + 1,
@@ -289,7 +331,8 @@ class OfflineDemoLedger {
         amperes: amperes,
         paid: 0,
         cabinId: cabinId,
-        invoiceRate: _newInvoiceRate,
+        invoiceRate: price,
+        tier: tier,
       ),
     );
   }
@@ -449,6 +492,7 @@ class DemoSubscriber {
     this.phone = '',
     this.discountHalfAmperes = 0,
     this.exempted = false,
+    this.tier = 'normal',
     this.cabinId = 1,
     this.invoiceRate = OfflineDemoLedger.rate,
   });
@@ -460,6 +504,7 @@ class DemoSubscriber {
   final String phone;
   final int discountHalfAmperes;
   final bool exempted;
+  final String tier;
 
   final int cabinId;
   final int invoiceRate;
@@ -480,6 +525,7 @@ class DemoSubscriber {
     phone: phone ?? this.phone,
     discountHalfAmperes: discountHalfAmperes ?? this.discountHalfAmperes,
     exempted: exempted ?? this.exempted,
+    tier: tier,
     cabinId: cabinId ?? this.cabinId,
     invoiceRate: invoiceRate,
   );

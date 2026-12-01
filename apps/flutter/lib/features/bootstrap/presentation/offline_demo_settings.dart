@@ -134,6 +134,55 @@ class OfflineDemoSettings extends StatelessWidget {
     }
   }
 
+  Future<void> _editTier(BuildContext context, String tier) async {
+    var input = ledger.newInvoiceRates[tier]?.toString() ?? '';
+    final form = GlobalKey<FormState>();
+    final value = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('تسعيرة ${OfflineDemoLedger.tierLabels[tier]}'),
+        content: Form(
+          key: form,
+          child: TextFormField(
+            initialValue: input,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'سعر الأمبير'),
+            onChanged: (v) => input = v,
+            validator: (_) {
+              final n = parseTariffAmount(input);
+              return n == null || n < 1 || n > 1000000
+                  ? 'أدخل سعراً صحيحاً'
+                  : null;
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) {
+                Navigator.pop(context, parseTariffAmount(input));
+              }
+            },
+            child: const Text('حفظ للفواتير الجديدة'),
+          ),
+        ],
+      ),
+    );
+    if (!context.mounted || value == null) return;
+    try {
+      ledger.setTierRate(tier, value);
+      onChanged();
+    } on FormatException {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر حفظ التسعيرة التجريبية.')),
+      );
+    }
+  }
+
   Future<void> _resetCashbox(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -246,6 +295,33 @@ class OfflineDemoSettings extends StatelessWidget {
                 );
               }
             },
+          ),
+        ),
+        Card(
+          child: ExpansionTile(
+            leading: const Icon(Icons.category_outlined),
+            title: const Text('أنواع الاشتراكات'),
+            children: [
+              for (final tier in ['commercial', 'golden'])
+                ListTile(
+                  title: Text(OfflineDemoLedger.tierLabels[tier]!),
+                  subtitle: Text(
+                    ledger.newInvoiceRates[tier] == null
+                        ? 'غير محدد'
+                        : LegacyOwnerDashboard.money(ledger.newInvoiceRates[tier]),
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'ضبط التسعيرة',
+                    onPressed: () => _editTier(context, tier),
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
+                ),
+              const ListTile(
+                title: Text('مجاني'),
+                subtitle: Text('من خلال الإعفاء التجريبي للمشترك'),
+              ),
+              const Text('التسعيرات الجديدة لا تعدل الفواتير السابقة.'),
+            ],
           ),
         ),
         Card(
