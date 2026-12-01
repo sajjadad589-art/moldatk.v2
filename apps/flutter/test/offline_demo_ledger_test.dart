@@ -163,4 +163,40 @@ void main() {
     expect(receipt.reversed, isTrue);
     expect(restored.savedOperations, 6);
   });
+
+  test('search combines payment, cabin and Arabic digit filters', () {
+    final ledger = OfflineDemoLedger();
+    ledger.collect(85, 15000);
+    expect(
+      ledger.searchSubscribers(payment: DemoPaymentFilter.paid).length,
+      84,
+    );
+    expect(
+      ledger.searchSubscribers(payment: DemoPaymentFilter.outstanding).length,
+      36,
+    );
+    expect(
+      ledger.searchSubscribers(payment: DemoPaymentFilter.unpaid).length,
+      35,
+    );
+    expect(
+      ledger.searchSubscribers(payment: DemoPaymentFilter.partial).single.id,
+      85,
+    );
+    expect(
+      ledger.searchSubscribers(
+        query: '٨٥',
+        payment: DemoPaymentFilter.partial,
+        cabinId: 1,
+      ).single.id,
+      85,
+    );
+    expect(ledger.searchSubscribers(query: '۸۵').single.id, 85);
+    expect(ledger.searchSubscribers(query: '٨٥', cabinId: 2), isEmpty);
+    ledger.collect(85, 35000);
+    expect(
+      ledger.searchSubscribers(payment: DemoPaymentFilter.partial),
+      isEmpty,
+    );
+  });
 }

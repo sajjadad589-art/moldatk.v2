@@ -144,4 +144,25 @@ void main() {
     expectInitialDashboard(tester);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('dashboard opens the matching payment list', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(430, 960);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final ledger = OfflineDemoLedger();
+    await tester.pumpWidget(demoApp(() async => ledger));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('غير المسددين').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('النتائج: 36'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '٨٥');
+    await tester.pumpAndSettle();
+    expect(find.text('النتائج: 1'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('offline-subscriber-85')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

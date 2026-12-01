@@ -97,6 +97,8 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
   OfflineDemoLedger get _ledger => widget.ledger;
   var _tab = LegacyOwnerTab.home;
   var _query = '';
+  var _payment = DemoPaymentFilter.all;
+  int? _cabinFilter;
   int? _selectedId;
   final _search = TextEditingController();
 
@@ -110,6 +112,23 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     _selectedId = null;
     _tab = tab;
   });
+
+  void _openFiltered(DemoPaymentFilter payment) => setState(() {
+    _selectedId = null;
+    _query = '';
+    _search.clear();
+    _payment = payment;
+    _cabinFilter = null;
+    _tab = LegacyOwnerTab.subscribers;
+  });
+
+  static String _paymentLabel(DemoPaymentFilter payment) => switch (payment) {
+    DemoPaymentFilter.all => 'كل الحالات',
+    DemoPaymentFilter.paid => 'مسدد بالكامل',
+    DemoPaymentFilter.partial => 'مسدد جزئياً',
+    DemoPaymentFilter.unpaid => 'غير مسدد',
+    DemoPaymentFilter.outstanding => 'عليه دين',
+  };
 
   void _notice(String message) {
     ScaffoldMessenger.of(
@@ -190,6 +209,8 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
         _ledger.add(result.$1, result.$2, cabinId: result.$3);
         _query = '';
         _search.clear();
+        _payment = DemoPaymentFilter.all;
+        _cabinFilter = null;
         _selectedId = null;
         _tab = LegacyOwnerTab.subscribers;
       });
@@ -432,7 +453,11 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
       onPressed: () => setState(() => _selectedId = s.id),
     ),
     title: Text(s.name),
-    subtitle: Text('${s.amperes} أمبير'),
+    subtitle: Text(
+      '${s.amperes} أمبير — ${_ledger.cabin(s.cabinId).name}\n'
+      '${_paymentLabel(s.remaining == 0 ? DemoPaymentFilter.paid : s.paid == 0 ? DemoPaymentFilter.unpaid : DemoPaymentFilter.partial)}',
+    ),
+    isThreeLine: true,
     trailing: Text(LegacyOwnerDashboard.money(s.remaining)),
     onTap: () => setState(() => _selectedId = s.id),
   );
@@ -440,9 +465,11 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
   Widget _subscribers() {
     final id = _selectedId;
     if (id != null) return _subscriberDetail(_ledger.subscriber(id));
-    final rows = _ledger.subscribers
-        .where((s) => s.name.contains(_query) || s.id.toString() == _query)
-        .toList();
+    final rows = _ledger.searchSubscribers(
+      query: _query,
+      payment: _payment,
+      cabinId: _cabinFilter,
+    );
     return Column(
       children: [
         Padding(
@@ -455,6 +482,48 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
             ),
             onChanged: (v) => setState(() => _query = v.trim()),
           ),
+        ),
+        Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            PopupMenuButton<DemoPaymentFilter>(
+              tooltip: 'تصفية حسب التسديد',
+              initialValue: _payment,
+              onSelected: (value) => setState(() => _payment = value),
+              itemBuilder: (_) => [
+                for (final value in DemoPaymentFilter.values)
+                  PopupMenuItem(value: value, child: Text(_paymentLabel(value))),
+              ],
+              child: Chip(
+                avatar: const Icon(Icons.filter_list),
+                label: Text(_paymentLabel(_payment)),
+              ),
+            ),
+            PopupMenuButton<int>(
+              tooltip: 'تصفية حسب الكابينة',
+              initialValue: _cabinFilter ?? 0,
+              onSelected: (value) =>
+                  setState(() => _cabinFilter = value == 0 ? null : value),
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 0, child: Text('كل الكابينات')),
+                for (final c in _ledger.cabins)
+                  PopupMenuItem(value: c.id, child: Text(c.name)),
+              ],
+              child: Chip(
+                avatar: const Icon(Icons.electrical_services_outlined),
+                label: Text(
+                  _cabinFilter == null
+                      ? 'كل الكابينات'
+                      : _ledger.cabin(_cabinFilter!).name,
+                ),
+              ),
+            ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Text('النتائج: ${rows.length}'),
         ),
         Expanded(
           child: rows.isEmpty
@@ -503,6 +572,10 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                     report: report,
                     balance: _ledger.cashBalance,
                     onSubscribers: () => _select(LegacyOwnerTab.subscribers),
+                    onPaidSubscribers: () =>
+                        _openFiltered(DemoPaymentFilter.paid),
+                    onOutstandingSubscribers: () =>
+                        _openFiltered(DemoPaymentFilter.outstanding),
                     onRefresh: () => setState(() {}),
                     onCashbox: () => _select(LegacyOwnerTab.settings),
                     onAdd: _add,

@@ -12,6 +12,8 @@ class LegacyOwnerDashboard extends StatelessWidget {
     required this.onCashbox,
     required this.onAdd,
     required this.onPricing,
+    this.onPaidSubscribers,
+    this.onOutstandingSubscribers,
     super.key,
   });
 
@@ -22,6 +24,8 @@ class LegacyOwnerDashboard extends StatelessWidget {
   final VoidCallback? onCashbox;
   final VoidCallback? onAdd;
   final VoidCallback? onPricing;
+  final VoidCallback? onPaidSubscribers;
+  final VoidCallback? onOutstandingSubscribers;
 
   static const navy = Color(0xFF0B1F3B);
   static const gold = Color(0xFFF2B544);
@@ -101,7 +105,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
                 amountLabel: 'المبلغ المسدد للشهر',
                 color: green,
                 icon: Icons.check_circle_outline,
-                onTap: onSubscribers,
+                onTap: onPaidSubscribers ?? onSubscribers,
               ),
             ),
             const SizedBox(width: 8),
@@ -114,7 +118,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
                 amountLabel: 'المبلغ غير المسدد',
                 color: red,
                 icon: Icons.error_outline,
-                onTap: onSubscribers,
+                onTap: onOutstandingSubscribers ?? onSubscribers,
               ),
             ),
           ],

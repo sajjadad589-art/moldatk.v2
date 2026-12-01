@@ -4,6 +4,8 @@ import '../../auth/domain/operator_account.dart';
 import '../../payments/domain/payment_plan.dart';
 import '../../reports/domain/monthly_report.dart';
 
+enum DemoPaymentFilter { all, paid, partial, unpaid, outstanding }
+
 /// Synthetic data; no network, credentials or production records.
 class OfflineDemoLedger {
   static const month = '2026-11';
@@ -197,6 +199,36 @@ class OfflineDemoLedger {
   }
 
   List<DemoSubscriber> get subscribers => List.unmodifiable(_rows);
+
+  List<DemoSubscriber> searchSubscribers({
+    String query = '',
+    DemoPaymentFilter payment = DemoPaymentFilter.all,
+    int? cabinId,
+  }) {
+    String normalize(String value) => String.fromCharCodes(
+      value.trim().toLowerCase().runes.map((digit) {
+        if (digit >= 0x0660 && digit <= 0x0669) return digit - 0x0660 + 48;
+        if (digit >= 0x06f0 && digit <= 0x06f9) return digit - 0x06f0 + 48;
+        return digit;
+      }),
+    );
+    final term = normalize(query);
+    return List.unmodifiable(
+      _rows.where((s) {
+        if (cabinId != null && s.cabinId != cabinId) return false;
+        if (!normalize(s.name).contains(term) && s.id.toString() != term) {
+          return false;
+        }
+        return switch (payment) {
+          DemoPaymentFilter.all => true,
+          DemoPaymentFilter.paid => s.remaining == 0,
+          DemoPaymentFilter.partial => s.paid > 0 && s.remaining > 0,
+          DemoPaymentFilter.unpaid => s.paid == 0,
+          DemoPaymentFilter.outstanding => s.remaining > 0,
+        };
+      }),
+    );
+  }
 
   MonthlyReport get report => MonthlyReport.aggregate(
     account: OperatorAccount.fromJson({
