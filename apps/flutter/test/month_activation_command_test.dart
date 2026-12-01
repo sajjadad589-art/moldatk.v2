@@ -80,6 +80,35 @@ void main() {
       throwsFormatException,
     );
   });
+  test('interrupted month archive cannot create duplicate invoices', () async {
+    final disk = recovery.PendingDeleteFailureStorage();
+    final config = storage.config('abcdefghijklmnopqrst');
+    final first = PendingMonthActivationStore(config, disk);
+    final original = command();
+    await first.stage(fixture.owner, original);
+    await expectLater(
+      first.resolve(fixture.owner, original, receipt(original)),
+      throwsStateError,
+    );
+    expect(disk.values.length, 2);
+    final reopened = PendingMonthActivationStore(config, disk);
+    await expectLater(
+      reopened.resolve(fixture.owner, original, {
+        ...receipt(original),
+        'activatedAt': '2026-12-02T00:00:00Z',
+      }),
+      throwsStateError,
+    );
+    expect((await reopened.load(fixture.owner))?.payload, original.payload);
+    await reopened.resolve(fixture.owner, original, receipt(original));
+    expect(await reopened.load(fixture.owner), isNull);
+    expect(disk.values.keys.single, contains('.receipt.'));
+    await expectLater(
+      reopened.stage(fixture.owner, original),
+      throwsStateError,
+    );
+  });
+
   test('lost response preserves exact month request', () async {
     final controller = SessionController(recovery.RecoveryGateway());
     addTearDown(controller.dispose);

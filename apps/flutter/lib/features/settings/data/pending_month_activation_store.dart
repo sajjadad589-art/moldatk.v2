@@ -89,6 +89,9 @@ class PendingMonthActivationStore {
     }
     final old = await _storage.read(archiveKey);
     if (old != null) {
+      if (old.length > 80000) {
+        throw const FormatException('Month activation archive too large');
+      }
       final value = jsonDecode(old);
       if (value is! Map || jsonEncode(value['command']) != encoded) {
         throw StateError('Month activation archive mismatch');

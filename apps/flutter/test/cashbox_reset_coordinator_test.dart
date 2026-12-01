@@ -84,7 +84,10 @@ void main() {
     await reopened.resolve(fixture.owner, original, receipt(original));
     expect(await reopened.load(fixture.owner), isNull);
     expect(disk.values.keys.single, contains('.receipt.'));
-    await expectLater(reopened.stage(fixture.owner, original), throwsStateError);
+    await expectLater(
+      reopened.stage(fixture.owner, original),
+      throwsStateError,
+    );
   });
 
   test('lost reset reply retains the exact request until confirmed', () async {
