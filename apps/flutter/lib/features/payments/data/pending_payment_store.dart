@@ -118,6 +118,11 @@ class PendingPaymentStore {
           }
           return;
         }
+        final archiveKey =
+            '${_key(account)}.receipt.${command.payload['requestId']}';
+        if (await _storage.read(archiveKey) != null) {
+          throw StateError('Payment already archived');
+        }
         await _saveNew(account, command);
       });
 
