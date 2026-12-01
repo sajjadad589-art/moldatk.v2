@@ -133,10 +133,8 @@ class OfflineDemoLedger {
     remaining: s.remaining,
   );
 
-  List<PayableInvoice> invoicesFor(int id) => List.unmodifiable([
-    ...?_history[id],
-    _currentInvoice(subscriber(id)),
-  ]);
+  List<PayableInvoice> invoicesFor(int id) =>
+      List.unmodifiable([...?_history[id], _currentInvoice(subscriber(id))]);
 
   int previousDebt(int id) =>
       (_history[id] ?? []).fold(0, (sum, i) => sum + i.remaining);
@@ -188,8 +186,10 @@ class OfflineDemoLedger {
   List<int> get withdrawals => List.unmodifiable(_withdrawals);
   int get withdrawn => _withdrawals.fold(0, (sum, amount) => sum + amount);
   int get cashBalance =>
-      _rows.fold(0, (int sum, s) => sum + s.paid) +
-      _history.values.expand((items) => items).fold(0, (int sum, i) => sum + i.paid) -
+      _rows.fold<int>(0, (sum, s) => sum + s.paid) +
+      _history.values
+          .expand((items) => items)
+          .fold<int>(0, (sum, i) => sum + i.paid) -
       withdrawn;
 
   int cabinLoad(int id) =>

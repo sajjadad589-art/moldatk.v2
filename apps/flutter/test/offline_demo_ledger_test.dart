@@ -344,25 +344,25 @@ void main() {
     expect(restored.invoicesFor(85).first.total, 50000);
   });
 
-  test('activation rejects stale preview and preserves historical reversal', () {
-    final ledger = OfflineDemoLedger();
-    final p = ledger.previewNextMonth();
-    final expected = ledger.savedOperations;
-    ledger.collect(85, 10000);
-    expect(
-      () => ledger.activateNextMonth(p.month, expectedOperations: expected),
-      throwsFormatException,
-    );
-    ledger.activateNextMonth(p.month);
-    expect(ledger.previousDebt(85), 40000);
-    ledger.reverse(1);
-    expect(ledger.previousDebt(85), 50000);
-    expect(ledger.cashBalance, 4200000);
-    expect(
-      () => ledger.activateNextMonth(p.month),
-      throwsFormatException,
-    );
-    expect(() => ledger.setExemption(86, true), throwsFormatException);
-    expect(ledger.invoicesFor(85).length, 2);
-  });
+  test(
+    'activation rejects stale preview and preserves historical reversal',
+    () {
+      final ledger = OfflineDemoLedger();
+      final p = ledger.previewNextMonth();
+      final expected = ledger.savedOperations;
+      ledger.collect(85, 10000);
+      expect(
+        () => ledger.activateNextMonth(p.month, expectedOperations: expected),
+        throwsFormatException,
+      );
+      ledger.activateNextMonth(p.month);
+      expect(ledger.previousDebt(85), 40000);
+      ledger.reverse(1);
+      expect(ledger.previousDebt(85), 50000);
+      expect(ledger.cashBalance, 4200000);
+      expect(() => ledger.activateNextMonth(p.month), throwsFormatException);
+      expect(() => ledger.setExemption(86, true), throwsFormatException);
+      expect(ledger.invoicesFor(85).length, 2);
+    },
+  );
 }

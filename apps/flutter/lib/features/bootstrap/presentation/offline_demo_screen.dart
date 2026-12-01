@@ -668,8 +668,10 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
           title: const Text('الإعفاء'),
           subtitle: Text(s.exempted ? 'معفى' : 'غير معفى'),
           trailing: TextButton(
-            onPressed: _ledger.canChangeAmperes(s) && s.discountHalfAmperes == 0
-                && _ledger.previousDebt(s.id) == 0
+            onPressed:
+                _ledger.canChangeAmperes(s) &&
+                    s.discountHalfAmperes == 0 &&
+                    _ledger.previousDebt(s.id) == 0
                 ? () => _toggleExemption(s)
                 : null,
             child: Text(s.exempted ? 'إلغاء الإعفاء' : 'إعفاء'),
@@ -686,7 +688,9 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
         ),
         ListTile(
           title: const Text('الدين السابق'),
-          trailing: Text(LegacyOwnerDashboard.money(_ledger.previousDebt(s.id))),
+          trailing: Text(
+            LegacyOwnerDashboard.money(_ledger.previousDebt(s.id)),
+          ),
         ),
         ListTile(
           title: const Text('إجمالي المتبقي'),
@@ -702,7 +706,9 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
             for (final i in _ledger.invoicesFor(s.id).reversed)
               ListTile(
                 title: Text(i.month),
-                subtitle: Text('الفاتورة: ${LegacyOwnerDashboard.money(i.total)}'),
+                subtitle: Text(
+                  'الفاتورة: ${LegacyOwnerDashboard.money(i.total)}',
+                ),
                 trailing: Text(LegacyOwnerDashboard.money(i.remaining)),
               ),
           ],
