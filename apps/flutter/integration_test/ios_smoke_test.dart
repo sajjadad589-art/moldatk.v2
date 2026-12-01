@@ -83,21 +83,21 @@ void main() {
     await tester.tap(find.text('الإعدادات').hitTestable());
     await tester.pumpAndSettle();
     expect(find.text('التقارير الشهرية').hitTestable(), findsOneWidget);
-    final annual = find.text('التقارير السنوية');
+    final annual = find.text('التقارير السنوية').hitTestable();
     await tester.scrollUntilVisible(
       annual,
       150,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(annual.hitTestable(), findsOneWidget);
+    expect(annual, findsOneWidget);
     await tester.tap(annual);
     await tester.pumpAndSettle();
-    final invoiceTotal = find.text('إجمالي الاستحقاق');
+    final invoiceTotal = find.text('إجمالي الاستحقاق').hitTestable();
     await tester.scrollUntilVisible(
       invoiceTotal,
       150,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(invoiceTotal.hitTestable(), findsOneWidget);
+    expect(invoiceTotal, findsOneWidget);
   });
 }
