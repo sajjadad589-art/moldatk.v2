@@ -20,14 +20,30 @@ class OfflineDemoStore {
 
   Future<OfflineDemoLedger> open() async {
     await directory.create(recursive: true);
-    if (!await _journal.exists()) {
-      return OfflineDemoLedger(persist: _write);
+    final source = _readCurrent();
+    var expected = source;
+    void persist(String next) {
+      // Refuse to replace changes made by another open demo session.
+      // This guards sequential writers in the app, not multi-process locking.
+      if (_readCurrent() != expected) {
+        throw const FormatException('Demo journal changed; reopen the app');
+      }
+      _write(next);
+      expected = next;
     }
-    if (await _journal.length() > OfflineDemoLedger.maxJournalBytes) {
+
+    if (source == null) {
+      return OfflineDemoLedger(persist: persist);
+    }
+    return OfflineDemoLedger.restore(source, persist: persist);
+  }
+
+  String? _readCurrent() {
+    if (!_journal.existsSync()) return null;
+    if (_journal.lengthSync() > OfflineDemoLedger.maxJournalBytes) {
       throw const FormatException('Demo journal exceeds size limit');
     }
-    final source = await _journal.readAsString();
-    return OfflineDemoLedger.restore(source, persist: _write);
+    return _journal.readAsStringSync();
   }
 
   // Small bounded demo journal. Flush a replacement before atomic rename.
