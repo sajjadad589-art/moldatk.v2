@@ -95,4 +95,46 @@ void main() {
       isNull,
     );
   });
+
+  test('concurrent cache instances cannot overwrite a newer snapshot', () async {
+    await save();
+    final otherCache = EncryptedSubscriberCache(
+      db,
+      storage.config('abcdefghijklmnopqrst'),
+      SecretKey(List.filled(32, 7)),
+    );
+
+    Future<bool> attempt(EncryptedSubscriberCache target, int epoch) async {
+      try {
+        await target.replace(
+          account: owner,
+          epoch: epoch,
+          capturedAt: time,
+          subscribers: [subscriber],
+        );
+        return true;
+      } on StateError {
+        return false;
+      }
+    }
+
+    final results = await Future.wait([
+      attempt(cache, 3),
+      attempt(otherCache, 2),
+    ]);
+    expect(results.any((success) => success), isTrue);
+    if (results.first) {
+      expect(
+        await cache.read(account: owner, expectedEpoch: 3, now: time),
+        isNotNull,
+      );
+    } else {
+      expect(
+        await cache.read(account: owner, expectedEpoch: 2, now: time),
+        isNotNull,
+      );
+      expect(await attempt(cache, 3), isTrue);
+    }
+    await expectLater(save(epoch: 2), throwsStateError);
+  });
 }

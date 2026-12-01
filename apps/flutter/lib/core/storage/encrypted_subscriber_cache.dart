@@ -104,17 +104,31 @@ class EncryptedSubscriberCache {
     return result;
   }
 
-  Future<CachedSubscriberSnapshot?> _read(
-    OperatorAccount account,
-    String scope,
-  ) async {
+  String? _envelope(String scope) {
     final rows = _db.select(
       'SELECT envelope FROM subscriber_snapshot WHERE scope = ?',
       [scope],
     );
     if (rows.isEmpty) return null;
     final raw = rows.single['envelope'];
-    if (raw is! String || raw.length > maxBytes * 2) {
+    if (raw is! String) {
+      throw const FormatException('Invalid cache envelope');
+    }
+    return raw;
+  }
+
+  Future<CachedSubscriberSnapshot?> _read(
+    OperatorAccount account,
+    String scope,
+  ) => _decode(account, scope, _envelope(scope));
+
+  Future<CachedSubscriberSnapshot?> _decode(
+    OperatorAccount account,
+    String scope,
+    String? raw,
+  ) async {
+    if (raw == null) return null;
+    if (raw.length > maxBytes * 2) {
       throw const FormatException('Invalid cache envelope');
     }
     final envelope = jsonDecode(raw);
@@ -169,7 +183,8 @@ class EncryptedSubscriberCache {
     final scope = await _scope(account);
     final rows = [for (final s in subscribers) s.toCacheRow()];
     _decodeRows(rows, account);
-    final existing = await _read(account, scope);
+    final baseline = _envelope(scope);
+    final existing = await _decode(account, scope, baseline);
     if (existing != null &&
         (epoch < existing.epoch ||
             (epoch == existing.epoch &&
@@ -198,11 +213,25 @@ class EncryptedSubscriberCache {
       'cipherText': base64Encode(box.cipherText),
       'mac': base64Encode(box.mac.bytes),
     });
-    _db.execute(
-      'INSERT INTO subscriber_snapshot(scope, envelope) VALUES (?, ?) '
-      'ON CONFLICT(scope) DO UPDATE SET envelope = excluded.envelope',
-      [scope, envelope],
-    );
+    // Encryption awaits asynchronous work. Another cache instance may have
+    // updated or purged this scope in the meantime. Compare the exact envelope
+    // atomically in SQLite instead of overwriting a concurrent writer.
+    if (baseline == null) {
+      _db.execute(
+        'INSERT INTO subscriber_snapshot(scope, envelope) VALUES (?, ?) '
+        'ON CONFLICT(scope) DO NOTHING',
+        [scope, envelope],
+      );
+    } else {
+      _db.execute(
+        'UPDATE subscriber_snapshot SET envelope = ? '
+        'WHERE scope = ? AND envelope = ?',
+        [envelope, scope, baseline],
+      );
+    }
+    if (_db.select('SELECT changes()').single.values.first != 1) {
+      throw StateError('Concurrent local snapshot update; retry required');
+    }
   });
 
   /// Caller must already have fresh authorization and a verified epoch.
