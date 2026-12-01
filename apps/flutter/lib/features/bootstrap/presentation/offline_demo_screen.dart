@@ -11,14 +11,19 @@ import 'offline_demo_settings.dart';
 
 /// Local interactive demo only; never receives a server gateway.
 class OfflineDemoScreen extends StatefulWidget {
-  const OfflineDemoScreen({super.key});
+  const OfflineDemoScreen({this.openLedger, super.key});
+
+  final Future<OfflineDemoLedger> Function()? openLedger;
 
   @override
   State<OfflineDemoScreen> createState() => _OfflineDemoScreenState();
 }
 
 class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
-  late Future<OfflineDemoLedger> _open = OfflineDemoStore.openOnDevice();
+  late Future<OfflineDemoLedger> _open = _load();
+
+  Future<OfflineDemoLedger> _load() =>
+      (widget.openLedger ?? OfflineDemoStore.openOnDevice)();
 
   @override
   Widget build(BuildContext context) => FutureBuilder<OfflineDemoLedger>(
@@ -37,7 +42,7 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
                     const Text('لم يتم حذف البيانات أو استبدالها.'),
                     OutlinedButton(
                       onPressed: () => setState(() {
-                        _open = OfflineDemoStore.openOnDevice();
+                        _open = _load();
                       }),
                       child: const Text('إعادة المحاولة'),
                     ),
