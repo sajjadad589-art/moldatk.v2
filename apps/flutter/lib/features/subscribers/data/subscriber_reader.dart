@@ -51,16 +51,17 @@ class SubscriberReader {
     if (rows.length > pageSize + 1) {
       throw const FormatException('Unexpected page length');
     }
-    final seen = <String>{};
+    var previous = afterId;
     final items = <Subscriber>[];
     for (final row in rows) {
       final item = Subscriber.fromRow(
         row,
         expectedGeneratorId: account.generatorId,
       );
-      if (!seen.add(item.id) || item.id == afterId) {
-        throw const FormatException('Unexpected duplicate subscriber');
+      if (previous != null && item.id.compareTo(previous) <= 0) {
+        throw const FormatException('Subscriber page did not advance');
       }
+      previous = item.id;
       items.add(item);
     }
     final hasMore = items.length > pageSize;

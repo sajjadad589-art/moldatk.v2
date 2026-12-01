@@ -88,4 +88,21 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('backward rows and unordered lookahead are rejected', () async {
+    for (final ids in [
+      ['a', 'd'],
+      ['c', 'b'],
+      ['c', 'd', 'b'],
+    ]) {
+      final reader = SubscriberReader(
+        ({required generatorId, required afterId, required limit}) async =>
+            ids.map((id) => row(id)).toList(),
+      );
+      await expectLater(
+        reader.readPage(account: owner, afterId: 'b', pageSize: 2),
+        throwsFormatException,
+      );
+    }
+  });
 }
