@@ -354,6 +354,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
   Widget _subscriberDetail(DemoSubscriber s) {
     final receipts = _ledger.receipts.where((r) => r.subscriberId == s.id);
     return ListView(
+      key: ValueKey('offline-subscriber-detail-${s.id}'),
       padding: const EdgeInsets.all(14),
       children: [
         TextButton.icon(
@@ -424,6 +425,12 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
 
   Widget _subscriberTile(DemoSubscriber s) => ListTile(
     key: ValueKey('offline-subscriber-${s.id}'),
+    leading: IconButton(
+      key: ValueKey('offline-open-subscriber-${s.id}'),
+      tooltip: 'فتح تفاصيل المشترك',
+      icon: const Icon(Icons.person_outline),
+      onPressed: () => setState(() => _selectedId = s.id),
+    ),
     title: Text(s.name),
     subtitle: Text('${s.amperes} أمبير'),
     trailing: Text(LegacyOwnerDashboard.money(s.remaining)),

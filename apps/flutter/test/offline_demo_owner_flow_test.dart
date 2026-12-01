@@ -60,11 +60,21 @@ void main() {
     await tester.pumpAndSettle();
     final subscriber = find.byKey(const ValueKey('offline-subscriber-85'));
     expect(subscriber, findsOneWidget);
-    await tester.ensureVisible(subscriber);
+    final open = find.byKey(const ValueKey('offline-open-subscriber-85'));
+    expect(open, findsOneWidget);
+    await tester.ensureVisible(open);
     await tester.pumpAndSettle();
-    expect(subscriber.hitTestable(), findsOneWidget);
-    await tester.tap(subscriber);
+    if (open.hitTestable().evaluate().isEmpty) {
+      debugPrint('Subscriber row: ${tester.getRect(subscriber)}');
+      debugPrint('Subscriber action: ${tester.getRect(open)}');
+      debugDumpApp();
+    }
+    await tester.tap(open);
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('offline-subscriber-detail-85')),
+      findsOneWidget,
+    );
     final collect = find.text('تسديد تجريبي');
     await tester.ensureVisible(collect);
     await tester.pumpAndSettle();
