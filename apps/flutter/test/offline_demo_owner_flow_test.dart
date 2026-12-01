@@ -16,7 +16,13 @@ Widget demoApp(Future<OfflineDemoLedger> Function() open) => MaterialApp(
 );
 
 void expectInitialDashboard(WidgetTester tester) {
+  final ready = find.byKey(const ValueKey('offline-owner-ready'));
   final finder = find.byType(LegacyOwnerDashboard);
+  if (ready.evaluate().isEmpty || finder.evaluate().isEmpty) {
+    debugDumpApp();
+  }
+  expect(tester.takeException(), isNull);
+  expect(ready, findsOneWidget);
   expect(finder, findsOneWidget);
   final dashboard = tester.widget<LegacyOwnerDashboard>(finder);
   expect(dashboard.report?.paidCount, 84);
@@ -51,7 +57,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('مشترك تجريبي 85'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تسديد تجريبي'));
+    final collect = find.text('تسديد تجريبي');
+    await tester.ensureVisible(collect);
+    await tester.pumpAndSettle();
+    expect(collect.hitTestable(), findsOneWidget);
+    await tester.tap(collect);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField), '15000');
     await tester.pumpAndSettle();
@@ -64,6 +74,8 @@ void main() {
 
     final receipt = find.text('إيصال 1');
     await tester.ensureVisible(receipt);
+    await tester.pumpAndSettle();
+    expect(receipt.hitTestable(), findsOneWidget);
     await tester.tap(receipt);
     await tester.pumpAndSettle();
     expect(find.text(OfflineDemoReceipt.warning), findsOneWidget);
@@ -73,6 +85,8 @@ void main() {
 
     final reverse = find.text('إلغاء التسديد');
     await tester.ensureVisible(reverse);
+    await tester.pumpAndSettle();
+    expect(reverse.hitTestable(), findsOneWidget);
     await tester.tap(reverse);
     await tester.pumpAndSettle();
     await tester.tap(find.text('تأكيد الإلغاء التجريبي'));

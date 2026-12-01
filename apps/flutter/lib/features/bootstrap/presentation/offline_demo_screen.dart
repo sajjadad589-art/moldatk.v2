@@ -460,6 +460,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
   Widget build(BuildContext context) {
     final report = _ledger.report;
     return Scaffold(
+      key: const ValueKey('offline-owner-ready'),
       appBar: AppBar(title: const Text('مولدتك — تجربة محلية')),
       bottomNavigationBar: LegacyOwnerNavigation(
         selected: _tab,
@@ -478,19 +479,17 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
             ),
             Expanded(
               child: switch (_tab) {
-                LegacyOwnerTab.home => ListView(
+                LegacyOwnerTab.home => SingleChildScrollView(
                   padding: const EdgeInsets.all(14),
-                  children: [
-                    LegacyOwnerDashboard(
-                      report: report,
-                      balance: _ledger.cashBalance,
-                      onSubscribers: () => _select(LegacyOwnerTab.subscribers),
-                      onRefresh: () => setState(() {}),
-                      onCashbox: () => _select(LegacyOwnerTab.settings),
-                      onAdd: _add,
-                      onPricing: _pricing,
-                    ),
-                  ],
+                  child: LegacyOwnerDashboard(
+                    report: report,
+                    balance: _ledger.cashBalance,
+                    onSubscribers: () => _select(LegacyOwnerTab.subscribers),
+                    onRefresh: () => setState(() {}),
+                    onCashbox: () => _select(LegacyOwnerTab.settings),
+                    onAdd: _add,
+                    onPricing: _pricing,
+                  ),
                 ),
                 LegacyOwnerTab.subscribers => _subscribers(),
                 LegacyOwnerTab.settings => OfflineDemoSettings(
