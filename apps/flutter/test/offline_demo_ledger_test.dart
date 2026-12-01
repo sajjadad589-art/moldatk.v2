@@ -24,4 +24,29 @@ void main() {
     ledger.collect(121, 30000);
     expect(ledger.report.outstanding, 1800000);
   });
+  test('demo reversal restores the exact receipt only once', () {
+    final ledger = OfflineDemoLedger();
+    ledger.collect(85, 15000);
+    ledger.collect(85, 35000);
+    ledger.reverse(1);
+    expect(ledger.subscriber(85).paid, 35000);
+    expect(ledger.report.paid, 4235000);
+    expect(ledger.report.outstanding, 1765000);
+    expect(ledger.receipts.first.reversed, isTrue);
+    expect(() => ledger.reverse(1), throwsFormatException);
+    ledger.reverse(2);
+    expect(ledger.report.paid, 4200000);
+    expect(ledger.report.outstanding, 1800000);
+  });
+
+  test('profile rename preserves billing and receipt identity', () {
+    final ledger = OfflineDemoLedger();
+    ledger.collect(85, 10000);
+    ledger.rename(85, '  Renamed  ');
+    expect(ledger.subscriber(85).name, 'Renamed');
+    expect(ledger.subscriber(85).paid, 10000);
+    expect(ledger.receipts.single.subscriberId, 85);
+    expect(() => ledger.rename(85, ' '), throwsFormatException);
+    expect(ledger.subscriber(85).name, 'Renamed');
+  });
 }

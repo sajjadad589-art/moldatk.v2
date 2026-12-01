@@ -18,13 +18,24 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
   final _ledger = OfflineDemoLedger();
   var _tab = LegacyOwnerTab.home;
   var _query = '';
+  int? _selectedId;
+  final _search = TextEditingController();
 
-  void _select(LegacyOwnerTab tab) => setState(() => _tab = tab);
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _select(LegacyOwnerTab tab) => setState(() {
+    _selectedId = null;
+    _tab = tab;
+  });
 
   void _notice(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _add() async {
@@ -85,6 +96,8 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
       setState(() {
         _ledger.add(result.$1, result.$2);
         _query = '';
+        _search.clear();
+        _selectedId = null;
         _tab = LegacyOwnerTab.subscribers;
       });
     } on FormatException {
@@ -144,6 +157,167 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
     }
   }
 
+  Future<void> _rename(DemoSubscriber s) async {
+    var name = s.name;
+    final form = GlobalKey<FormState>();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('تعديل اسم المشترك'),
+        content: Form(
+          key: form,
+          child: TextFormField(
+            initialValue: s.name,
+            decoration: const InputDecoration(labelText: 'الاسم'),
+            onChanged: (v) => name = v,
+            validator: (v) => name.trim().isEmpty || name.length > 100
+                ? 'أدخل اسماً صحيحاً'
+                : null,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) Navigator.pop(context, name);
+            },
+            child: const Text('حفظ تجريبي'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || result == null) return;
+    try {
+      setState(() => _ledger.rename(s.id, result));
+    } on FormatException {
+      _notice('تعذر تعديل الاسم.');
+    }
+  }
+
+  Future<void> _reverse(DemoReceipt receipt) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('إلغاء تسديد تجريبي'),
+        content: Text(
+          'إلغاء الإيصال رقم ${receipt.id} بقيمة '
+          '${LegacyOwnerDashboard.money(receipt.amount)}؟',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('رجوع'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('تأكيد الإلغاء التجريبي'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    try {
+      setState(() => _ledger.reverse(receipt.id));
+    } on FormatException {
+      _notice('تعذر إلغاء الإيصال.');
+    }
+  }
+
+  Widget _subscriberDetail(DemoSubscriber s) {
+    final receipts = _ledger.receipts.where((r) => r.subscriberId == s.id);
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        TextButton.icon(
+          onPressed: () => setState(() => _selectedId = null),
+          icon: const Icon(Icons.arrow_back),
+          label: const Text('الرجوع للمشتركين'),
+        ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.person_outline),
+            title: Text(s.name),
+            subtitle: Text('رقم تجريبي: ${s.id} — ${s.amperes} أمبير'),
+            trailing: IconButton(
+              onPressed: () => _rename(s),
+              tooltip: 'تعديل اسم المشترك',
+              icon: const Icon(Icons.edit_outlined),
+            ),
+          ),
+        ),
+        ListTile(
+          title: const Text('فاتورة الشهر'),
+          subtitle: const Text(OfflineDemoLedger.month),
+          trailing: Text(LegacyOwnerDashboard.money(s.charge)),
+        ),
+        ListTile(
+          title: const Text('المسدد'),
+          trailing: Text(LegacyOwnerDashboard.money(s.paid)),
+        ),
+        ListTile(
+          title: const Text('المتبقي'),
+          trailing: Text(LegacyOwnerDashboard.money(s.remaining)),
+        ),
+        FilledButton(
+          onPressed: s.remaining == 0 ? null : () => _collect(s),
+          child: const Text('تسديد تجريبي'),
+        ),
+        const Divider(),
+        const Text('الإيصالات التجريبية لهذه الجلسة'),
+        if (receipts.isEmpty) const Text('لا توجد إيصالات جديدة.'),
+        for (final r in receipts)
+          ListTile(
+            leading: const Icon(Icons.receipt_long_outlined),
+            title: Text('إيصال ${r.id}'),
+            subtitle: Text(LegacyOwnerDashboard.money(r.amount)),
+            trailing: r.reversed
+                ? const Text('ملغى')
+                : TextButton(
+                    onPressed: () => _reverse(r),
+                    child: const Text('إلغاء التسديد'),
+                  ),
+          ),
+      ],
+    );
+  }
+
+  Widget _subscribers() {
+    final id = _selectedId;
+    if (id != null) return _subscriberDetail(_ledger.subscriber(id));
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: TextField(
+            controller: _search,
+            decoration: const InputDecoration(
+              labelText: 'بحث عن مشترك',
+              prefixIcon: Icon(Icons.search),
+            ),
+            onChanged: (v) => setState(() => _query = v.trim()),
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            children: [
+              for (final s in _ledger.subscribers)
+                if (s.name.contains(_query))
+                  ListTile(
+                    title: Text(s.name),
+                    subtitle: Text('${s.amperes} أمبير'),
+                    trailing: Text(LegacyOwnerDashboard.money(s.remaining)),
+                    onTap: () => setState(() => _selectedId = s.id),
+                  ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final report = _ledger.report;
@@ -180,38 +354,7 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
                     ),
                   ],
                 ),
-                LegacyOwnerTab.subscribers => Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: TextField(
-                        decoration: const InputDecoration(
-                          labelText: 'بحث عن مشترك',
-                          prefixIcon: Icon(Icons.search),
-                        ),
-                        onChanged: (v) => setState(() => _query = v.trim()),
-                      ),
-                    ),
-                    Expanded(
-                      child: ListView(
-                        children: [
-                          for (final s in _ledger.subscribers)
-                            if (s.name.contains(_query))
-                              ListTile(
-                                title: Text(s.name),
-                                subtitle: Text('${s.amperes} أمبير'),
-                                trailing: Text(
-                                  LegacyOwnerDashboard.money(s.remaining),
-                                ),
-                                onTap: s.remaining == 0
-                                    ? null
-                                    : () => _collect(s),
-                              ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                LegacyOwnerTab.subscribers => _subscribers(),
                 LegacyOwnerTab.settings => ListView(
                   padding: const EdgeInsets.all(14),
                   children: [

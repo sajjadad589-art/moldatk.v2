@@ -7,6 +7,11 @@ class OfflineDemoLedger {
   static const month = '2026-11';
   static const rate = 10000;
   final _rows = <DemoSubscriber>[];
+  final _receipts = <DemoReceipt>[];
+
+  List<DemoReceipt> get receipts => List.unmodifiable(_receipts);
+
+  DemoSubscriber subscriber(int id) => _rows.singleWhere((s) => s.id == id);
 
   OfflineDemoLedger() {
     for (var i = 1; i <= 120; i++) {
@@ -68,6 +73,46 @@ class OfflineDemoLedger {
     );
   }
 
+  void rename(int id, String name) {
+    final index = _rows.indexWhere((s) => s.id == id);
+    final trimmed = name.trim();
+    if (index < 0 || trimmed.isEmpty || trimmed.length > 100) {
+      throw const FormatException('Invalid demo profile');
+    }
+    final s = _rows[index];
+    _rows[index] = DemoSubscriber(
+      id: s.id,
+      name: trimmed,
+      amperes: s.amperes,
+      paid: s.paid,
+    );
+  }
+
+  void reverse(int receiptId) {
+    final index = _receipts.indexWhere((r) => r.id == receiptId);
+    if (index < 0 || _receipts[index].reversed) {
+      throw const FormatException('Invalid demo receipt');
+    }
+    final receipt = _receipts[index];
+    final row = _rows.indexWhere((s) => s.id == receipt.subscriberId);
+    if (row < 0 || _rows[row].paid < receipt.amount) {
+      throw const FormatException('Invalid demo balance');
+    }
+    final s = _rows[row];
+    _rows[row] = DemoSubscriber(
+      id: s.id,
+      name: s.name,
+      amperes: s.amperes,
+      paid: s.paid - receipt.amount,
+    );
+    _receipts[index] = DemoReceipt(
+      id: receipt.id,
+      subscriberId: receipt.subscriberId,
+      amount: receipt.amount,
+      reversed: true,
+    );
+  }
+
   void collect(int id, int amount) {
     final index = _rows.indexWhere((s) => s.id == id);
     if (index < 0) throw const FormatException('Unknown demo subscriber');
@@ -95,6 +140,13 @@ class OfflineDemoLedger {
       amperes: s.amperes,
       paid: plan.currentPaidAfter,
     );
+    _receipts.add(
+      DemoReceipt(
+        id: _receipts.length + 1,
+        subscriberId: id,
+        amount: plan.received,
+      ),
+    );
   }
 }
 
@@ -113,5 +165,23 @@ class DemoSubscriber {
 
   int get charge => amperes * OfflineDemoLedger.rate;
   int get remaining => charge - paid;
-  String get status => remaining == 0 ? 'paid' : paid > 0 ? 'partial' : 'unpaid';
+  String get status => remaining == 0
+      ? 'paid'
+      : paid > 0
+      ? 'partial'
+      : 'unpaid';
+}
+
+class DemoReceipt {
+  const DemoReceipt({
+    required this.id,
+    required this.subscriberId,
+    required this.amount,
+    this.reversed = false,
+  });
+
+  final int id;
+  final int subscriberId;
+  final int amount;
+  final bool reversed;
 }
