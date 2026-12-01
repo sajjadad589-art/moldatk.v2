@@ -86,9 +86,9 @@ def login(client, identifier, secret):
     return token, account
 
 
-def subscriber_query(generator, subscriber):
+def subscriber_query(generator, subscriber, *, include_line=False):
     query = urllib.parse.urlencode({
-        "select": "id,generator_id",
+        "select": "id,generator_id,line_id" if include_line else "id,generator_id",
         "generator_id": "eq." + generator,
         "id": "eq." + subscriber,
         "limit": "2",
@@ -118,6 +118,51 @@ def require_denied(status, rows):
             "Foreign or anonymous row visible")
 
 
+def collector_config(env, cases):
+    """Require explicit synthetic fixtures; no account creation or writes."""
+    mode = env.get("MOLDATK_COLLECTOR_CHECK", "no")
+    require(mode in ("yes", "no"), "Invalid collector check mode")
+    names = ("IDENTIFIER", "SECRET", "ALLOWED_SUBSCRIBER",
+             "DENIED_SUBSCRIBER", "ALLOWED_LINE", "DENIED_LINE")
+    values = [env.get("MOLDATK_TEST_COLLECTOR_" + name, "") for name in names]
+    if mode == "no":
+        require(not any(values), "Collector fixtures require explicit check mode")
+        return None
+    require(all(values), "Complete synthetic collector fixtures required")
+    ident, secret, allowed, denied, allowed_line, denied_line = values
+    for value in (allowed, denied, allowed_line, denied_line):
+        require(re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", value),
+                "Invalid collector fixture UUID")
+    require(allowed != denied and allowed_line != denied_line,
+            "Distinct subscriber and line fixtures required")
+    require(ident not in (cases[0][0], cases[1][0]), "Distinct collector required")
+    return values
+
+
+def verify_collector(client, cases, owner_tokens, values):
+    ident, secret, allowed, denied, allowed_line, denied_line = values
+    gen = cases[0][2]
+    # Verify both fixtures really exist under owner A on distinct lines.
+    for subscriber, line in ((allowed, allowed_line), (denied, denied_line)):
+        status, rows = client.call(subscriber_query(gen, subscriber, include_line=True),
+                                   owner_tokens[0][0])
+        require(status == 200 and rows == [
+            {"id": subscriber, "generator_id": gen, "line_id": line}
+        ], "Collector fixture row or line mismatch")
+    token, account = login(client, ident, secret)
+    require(account.get("role") == "collector" and account.get("generatorId") == gen
+            and account.get("userId") not in (owner_tokens[0][1], owner_tokens[1][1]),
+            "Collector identity or tenant mismatch")
+    access(client, token, gen, True)
+    status, rows = client.call(subscriber_query(gen, allowed, include_line=True), token)
+    require(status == 200 and rows == [
+        {"id": allowed, "generator_id": gen, "line_id": allowed_line}
+    ], "Assigned synthetic row not visible")
+    require_denied(*client.call(subscriber_query(gen, denied, include_line=True), token))
+    require_denied(*client.call(subscriber_query(cases[1][2], cases[1][3]), token))
+    print("PASS: collector assigned line, unassigned line and foreign tenant isolation")
+
+
 def verify(client, env):
     cases = []
     for label in ("A", "B"):
@@ -128,10 +173,13 @@ def verify(client, env):
         require(re.fullmatch(r"[0-9a-fA-F-]{36}", gen), "Invalid generator ID")
         cases.append((ident, secret, gen, sub))
     require(cases[0][2] != cases[1][2], "Two distinct synthetic tenants required")
+    collector = collector_config(env, cases)
+    owner_tokens = []
     for index, (ident, secret, gen, sub) in enumerate(cases):
         token, account = login(client, ident, secret)
         require(account.get("role") == "generator_admin"
                 and account.get("generatorId") == gen, "Owner scope mismatch")
+        owner_tokens.append((token, account["userId"]))
         access(client, token, gen, True)
         status, rows = client.call(subscriber_query(gen, sub), token)
         require(status == 200 and rows == [{"id": sub, "generator_id": gen}],
@@ -141,6 +189,10 @@ def verify(client, env):
         require_denied(*client.call(subscriber_query(gen, sub)))
         print("PASS: owner " + ("A" if index == 0 else "B") +
               " identity, active access, own row, foreign and anonymous denial")
+    if collector is not None:
+        verify_collector(client, cases, owner_tokens, collector)
+    else:
+        print("NOT VERIFIED: collector line permissions (fixtures not configured)")
     print("PASS: read-only synthetic staging acceptance (limited scope)")
 
 

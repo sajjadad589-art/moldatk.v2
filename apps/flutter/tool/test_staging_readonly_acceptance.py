@@ -43,6 +43,46 @@ class Fixture:
         return 200, []
 
 
+def collector_env():
+    env = sample_env()
+    env["MOLDATK_COLLECTOR_CHECK"] = "yes"
+    env.update({"MOLDATK_TEST_COLLECTOR_" + k: v for k, v in {
+        "IDENTIFIER": "C", "SECRET": "fixture",
+        "ALLOWED_SUBSCRIBER": "33333333-3333-4333-8333-333333333333",
+        "DENIED_SUBSCRIBER": "44444444-4444-4444-8444-444444444444",
+        "ALLOWED_LINE": "55555555-5555-4555-8555-555555555555",
+        "DENIED_LINE": "66666666-6666-4666-8666-666666666666",
+    }.items()})
+    return env
+
+
+class CollectorFixture(Fixture):
+    def __init__(self, line_leak=False, missing_row=False):
+        super().__init__()
+        self.env = collector_env()
+        self.line_leak = line_leak
+        self.missing_row = missing_row
+
+    def call(self, path, token=None, body=None):
+        gen = self.env["MOLDATK_TEST_A_GENERATOR"]
+        if path == "/functions/v1/moldatk-auth" and body["identifier"] == "C":
+            return 200, {"ok": True, "accessToken": "C", "account": {
+                "role": "collector", "generatorId": gen, "userId": "C"}}
+        if path.startswith("/rest/v1/rpc/") and token == "C":
+            return super().call(path, "A", body)
+        for label in ("ALLOWED", "DENIED"):
+            subscriber = self.env["MOLDATK_TEST_COLLECTOR_" + label + "_SUBSCRIBER"]
+            line = self.env["MOLDATK_TEST_COLLECTOR_" + label + "_LINE"]
+            if subscriber in path:
+                if self.missing_row and label == "DENIED":
+                    return 200, []
+                if token == "A" or (token == "C" and
+                                    (label == "ALLOWED" or self.line_leak)):
+                    return 200, [{"id": subscriber, "generator_id": gen, "line_id": line}]
+                return 200, []
+        return super().call(path, token, body)
+
+
 class Tests(unittest.TestCase):
     def test_production_blocked(self):
         env = sample_env()
@@ -66,6 +106,23 @@ class Tests(unittest.TestCase):
     def test_leak_is_failure(self):
         with self.assertRaises(Rejected):
             verify(Fixture(leak=True), sample_env())
+
+    def test_collector_assigned_and_unassigned_lines(self):
+        verify(CollectorFixture(), collector_env())
+
+    def test_collector_line_leak_is_failure(self):
+        with self.assertRaises(Rejected):
+            verify(CollectorFixture(line_leak=True), collector_env())
+
+    def test_missing_denied_fixture_is_not_proof_of_isolation(self):
+        with self.assertRaises(Rejected):
+            verify(CollectorFixture(missing_row=True), collector_env())
+
+    def test_partial_collector_configuration_rejected(self):
+        env = collector_env()
+        del env["MOLDATK_TEST_COLLECTOR_DENIED_LINE"]
+        with self.assertRaises(Rejected):
+            verify(CollectorFixture(), env)
 
     def test_unexpected_response_not_denial(self):
         with self.assertRaises(Rejected):
