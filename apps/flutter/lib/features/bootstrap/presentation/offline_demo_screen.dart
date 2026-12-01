@@ -6,6 +6,7 @@ import '../../auth/presentation/legacy_owner_navigation.dart';
 import '../../settings/domain/tariff_amount_input.dart';
 import '../data/offline_demo_store.dart';
 import '../domain/offline_demo_ledger.dart';
+import 'offline_demo_receipt.dart';
 import 'offline_demo_settings.dart';
 
 /// Local interactive demo only; never receives a server gateway.
@@ -125,7 +126,6 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                   onChanged: (v) => cabinId = v ?? cabinId,
                 ),
                 Text('سعر الفاتورة الجديدة: ${_ledger.newInvoiceRate} د.ع'),
-
               ],
             ),
           ),
@@ -371,6 +371,11 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
             leading: const Icon(Icons.receipt_long_outlined),
             title: Text('إيصال ${r.id}'),
             subtitle: Text(LegacyOwnerDashboard.money(r.amount)),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => OfflineDemoReceipt(receipt: r),
+              ),
+            ),
             trailing: r.reversed
                 ? const Text('ملغى')
                 : TextButton(

@@ -13,6 +13,8 @@ class OfflineDemoLedger {
   final _events = <Map<String, Object?>>[];
   void Function(String)? _persist;
 
+  int get savedOperations => _events.length;
+
   String get journal => jsonEncode({'version': 1, 'events': _events});
 
   void _record(Map<String, Object?> event) {
@@ -285,12 +287,7 @@ class OfflineDemoLedger {
     final s = _rows[row];
     _record({'op': 'reverse', 'id': receiptId});
     _rows[row] = s.copyWith(paid: s.paid - receipt.amount);
-    _receipts[index] = DemoReceipt(
-      id: receipt.id,
-      subscriberId: receipt.subscriberId,
-      amount: receipt.amount,
-      reversed: true,
-    );
+    _receipts[index] = receipt.markReversed();
   }
 
   void collect(int id, int amount) {
@@ -321,6 +318,13 @@ class OfflineDemoLedger {
         id: _receipts.length + 1,
         subscriberId: id,
         amount: plan.received,
+        subscriberName: s.name,
+        cabinName: cabin(s.cabinId).name,
+        amperes: s.amperes,
+        invoiceRate: s.invoiceRate,
+        charge: s.charge,
+        debtBefore: plan.debtBefore,
+        debtAfter: plan.debtAfter,
       ),
     );
   }
@@ -368,13 +372,41 @@ class DemoReceipt {
     required this.id,
     required this.subscriberId,
     required this.amount,
+    required this.subscriberName,
+    required this.cabinName,
+    required this.amperes,
+    required this.invoiceRate,
+    required this.charge,
+    required this.debtBefore,
+    required this.debtAfter,
     this.reversed = false,
   });
 
   final int id;
   final int subscriberId;
   final int amount;
+  final String subscriberName;
+  final String cabinName;
+  final int amperes;
+  final int invoiceRate;
+  final int charge;
+  final int debtBefore;
+  final int debtAfter;
   final bool reversed;
+
+  DemoReceipt markReversed() => DemoReceipt(
+    id: id,
+    subscriberId: subscriberId,
+    amount: amount,
+    subscriberName: subscriberName,
+    cabinName: cabinName,
+    amperes: amperes,
+    invoiceRate: invoiceRate,
+    charge: charge,
+    debtBefore: debtBefore,
+    debtAfter: debtAfter,
+    reversed: true,
+  );
 }
 
 class DemoCabin {

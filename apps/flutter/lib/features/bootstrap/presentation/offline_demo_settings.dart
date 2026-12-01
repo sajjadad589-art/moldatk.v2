@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../admin/presentation/admin_demo_screen.dart';
 import '../../auth/presentation/legacy_owner_dashboard.dart';
+import '../../printing/presentation/sunmi_diagnostic_panel.dart';
 import '../../settings/domain/tariff_amount_input.dart';
 import '../domain/offline_demo_ledger.dart';
 
@@ -276,6 +277,31 @@ class OfflineDemoSettings extends StatelessWidget {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const AdminDemoScreen()),
             ),
+          ),
+        ),
+        Card(
+          child: ExpansionTile(
+            leading: const Icon(Icons.storage_outlined),
+            title: const Text('التخزين والمزامنة'),
+            subtitle: const Text('محلي فقط — المزامنة معطلة'),
+            children: [
+              ListTile(
+                title: const Text('العمليات المحلية المحفوظة'),
+                trailing: Text('${ledger.savedOperations}'),
+              ),
+              const ListTile(
+                title: Text('المزامنة مع السيرفر'),
+                subtitle: Text('لا تُرسل البيانات الوهمية إلى أي سيرفر.'),
+                trailing: Icon(Icons.cloud_off_outlined),
+              ),
+            ],
+          ),
+        ),
+        const Card(
+          child: ExpansionTile(
+            leading: Icon(Icons.print_outlined),
+            title: Text('الطباعة والإيصالات'),
+            children: [SunmiDiagnosticPanel()],
           ),
         ),
         const Text('البيانات التجريبية محفوظة على هذا الجهاز فقط.'),

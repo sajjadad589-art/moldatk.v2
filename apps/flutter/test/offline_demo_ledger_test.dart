@@ -143,4 +143,26 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('receipt keeps original identity and amounts after replay', () {
+    final ledger = OfflineDemoLedger();
+    ledger.collect(85, 10000);
+    final originalName = ledger.subscriber(85).name;
+    final originalCabin = ledger.cabin(ledger.subscriber(85).cabinId).name;
+    ledger.rename(85, 'Renamed');
+    ledger.move(85, 1);
+    ledger.setNewInvoiceRate(12000);
+    ledger.collect(85, 5000);
+    ledger.reverse(1);
+    final restored = OfflineDemoLedger.restore(ledger.journal);
+    final receipt = restored.receipts.first;
+    expect(receipt.subscriberName, originalName);
+    expect(receipt.cabinName, originalCabin);
+    expect(receipt.invoiceRate, 10000);
+    expect(receipt.debtBefore, 50000);
+    expect(receipt.debtAfter, 40000);
+    expect(receipt.amount, 10000);
+    expect(receipt.reversed, isTrue);
+    expect(restored.savedOperations, 6);
+  });
 }
