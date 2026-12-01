@@ -49,8 +49,7 @@ class CollectorScope {
     );
   }
 
-  bool allowsLine(String? id) =>
-      allLines || (id != null && lineIds.contains(id));
+  bool allowsLine(String? id) => allLines || (id != null && lineIds.contains(id));
 
   String get fingerprint => jsonEncode([
     allLines,
