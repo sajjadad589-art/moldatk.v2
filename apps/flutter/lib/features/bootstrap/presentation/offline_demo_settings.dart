@@ -6,7 +6,10 @@ import '../../printing/presentation/sunmi_diagnostic_panel.dart';
 import '../../settings/domain/tariff_amount_input.dart';
 import '../domain/offline_demo_ledger.dart';
 
-Future<void> editDemoRate(BuildContext context, OfflineDemoLedger ledger) async {
+Future<void> editDemoRate(
+  BuildContext context,
+  OfflineDemoLedger ledger,
+) async {
   var input = ledger.newInvoiceRate.toString();
   final form = GlobalKey<FormState>();
   final value = await showDialog<int>(
@@ -88,7 +91,9 @@ class OfflineDemoSettings extends StatelessWidget {
                 TextFormField(
                   initialValue: capacity,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'السعة بالأمبير'),
+                  decoration: const InputDecoration(
+                    labelText: 'السعة بالأمبير',
+                  ),
                   onChanged: (v) => capacity = v,
                   validator: (v) {
                     final n = parseTariffAmount(capacity);
@@ -120,11 +125,7 @@ class OfflineDemoSettings extends StatelessWidget {
     );
     if (!context.mounted || result == null) return;
     try {
-      ledger.saveCabin(
-        id: cabin?.id,
-        name: result.$1,
-        capacity: result.$2,
-      );
+      ledger.saveCabin(id: cabin?.id, name: result.$1, capacity: result.$2);
       onChanged();
     } on FormatException {
       ScaffoldMessenger.of(context).showSnackBar(

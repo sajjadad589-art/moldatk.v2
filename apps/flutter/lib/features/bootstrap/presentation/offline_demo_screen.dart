@@ -56,7 +56,8 @@ class _OfflineDemoOwnerScreen extends StatefulWidget {
   final OfflineDemoLedger ledger;
 
   @override
-  State<_OfflineDemoOwnerScreen> createState() => _OfflineDemoOwnerScreenState();
+  State<_OfflineDemoOwnerScreen> createState() =>
+      _OfflineDemoOwnerScreenState();
 }
 
 class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
@@ -138,10 +139,11 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
           FilledButton(
             onPressed: () {
               if (form.currentState!.validate()) {
-                Navigator.pop(
-                  context,
-                  (name, parseTariffAmount(amps)!, cabinId),
-                );
+                Navigator.pop(context, (
+                  name,
+                  parseTariffAmount(amps)!,
+                  cabinId,
+                ));
               }
             },
             child: const Text('حفظ تجريبي'),

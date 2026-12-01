@@ -25,6 +25,9 @@ void main() {
     expect(limited.canCreateGenerator, isFalse);
     final owner = AdminDemoData.account(owner: true);
     expect(owner.isOwner, isTrue);
-    expect(owner.canActivate && owner.canEdit && owner.canCreateGenerator, isTrue);
+    expect(
+      owner.canActivate && owner.canEdit && owner.canCreateGenerator,
+      isTrue,
+    );
   });
 }

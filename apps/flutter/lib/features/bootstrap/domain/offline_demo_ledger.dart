@@ -80,11 +80,7 @@ class OfflineDemoLedger {
         case 'reset':
           ledger.resetCashbox();
         case 'add':
-          ledger.add(
-            string('name'),
-            number('amps'),
-            cabinId: number('cabin'),
-          );
+          ledger.add(string('name'), number('amps'), cabinId: number('cabin'));
         case 'rename':
           ledger.rename(number('id'), string('name'));
         case 'collect':
@@ -115,9 +111,8 @@ class OfflineDemoLedger {
   int get withdrawn => _withdrawals.fold(0, (sum, amount) => sum + amount);
   int get cashBalance => report.paid - withdrawn;
 
-  int cabinLoad(int id) => _rows
-      .where((s) => s.cabinId == id)
-      .fold(0, (sum, s) => sum + s.amperes);
+  int cabinLoad(int id) =>
+      _rows.where((s) => s.cabinId == id).fold(0, (sum, s) => sum + s.amperes);
 
   DemoCabin cabin(int id) => _cabins.singleWhere((c) => c.id == id);
 
@@ -152,12 +147,7 @@ class OfflineDemoLedger {
     if (index < 0 || capacity < cabinLoad(id)) {
       throw const FormatException('Invalid demo capacity');
     }
-    _record({
-      'op': 'cabin',
-      'id': id,
-      'name': trimmed,
-      'capacity': capacity,
-    });
+    _record({'op': 'cabin', 'id': id, 'name': trimmed, 'capacity': capacity});
     _cabins[index] = DemoCabin(id, trimmed, capacity);
   }
 
@@ -245,12 +235,7 @@ class OfflineDemoLedger {
         cabinLoad(cabinId) + amperes > cabin(cabinId).capacity) {
       throw const FormatException('Invalid demo subscriber');
     }
-    _record({
-      'op': 'add',
-      'name': trimmed,
-      'amps': amperes,
-      'cabin': cabinId,
-    });
+    _record({'op': 'add', 'name': trimmed, 'amps': amperes, 'cabin': cabinId});
     _rows.add(
       DemoSubscriber(
         id: _rows.length + 1,

@@ -123,10 +123,7 @@ void main() {
     expect(ledger.subscriber(85).paid, 0);
     expect(ledger.receipts, isEmpty);
     expect(ledger.report.paid, 4200000);
-    expect(
-      () => ledger.setNewInvoiceRate(12000),
-      throwsFormatException,
-    );
+    expect(() => ledger.setNewInvoiceRate(12000), throwsFormatException);
     expect(ledger.newInvoiceRate, 10000);
   });
 
@@ -150,7 +147,7 @@ void main() {
     final originalName = ledger.subscriber(85).name;
     final originalCabin = ledger.cabin(ledger.subscriber(85).cabinId).name;
     ledger.rename(85, 'Renamed');
-    ledger.move(85, 1);
+    ledger.move(85, 2);
     ledger.setNewInvoiceRate(12000);
     ledger.collect(85, 5000);
     ledger.reverse(1);
@@ -158,6 +155,7 @@ void main() {
     final receipt = restored.receipts.first;
     expect(receipt.subscriberName, originalName);
     expect(receipt.cabinName, originalCabin);
+    expect(restored.subscriber(85).cabinId, 2);
     expect(receipt.invoiceRate, 10000);
     expect(receipt.debtBefore, 50000);
     expect(receipt.debtAfter, 40000);
