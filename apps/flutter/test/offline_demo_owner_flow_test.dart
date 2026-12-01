@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,9 +34,13 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final ledger = OfflineDemoLedger();
-    await tester.pumpWidget(demoApp(() async => ledger));
-    await tester.pumpAndSettle();
+    final ready = Completer<OfflineDemoLedger>();
+    await tester.pumpWidget(demoApp(() => ready.future));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(LegacyOwnerDashboard), findsNothing);
+    ready.complete(ledger);
     await tester.pump();
+    await tester.pumpAndSettle();
     expectInitialDashboard(tester);
 
     await tester.tap(find.text('المشتركون'));
@@ -80,21 +86,28 @@ void main() {
   testWidgets('failed journal load shows error and can retry', (tester) async {
     var attempts = 0;
     final ledger = OfflineDemoLedger();
+    final first = Completer<OfflineDemoLedger>();
+    final second = Completer<OfflineDemoLedger>();
     await tester.pumpWidget(
-      demoApp(() async {
+      demoApp(() {
         attempts++;
-        if (attempts == 1) throw const FormatException('bad journal');
-        return ledger;
+        return attempts == 1 ? first.future : second.future;
       }),
     );
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    first.completeError(const FormatException('bad journal'));
+    await tester.pump();
     await tester.pumpAndSettle();
     expect(find.text('تعذر فتح بيانات التجربة المحلية.'), findsOneWidget);
     expect(find.text('لم يتم حذف البيانات أو استبدالها.'), findsOneWidget);
     await tester.tap(find.text('إعادة المحاولة'));
-    await tester.pumpAndSettle();
-    expect(attempts, 2);
-    expect(find.text('تعذر فتح بيانات التجربة المحلية.'), findsNothing);
     await tester.pump();
+    expect(attempts, 2);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    second.complete(ledger);
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('تعذر فتح بيانات التجربة المحلية.'), findsNothing);
     expectInitialDashboard(tester);
     expect(tester.takeException(), isNull);
   });

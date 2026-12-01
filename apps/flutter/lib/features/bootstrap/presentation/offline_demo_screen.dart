@@ -20,39 +20,67 @@ class OfflineDemoScreen extends StatefulWidget {
 }
 
 class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
-  late Future<OfflineDemoLedger> _open = _load();
-
-  Future<OfflineDemoLedger> _load() =>
-      (widget.openLedger ?? OfflineDemoStore.openOnDevice)();
+  OfflineDemoLedger? _ledger;
+  bool _failed = false;
+  bool _loading = true;
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<OfflineDemoLedger>(
-    future: _open,
-    builder: (context, snapshot) {
-      final ledger = snapshot.data;
-      if (ledger != null) return _OfflineDemoOwnerScreen(ledger: ledger);
-      return Scaffold(
-        appBar: AppBar(title: const Text('مولدتك — تجربة محلية')),
-        body: Center(
-          child: snapshot.hasError
-              ? Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('تعذر فتح بيانات التجربة المحلية.'),
-                    const Text('لم يتم حذف البيانات أو استبدالها.'),
-                    OutlinedButton(
-                      onPressed: () => setState(() {
-                        _open = _load();
-                      }),
-                      child: const Text('إعادة المحاولة'),
-                    ),
-                  ],
-                )
-              : const CircularProgressIndicator(),
-        ),
-      );
-    },
-  );
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final open = widget.openLedger ?? OfflineDemoStore.openOnDevice;
+      final ledger = await open();
+      if (!mounted) return;
+      setState(() {
+        _ledger = ledger;
+        _failed = false;
+        _loading = false;
+      });
+    } on Exception {
+      if (!mounted) return;
+      setState(() {
+        _failed = true;
+        _loading = false;
+      });
+    }
+  }
+
+  void _retry() {
+    if (_loading) return;
+    setState(() {
+      _failed = false;
+      _loading = true;
+    });
+    _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ledger = _ledger;
+    if (ledger != null) return _OfflineDemoOwnerScreen(ledger: ledger);
+    return Scaffold(
+      appBar: AppBar(title: const Text('مولدتك — تجربة محلية')),
+      body: Center(
+        child: _failed
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('تعذر فتح بيانات التجربة المحلية.'),
+                  const Text('لم يتم حذف البيانات أو استبدالها.'),
+                  OutlinedButton(
+                    onPressed: _retry,
+                    child: const Text('إعادة المحاولة'),
+                  ),
+                ],
+              )
+            : const CircularProgressIndicator(),
+      ),
+    );
+  }
 }
 
 class _OfflineDemoOwnerScreen extends StatefulWidget {
