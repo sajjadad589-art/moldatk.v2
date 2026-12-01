@@ -26,6 +26,7 @@ import '../../settings/domain/active_tariff_preview_request.dart';
 import '../../settings/domain/empty_active_tariff_command.dart';
 import '../../settings/domain/unpaid_active_tariff_preview.dart';
 import '../../subscribers/domain/subscriber_draft.dart';
+import '../domain/collector_scope.dart';
 import '../domain/operator_account.dart';
 import '../domain/session_controller.dart';
 import '../domain/subscription_access.dart';
@@ -40,6 +41,8 @@ class StagingSessionGateway implements SessionGateway {
   final StagingConfig _config;
   final SecureSessionStore _store;
   SupabaseClient? _client;
+  SupabaseClient? _collectorScopeClient;
+  CollectorScope? _collectorScope;
 
   @override
   Future<OperatorAccount> signIn({
@@ -162,6 +165,21 @@ class StagingSessionGateway implements SessionGateway {
     });
   }
 
+  Future<CollectorScope> _readCollectorScope(
+    SupabaseClient client,
+    OperatorAccount account,
+  ) async {
+    final row = await client
+        .from('generator_collectors')
+        .select(
+          'id,generator_id,is_active,permissions,assigned_line_id,assigned_line_ids,assigned_all_lines',
+        )
+        .eq('id', account.userId)
+        .eq('generator_id', account.generatorId)
+        .single();
+    return CollectorScope.fromRow(account, row);
+  }
+
   Future<void> _persist(SupabaseClient client, String userId) async {
     final session = client.auth.currentSession;
     if (!identical(client, _client) || session?.user.id != userId) {
@@ -194,6 +212,17 @@ class StagingSessionGateway implements SessionGateway {
         current.role != account.role) {
       return SubscriptionDecision.unavailable;
     }
+    if (account.role == OperatorRole.collector) {
+      final scope = await _readCollectorScope(client, account);
+      if (!identical(client, _client)) return SubscriptionDecision.unavailable;
+      if (identical(client, _collectorScopeClient) &&
+          _collectorScope?.fingerprint != scope.fingerprint) {
+        // Existing pages must not survive changed assignments. Sign in again.
+        return SubscriptionDecision.unavailable;
+      }
+      _collectorScopeClient = client;
+      _collectorScope = scope;
+    }
     await _persist(client, account.userId);
     final result = await client.rpc('get_my_subscription_access_state');
     if (!identical(client, _client)) return SubscriptionDecision.unavailable;
@@ -214,9 +243,24 @@ class StagingSessionGateway implements SessionGateway {
     if (client == null || client.auth.currentUser?.id != account.userId) {
       throw StateError('Session unavailable');
     }
+    final scope = account.role == OperatorRole.collector
+        ? await _readCollectorScope(client, account)
+        : null;
+    if (scope != null &&
+        (!identical(client, _collectorScopeClient) ||
+            scope.fingerprint != _collectorScope?.fingerprint)) {
+      throw StateError('Collector assignment changed; sign in again');
+    }
     final page = await SubscriberReader.authenticated(
       client,
     ).readPage(account: account, afterId: afterId, pageSize: pageSize);
+    if (scope != null) {
+      final latest = await _readCollectorScope(client, account);
+      if (latest.fingerprint != scope.fingerprint ||
+          page.items.any((item) => !scope.allowsLine(item.lineId))) {
+        throw StateError('Collector subscriber scope mismatch');
+      }
+    }
     if (!identical(client, _client) ||
         client.auth.currentUser?.id != account.userId) {
       throw StateError('Session changed');
