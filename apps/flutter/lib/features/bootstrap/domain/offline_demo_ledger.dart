@@ -87,6 +87,8 @@ class OfflineDemoLedger {
           ledger.rename(number('id'), string('name'));
         case 'profile':
           ledger.editProfile(number('id'), string('name'), string('phone'));
+        case 'amperes':
+          ledger.changeAmperes(number('id'), number('amps'));
         case 'collect':
           ledger.collect(number('id'), number('amount'));
         case 'reverse':
@@ -311,6 +313,31 @@ class OfflineDemoLedger {
     _rows[index] = s.copyWith(name: trimmed, phone: number);
   }
 
+  bool canChangeAmperes(DemoSubscriber s) =>
+      s.paid == 0 && !_receipts.any((r) => r.subscriberId == s.id);
+
+  int previewAmperes(int id, int amperes) {
+    final s = subscriber(id);
+    if (!canChangeAmperes(s) ||
+        amperes < 1 ||
+        amperes > 100 ||
+        cabinLoad(s.cabinId) - s.amperes + amperes >
+            cabin(s.cabinId).capacity) {
+      throw const FormatException('Demo amperage change requires review');
+    }
+    return amperes * s.invoiceRate;
+  }
+
+  void changeAmperes(int id, int amperes) {
+    final index = _rows.indexWhere((s) => s.id == id);
+    if (index < 0) throw const FormatException('Unknown demo subscriber');
+    previewAmperes(id, amperes);
+    final s = _rows[index];
+    if (s.amperes == amperes) return;
+    _record({'op': 'amperes', 'id': id, 'amps': amperes});
+    _rows[index] = s.copyWith(amperes: amperes);
+  }
+
   void reverse(int receiptId) {
     final index = _receipts.indexWhere((r) => r.id == receiptId);
     if (index < 0 || !canReverse(_receipts[index])) {
@@ -391,11 +418,12 @@ class DemoSubscriber {
     String? name,
     String? phone,
     int? paid,
+    int? amperes,
     int? cabinId,
   }) => DemoSubscriber(
     id: id,
     name: name ?? this.name,
-    amperes: amperes,
+    amperes: amperes ?? this.amperes,
     paid: paid ?? this.paid,
     phone: phone ?? this.phone,
     cabinId: cabinId ?? this.cabinId,

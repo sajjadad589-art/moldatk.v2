@@ -220,4 +220,24 @@ void main() {
     restored.rename(85, 'Renamed');
     expect(restored.subscriber(85).phone, isEmpty);
   });
+
+  test('amperage changes preserve tariff and reject payment history', () {
+    final ledger = OfflineDemoLedger();
+    ledger.setNewInvoiceRate(12000);
+    expect(ledger.previewAmperes(85, 7), 70000);
+    ledger.changeAmperes(85, 7);
+    expect(ledger.subscriber(85).charge, 70000);
+    expect(ledger.cabinLoad(1), 202);
+    expect(ledger.report.paid, 4200000);
+    expect(ledger.report.outstanding, 1820000);
+    expect(() => ledger.changeAmperes(1, 7), throwsFormatException);
+    ledger.collect(85, 10000);
+    expect(() => ledger.changeAmperes(85, 8), throwsFormatException);
+    ledger.reverse(1);
+    expect(() => ledger.changeAmperes(85, 8), throwsFormatException);
+    final restored = OfflineDemoLedger.restore(ledger.journal);
+    expect(restored.subscriber(85).amperes, 7);
+    expect(restored.subscriber(85).charge, 70000);
+    expect(restored.cashBalance, 4200000);
+  });
 }

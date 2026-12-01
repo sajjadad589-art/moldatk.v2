@@ -385,6 +385,84 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     }
   }
 
+  Future<void> _editAmperes(DemoSubscriber s) async {
+    var amps = s.amperes.toString();
+    final form = GlobalKey<FormState>();
+    final next = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('تعديل الأمبيرات التجريبية'),
+        content: Form(
+          key: form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                initialValue: amps,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'الأمبيرات'),
+                onChanged: (value) => amps = value,
+                validator: (_) {
+                  final n = parseTariffAmount(amps);
+                  if (n == null) return 'أدخل عدداً صحيحاً';
+                  try {
+                    _ledger.previewAmperes(s.id, n);
+                    return null;
+                  } on FormatException {
+                    return 'العدد أو سعة الكابينة غير صالح';
+                  }
+                },
+              ),
+              const Text('تُحتسب الفاتورة غير المسددة بسعرها الأصلي.'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) {
+                Navigator.pop(context, parseTariffAmount(amps));
+              }
+            },
+            child: const Text('معاينة'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || next == null) return;
+    try {
+      final charge = _ledger.previewAmperes(s.id, next);
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('تأكيد تعديل الأمبيرات'),
+          content: Text(
+            'الفاتورة السابقة: ${LegacyOwnerDashboard.money(s.charge)}\n'
+            'الفاتورة الجديدة: ${LegacyOwnerDashboard.money(charge)}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('رجوع'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('حفظ تجريبي'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      setState(() => _ledger.changeAmperes(s.id, next));
+    } on FormatException {
+      if (mounted) _notice('تعذر تعديل الأمبيرات.');
+    }
+  }
+
   Future<void> _pricing() async {
     try {
       await editDemoRate(context, _ledger);
@@ -427,6 +505,20 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
           trailing: TextButton(
             onPressed: () => _move(s),
             child: const Text('نقل'),
+          ),
+        ),
+        ListTile(
+          title: const Text('الأمبيرات'),
+          subtitle: Text(
+            _ledger.canChangeAmperes(s)
+                ? '${s.amperes} أمبير'
+                : '${s.amperes} أمبير — تعديل يتطلب مراجعة مالية',
+          ),
+          trailing: TextButton(
+            onPressed: _ledger.canChangeAmperes(s)
+                ? () => _editAmperes(s)
+                : null,
+            child: const Text('تعديل'),
           ),
         ),
         ListTile(
