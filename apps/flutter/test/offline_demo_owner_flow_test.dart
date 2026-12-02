@@ -396,7 +396,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(collect.hitTestable(), findsOneWidget);
     final collectButton = tester.widget<FilledButton>(
-      find.ancestor(of: collect, matching: find.byType(FilledButton)).first,
+      find.ancestor(
+        of: collect,
+        matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+      ),
     );
     expect(
       collectButton.style!.backgroundColor!.resolve({}),
