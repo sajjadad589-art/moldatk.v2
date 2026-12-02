@@ -120,7 +120,7 @@ class MoldatkChoiceTile extends StatelessWidget {
         leading: Icon(icon, color: scheme.primary),
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: subtitle == null ? null : Text(subtitle!),
-        trailing: const Icon(Icons.chevron_left),
+        trailing: const Icon(Icons.chevron_right),
         onTap: onTap,
       ),
     );

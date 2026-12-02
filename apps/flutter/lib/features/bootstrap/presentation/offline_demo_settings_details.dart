@@ -82,42 +82,63 @@ class _OfflineDemoGeneratorFormState extends State<OfflineDemoGeneratorForm> {
     }
   }
 
+  Widget _field(int index) {
+    final (label, initial, maxLength) = _fields[index];
+    return TextFormField(
+      initialValue: initial,
+      maxLength: maxLength,
+      textInputAction: index == _fields.length - 1
+          ? TextInputAction.done
+          : TextInputAction.next,
+      decoration: InputDecoration(labelText: label, counterText: ''),
+      keyboardType: switch (index) {
+        2 || 3 || 4 => TextInputType.number,
+        5 => const TextInputType.numberWithOptions(decimal: true),
+        7 => TextInputType.phone,
+        _ => TextInputType.text,
+      },
+      validator: (input) {
+        final value = input?.trim() ?? '';
+        if (index < 2 || index > 5 || value.isEmpty) return null;
+        final number = index == 5 ? _fuelUse(value) : parseTariffAmount(value);
+        return number == null || number > 1000000
+            ? 'أدخل قيمة صحيحة بين صفر ومليون'
+            : null;
+      },
+      onSaved: (value) => _input[index] = value ?? '',
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Form(
     key: _form,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var i = 0; i < _fields.length; i++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: TextFormField(
-              initialValue: _fields[i].$2,
-              maxLength: _fields[i].$3,
-              decoration: InputDecoration(
-                labelText: _fields[i].$1,
-                counterText: '',
-              ),
-              keyboardType: switch (i) {
-                2 || 3 || 4 => TextInputType.number,
-                5 => const TextInputType.numberWithOptions(decimal: true),
-                7 => TextInputType.phone,
-                _ => TextInputType.text,
-              },
-              validator: (input) {
-                final value = input?.trim() ?? '';
-                if (i < 2 || i > 5 || value.isEmpty) return null;
-                final number = i == 5
-                    ? _fuelUse(value)
-                    : parseTariffAmount(value);
-                return number == null || number > 1000000
-                    ? 'أدخل قيمة صحيحة بين صفر ومليون'
-                    : null;
-              },
-              onSaved: (value) => _input[i] = value ?? '',
-            ),
+        for (final (title, icon, indices) in const [
+          ('المحرك والقدرة', Icons.bolt_outlined, [0, 1, 2, 3]),
+          ('الوقود', Icons.local_gas_station_outlined, [4, 5]),
+          ('بيانات الإدارة', Icons.manage_accounts_outlined, [6, 7]),
+        ]) ...[
+          MoldatkDialogGroup(
+            title: title,
+            icon: icon,
+            children: [
+              for (final index in indices)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+                  child: _field(index),
+                ),
+              const SizedBox(height: 12),
+            ],
           ),
-        FilledButton(onPressed: _save, child: const Text('حفظ مواصفات المولد')),
+          const SizedBox(height: 8),
+        ],
+        FilledButton.icon(
+          onPressed: _save,
+          icon: const Icon(Icons.check_rounded),
+          label: const Text('حفظ مواصفات المولد'),
+        ),
       ],
     ),
   );

@@ -154,6 +154,7 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
     final selected = await showDialog<String>(
       context: context,
       builder: (context) => MoldatkDialog(
+        icon: Icons.calendar_month_outlined,
         title: const Text('اختيار شهر التسعيرة'),
         content: SingleChildScrollView(
           child: Form(
@@ -222,6 +223,7 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
     final selected = await showDialog<DemoTariff>(
       context: context,
       builder: (context) => MoldatkDialog(
+        icon: Icons.price_change_outlined,
         title: Text('${widget.ledger.tierLabels[tier]} · ${_label(month)}'),
         content: SingleChildScrollView(
           child: Form(

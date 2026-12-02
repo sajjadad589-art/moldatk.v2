@@ -53,6 +53,11 @@ class LegacyOwnerDashboard extends StatelessWidget {
     final data = report;
     final unpaid = data == null ? null : data.partialCount + data.unpaidCount;
     final total = data?.subscribers;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final paidColor = dark ? green : MoldatkTheme.collectionGreen;
+    final debtColor = dark ? const Color(0xFFFF8FA6) : const Color(0xFFB61F41);
+    final discountColor = dark ? gold : MoldatkTheme.lightMonitorAccent;
+    final ampColor = dark ? const Color(0xFF9AC4FF) : MoldatkTheme.blue;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -63,15 +68,21 @@ class LegacyOwnerDashboard extends StatelessWidget {
                 style: FilledButton.styleFrom(
                   backgroundColor: navy,
                   foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                 ),
                 onPressed: onAdd,
                 icon: const Icon(Icons.add),
-                label: const Text('إضافة مشترك جديد'),
+                label: const Text('إضافة مشترك'),
               ),
             ),
             const SizedBox(width: 8),
             Expanded(
               child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
                 onPressed: onPricing,
                 icon: const Icon(Icons.price_change_outlined),
                 label: const Text('تسعيرة الأمبير'),
@@ -98,7 +109,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
         Text(
           data == null
               ? 'لم تُقرأ الحسابات من السيرفر بعد'
-              : 'إجمالي ${number(total)} مشترك — ${data.month}',
+              : 'إجمالي ${number(total)} مشترك · \u2066${data.month}\u2069',
           style: Theme.of(context).textTheme.bodySmall,
         ),
         if (data != null && data.freeCount > 0)
@@ -113,7 +124,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
                 total: total,
                 amount: data?.paid,
                 amountLabel: 'المبلغ المسدد للشهر',
-                color: green,
+                color: paidColor,
                 icon: Icons.check_circle_outline,
                 onTap: onPaidSubscribers ?? onSubscribers,
               ),
@@ -126,7 +137,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
                 total: total,
                 amount: data?.outstanding,
                 amountLabel: 'المبلغ غير المسدد',
-                color: red,
+                color: debtColor,
                 icon: Icons.error_outline,
                 onTap: onOutstandingSubscribers ?? onSubscribers,
               ),
@@ -140,7 +151,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
               child: _Metric(
                 label: 'الديون السابقة',
                 value: money(data?.carriedDebt),
-                color: red,
+                color: debtColor,
                 onTap: onPreviousDebts,
               ),
             ),
@@ -148,8 +159,8 @@ class LegacyOwnerDashboard extends StatelessWidget {
             Expanded(
               child: _Metric(
                 label: 'الأمبيرات المسجلة',
-                value: data == null ? '—' : '${number(data.amperes)} A',
-                color: Colors.blue,
+                value: data == null ? '—' : '${number(data.amperes)} أمبير',
+                color: ampColor,
               ),
             ),
             const SizedBox(width: 6),
@@ -157,7 +168,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
               child: _Metric(
                 label: 'خصومات الشهر',
                 value: money(discount),
-                color: gold,
+                color: discountColor,
               ),
             ),
           ],
@@ -176,7 +187,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
           label: 'المبلغ الكلي لهذا الشهر',
           detail: data == null
               ? 'بدون الديون السابقة'
-              : '${data.month} · بدون الديون السابقة',
+              : '\u2066${data.month}\u2069 · بدون الديون السابقة',
           value: money(data?.charges),
           icon: Icons.monetization_on_outlined,
           colors: MoldatkTheme.monthlyGradient,

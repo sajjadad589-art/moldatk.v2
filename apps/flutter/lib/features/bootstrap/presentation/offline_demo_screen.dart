@@ -249,12 +249,18 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     LegacyOwnerTab tab, {
     bool cashbox = false,
     bool pricing = false,
-  }) => setState(() {
-    _selectedId = null;
-    _settingsCashbox = cashbox;
-    _settingsPricing = pricing;
-    _tab = tab;
-  });
+  }) {
+    if (tab == LegacyOwnerTab.subscribers && _tab != tab) {
+      _openFiltered(DemoPaymentFilter.all);
+      return;
+    }
+    setState(() {
+      _selectedId = null;
+      _settingsCashbox = cashbox;
+      _settingsPricing = pricing;
+      _tab = tab;
+    });
+  }
 
   void _openFiltered(DemoPaymentFilter payment) => setState(() {
     _selectedId = null;
@@ -501,6 +507,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     final result = await showDialog<(String, String)>(
       context: context,
       builder: (context) => MoldatkDialog(
+        icon: Icons.edit_note_rounded,
         title: const Text('تعديل بيانات المشترك'),
         content: Form(
           key: form,
@@ -573,6 +580,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => MoldatkDialog(
+        icon: Icons.receipt_long_outlined,
         title: const Text('إلغاء تسديد تجريبي'),
         content: Text(
           'إلغاء الإيصال رقم ${receipt.id} بقيمة '
@@ -727,6 +735,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => MoldatkDialog(
+        icon: Icons.volunteer_activism_outlined,
         title: Text(s.exempted ? 'إلغاء الإعفاء' : 'إعفاء تجريبي'),
         content: Text(
           s.exempted
@@ -1187,17 +1196,28 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
               ),
           ],
         ),
-        _filterRow(
-          label: 'تصفية حسب التسديد',
-          choices: [
-            for (final value in DemoPaymentFilter.values)
-              _filter(
-                _paymentLabel(value),
-                _payment == value,
-                MoldatkTheme.blue,
-                () => setState(() => _payment = value),
-              ),
-          ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 7, 12, 0),
+          child: DropdownButtonFormField<DemoPaymentFilter>(
+            key: ValueKey(_payment),
+            initialValue: _payment,
+            isExpanded: true,
+            borderRadius: MoldatkTheme.menuRadius,
+            decoration: const InputDecoration(
+              labelText: 'حالة التسديد',
+              prefixIcon: Icon(Icons.filter_list_rounded),
+            ),
+            items: [
+              for (final value in DemoPaymentFilter.values)
+                DropdownMenuItem(
+                  value: value,
+                  child: Text(_paymentLabel(value)),
+                ),
+            ],
+            onChanged: (value) {
+              if (value != null) setState(() => _payment = value);
+            },
+          ),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
@@ -1342,7 +1362,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
   Widget build(BuildContext context) {
     final report = _isOwner ? _ledger.report : null;
     final generatorName = _ledger.generator.name;
-    return Scaffold(
+    final screen = Scaffold(
       key: const ValueKey('offline-owner-ready'),
       appBar: AppBar(
         titleSpacing: 14,
@@ -1401,6 +1421,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
       ),
       bottomNavigationBar: LegacyOwnerNavigation(
         selected: _tab,
+        hideUnavailable: !_isOwner,
         onHome: _isOwner ? () => _select(LegacyOwnerTab.home) : null,
         onSubscribers: () => _select(LegacyOwnerTab.subscribers),
         onAdd: _can(DemoCollectorPermission.add) ? _add : null,
@@ -1429,7 +1450,10 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                     _openFiltered(DemoPaymentFilter.outstanding),
                 onPreviousDebts: () =>
                     _openFiltered(DemoPaymentFilter.previousDebt),
-                onRefresh: () => setState(() {}),
+                onRefresh: () {
+                  setState(() {});
+                  _notice('تم تحديث الإحصائيات المحلية.');
+                },
                 onCashbox: () =>
                     _select(LegacyOwnerTab.settings, cashbox: true),
                 onAdd: _add,
@@ -1464,6 +1488,15 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
           },
         ),
       ),
+    );
+    return PopScope(
+      canPop: _selectedId == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selectedId != null) {
+          setState(() => _selectedId = null);
+        }
+      },
+      child: screen,
     );
   }
 }

@@ -113,7 +113,7 @@ void main() {
     await tester.pumpWidget(demoApp(() async => ledger));
     await tester.pumpAndSettle();
 
-    final add = find.text('إضافة مشترك جديد');
+    final add = find.text('إضافة مشترك');
     await tester.ensureVisible(add);
     await tester.tap(add);
     await tester.pumpAndSettle();
@@ -273,6 +273,10 @@ void main() {
     expect(find.text('اختيار الحساب'), findsOneWidget);
     await tester.tap(find.text('جابي التجربة الأول'));
     await tester.pumpAndSettle();
+    expect(find.text('المشتركون'), findsOneWidget);
+    expect(find.text('المولد'), findsNothing);
+    expect(find.text('الإعدادات'), findsNothing);
+    expect(find.byTooltip('إضافة مشترك جديد'), findsNothing);
     await tester.tap(find.byTooltip('سجل تسديداتي'));
     await tester.pumpAndSettle();
     expect(find.text('مشترك تجريبي 85'), findsOneWidget);
@@ -608,6 +612,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('النتائج: 1'), findsOneWidget);
     expect(find.byKey(const ValueKey('offline-subscriber-85')), findsOneWidget);
+    await tester.tap(find.byType(DropdownButtonFormField<DemoPaymentFilter>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مسدد جزئياً').last);
+    await tester.pumpAndSettle();
+    expect(find.text('النتائج: 0'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -662,6 +671,20 @@ void main() {
         findsNothing,
       );
       expect(find.text('المتبقي: 38,000 د.ع'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('offline-subscriber-detail-85')),
+        findsNothing,
+      );
+      expect(subscriber, findsOneWidget);
+      expect(find.text('إجمالي الديون السابقة: 38,000 د.ع'), findsOneWidget);
+      await tester.tap(find.text('الرئيسية'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('المشتركون'));
+      await tester.pumpAndSettle();
+      expect(find.text('النتائج: 120'), findsOneWidget);
+      expect(find.text('كل الحالات'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

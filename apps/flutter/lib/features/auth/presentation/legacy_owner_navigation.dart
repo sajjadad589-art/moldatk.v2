@@ -14,6 +14,7 @@ class LegacyOwnerNavigation extends StatelessWidget {
     required this.onAdd,
     required this.onSettings,
     this.onGenerator,
+    this.hideUnavailable = false,
     super.key,
   });
 
@@ -23,12 +24,13 @@ class LegacyOwnerNavigation extends StatelessWidget {
   final VoidCallback? onAdd;
   final VoidCallback? onSettings;
   final VoidCallback? onGenerator;
+  final bool hideUnavailable;
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final active = dark ? MoldatkTheme.gold : MoldatkTheme.navy;
-    final inactive = dark ? Colors.white60 : Colors.blueGrey;
+    final inactive = dark ? Colors.white70 : const Color(0xFF50677A);
     return Material(
       color: dark ? MoldatkTheme.darkNavigation : Colors.white,
       elevation: 6,
@@ -38,14 +40,15 @@ class LegacyOwnerNavigation extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
           child: Row(
             children: [
-              _tab(
-                LegacyOwnerTab.home,
-                'الرئيسية',
-                Icons.dashboard_outlined,
-                onHome,
-                active,
-                inactive,
-              ),
+              if (!hideUnavailable || onHome != null)
+                _tab(
+                  LegacyOwnerTab.home,
+                  'الرئيسية',
+                  Icons.dashboard_outlined,
+                  onHome,
+                  active,
+                  inactive,
+                ),
               _tab(
                 LegacyOwnerTab.subscribers,
                 'المشتركون',
@@ -54,38 +57,41 @@ class LegacyOwnerNavigation extends StatelessWidget {
                 active,
                 inactive,
               ),
-              Expanded(
-                child: Center(
-                  // Do not expand to Scaffold's full available height.
-                  heightFactor: 1,
-                  child: IconButton.filled(
-                    style: IconButton.styleFrom(
-                      backgroundColor: MoldatkTheme.navy,
-                      foregroundColor: MoldatkTheme.gold,
-                      minimumSize: const Size(46, 46),
+              if (!hideUnavailable || onAdd != null)
+                Expanded(
+                  child: Center(
+                    // Do not expand to Scaffold's full available height.
+                    heightFactor: 1,
+                    child: IconButton.filled(
+                      style: IconButton.styleFrom(
+                        backgroundColor: MoldatkTheme.navy,
+                        foregroundColor: MoldatkTheme.gold,
+                        minimumSize: const Size(46, 46),
+                      ),
+                      onPressed: onAdd,
+                      tooltip: 'إضافة مشترك جديد',
+                      icon: const Icon(Icons.add),
                     ),
-                    onPressed: onAdd,
-                    tooltip: 'إضافة مشترك جديد',
-                    icon: const Icon(Icons.add),
                   ),
                 ),
-              ),
-              _tab(
-                LegacyOwnerTab.settings,
-                'الإعدادات',
-                Icons.settings_outlined,
-                onSettings,
-                active,
-                inactive,
-              ),
-              _tab(
-                LegacyOwnerTab.generator,
-                'المولد',
-                Icons.power_outlined,
-                onGenerator,
-                active,
-                inactive,
-              ),
+              if (!hideUnavailable || onSettings != null)
+                _tab(
+                  LegacyOwnerTab.settings,
+                  'الإعدادات',
+                  Icons.settings_outlined,
+                  onSettings,
+                  active,
+                  inactive,
+                ),
+              if (!hideUnavailable || onGenerator != null)
+                _tab(
+                  LegacyOwnerTab.generator,
+                  'المولد',
+                  Icons.power_outlined,
+                  onGenerator,
+                  active,
+                  inactive,
+                ),
             ],
           ),
         ),

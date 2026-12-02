@@ -96,6 +96,7 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
     final result = await showDialog<(String, int)>(
       context: context,
       builder: (context) => MoldatkDialog(
+        icon: Icons.electrical_services_outlined,
         title: Text(cabin == null ? 'إضافة كابينة' : 'تعديل الكابينة'),
         content: Form(
           key: form,
@@ -165,6 +166,7 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
     final value = await showDialog<(String, int, int)>(
       context: context,
       builder: (context) => MoldatkDialog(
+        icon: Icons.layers_outlined,
         title: Text(tier == null ? 'إضافة نوع اشتراك' : 'تعديل نوع الاشتراك'),
         content: Form(
           key: form,
@@ -277,6 +279,7 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => MoldatkDialog(
+          icon: Icons.calendar_month_outlined,
           title: Text('معاينة الشهر ${p.month}'),
           content: SingleChildScrollView(
             child: Column(
@@ -378,6 +381,7 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => MoldatkDialog(
+        icon: Icons.account_balance_wallet_outlined,
         title: const Text('تصفير القاصة التجريبية'),
         content: Text(
           'سحب ${LegacyOwnerDashboard.money(ledger.cashBalance)} من القاصة. '
@@ -443,7 +447,7 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
       style: const TextStyle(fontWeight: FontWeight.w800),
     ),
     subtitle: Text(subtitle),
-    trailing: const Icon(Icons.chevron_left),
+    trailing: const Icon(Icons.chevron_right),
     onTap: () => setState(() => _section = section),
   );
 
@@ -592,7 +596,7 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
         leading: _icon(Icons.calendar_month_outlined, MoldatkTheme.blue),
         title: const Text('معاينة الشهر الجديد'),
         subtitle: const Text('معاينة الفواتير قبل اعتماد الشهر'),
-        trailing: const Icon(Icons.chevron_left),
+        trailing: const Icon(Icons.chevron_right),
         onTap: () => _previewMonth(context, ledger.nextMonth),
       ),
     ),
@@ -630,24 +634,50 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
     ),
   ];
 
-  Widget _cashbox(BuildContext context) => Card(
-    child: Column(
-      children: [
-        _moneyRow('رصيد القاصة', ledger.cashBalance),
-        _moneyRow('إجمالي السحوبات', ledger.withdrawn),
-        for (var i = 0; i < ledger.withdrawals.length; i++)
-          _moneyRow('تصفير ${i + 1}', ledger.withdrawals[i]),
-        Padding(
-          padding: const EdgeInsets.all(8),
-          child: OutlinedButton(
-            onPressed: ledger.cashBalance > 0
-                ? () => _resetCashbox(context)
-                : null,
-            child: const Text('تصفير الصندوق'),
+  Widget _cashbox(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Card(
+        color: MoldatkTheme.navy,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('رصيد القاصة', style: TextStyle(color: Colors.white)),
+              Text(
+                LegacyOwnerDashboard.money(ledger.cashBalance),
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  color: MoldatkTheme.gold,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
           ),
         ),
-      ],
-    ),
+      ),
+      Card(child: _cashboxActions(context)),
+    ],
+  );
+
+  Widget _cashboxActions(BuildContext context) => Column(
+    children: [
+      _moneyRow('إجمالي السحوبات', ledger.withdrawn),
+      for (var i = 0; i < ledger.withdrawals.length; i++)
+        _moneyRow('تصفير ${i + 1}', ledger.withdrawals[i]),
+      Padding(
+        padding: const EdgeInsets.all(8),
+        child: OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.error,
+          ),
+          onPressed: ledger.cashBalance > 0
+              ? () => _resetCashbox(context)
+              : null,
+          child: const Text('تصفير الصندوق'),
+        ),
+      ),
+    ],
   );
 
   List<Widget> _cabins(BuildContext context) => [
