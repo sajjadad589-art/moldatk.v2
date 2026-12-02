@@ -32,7 +32,7 @@ export const MobileAdSlider: React.FC<{ className?: string }> = ({ className = '
     }
 
     const cleanSlides = (data || [])
-      .filter((item: any) => typeof item.image_url === 'string' && item.image_url.trim().length > 0)
+      .filter((item: any) => typeof item.image_url === 'string' && Boolean(safeAdUrl(item.image_url)))
       .map((item: any) => ({
         id: item.id,
         title: item.title || null,
@@ -86,6 +86,7 @@ export const MobileAdSlider: React.FC<{ className?: string }> = ({ className = '
                 src={slide.image_url}
                 alt={slide.title || 'إعلان الإدارة'}
                 loading="lazy"
+                onError={() => { setSlides(current => current.filter(item => item.id !== slide.id)); setActiveIndex(0); }}
                 className="block w-full h-full object-cover bg-[#101b35]"
               />
             );
