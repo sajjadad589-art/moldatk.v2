@@ -69,7 +69,12 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
                   decoration: const InputDecoration(labelText: 'الشهر'),
                   items: [
                     for (var i = 0; i < _months.length; i++)
-                      DropdownMenuItem(value: i + 1, child: Text(_months[i])),
+                      DropdownMenuItem(
+                        value: i + 1,
+                        child: Text(
+                          '${_months[i]} (${(i + 1).toString().padLeft(2, '0')})',
+                        ),
+                      ),
                   ],
                   onChanged: (value) => month = value ?? month,
                 ),

@@ -71,9 +71,9 @@ void main() {
       await tester.tap(find.text('اختيار شهر التسعيرة'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '٢٠٢٧');
-      await tester.tap(find.text('كانون الأول'));
+      await tester.tap(find.text('كانون الأول (12)'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('تشرين الثاني').last);
+      await tester.tap(find.text('تشرين الثاني (11)').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('اختيار الشهر'));
       await tester.pumpAndSettle();
