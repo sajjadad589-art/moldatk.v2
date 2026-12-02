@@ -2,7 +2,7 @@ import { MobileAdSlider } from './mobile/MobileAdSlider';
 import { EntryAdvertisement } from './mobile/EntryAdvertisement';
 import { hasMonthlyPricing, NO_TARIFF_LABEL } from '../utils/pricingAvailability';
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, LogOut, UserPlus, Zap, MapPin, Wifi, WifiOff, Smartphone, Monitor, CheckCircle2, CreditCard } from 'lucide-react';
+import { Search, LogOut, UserPlus, Zap, MapPin, Wifi, WifiOff, Smartphone, Monitor, CheckCircle2, CreditCard, Home, Users, ReceiptText, Settings } from 'lucide-react';
 import { PaymentMethodModal, PaymentExecutionData } from './PaymentMethodModal';
 import { Subscriber, SubscriptionTierPricing, GeneratorSpecs, Collector, CollectorPermissions, SubscriberInvoice } from '../types';
 import { calculateSubscriberBill } from '../utils/formatters';
@@ -55,7 +55,14 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [selectedLineFilter, setSelectedLineFilter] = useState<string>('all');
-  const [showPaidList, setShowPaidList] = useState(false);
+  const [collectorTab, setCollectorTab] = useState<'home' | 'subscribers' | 'paid' | 'settings'>('home');
+  const showPaidList = collectorTab === 'paid';
+  const navigateCollector = (tab: typeof collectorTab) => {
+    setSearchTerm('');
+    setSelectedLineFilter('all');
+    setCollectorTab(tab);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
   const [paymentSubscriber, setPaymentSubscriber] = useState<Subscriber | null>(null);
   const [paymentSuccess, setPaymentSuccess] = useState<{ name: string; amount: number; method: string } | null>(null);
@@ -387,7 +394,7 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
 
   return (
     <div className="moldatk-safe-screen min-h-screen bg-[#070d1e] text-white p-4 sm:p-6 font-['Cairo'] select-none flex justify-center" dir="rtl">
-      <div className={`w-full ${viewMode === 'mobile' ? 'max-w-md border-x border-blue-900/40 shadow-2xl px-3' : 'max-w-6xl'} space-y-6 pb-12 transition-all`}>
+      <div className={`w-full ${viewMode === 'mobile' ? 'max-w-md border-x border-blue-900/40 shadow-2xl px-3' : 'max-w-6xl'} space-y-6 pb-28 transition-all`}>
         
         {/* الشريط العلوي */}
         <div className="flex items-center justify-between gap-2">
@@ -437,6 +444,8 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
           </div>
         </div>
 
+        <EntryAdvertisement />
+        {collectorTab === 'home' && <>
         {/* معلومات الجابي */}
         <div className="flex items-center justify-between bg-gradient-to-l from-[#14284a] to-[#101b35] border border-blue-800/50 p-4 rounded-2xl shadow-md">
           <div className="flex items-center gap-2.5">
@@ -456,7 +465,6 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
           </div>
         </div>
 
-        <EntryAdvertisement />
         <MobileAdSlider />
         {/* لوحة التحكم الميدانية */}
         <div className="space-y-4 pt-1">
@@ -496,8 +504,7 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
             </div>
 
             <button type="button"
-              aria-expanded={showPaidList}
-              onClick={() => setShowPaidList(!showPaidList)}
+              onClick={() => navigateCollector('paid')}
               className="bg-[#101b35] border border-emerald-500/30 hover:border-emerald-500/60 p-3.5 rounded-3xl text-center space-y-1 shadow-md cursor-pointer transition-all flex flex-col justify-between"
             >
               <div className="flex items-center justify-center gap-1 text-[11px] text-emerald-400 font-bold">
@@ -511,7 +518,8 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
           </div>
         </div>
 
-        <button type="button" onClick={() => { searchInputRef.current?.scrollIntoView({ block: 'center', behavior: 'auto' }); searchInputRef.current?.focus(); }} className="w-full bg-blue-600 hover:bg-blue-500 rounded-2xl p-3.5 text-sm font-black flex items-center justify-center gap-2"><Search className="w-5 h-5" /> البحث وتسديد الاشتراكات</button>
+        <button type="button" onClick={() => navigateCollector('subscribers')} className="w-full bg-blue-600 hover:bg-blue-500 rounded-2xl p-3.5 text-sm font-black flex items-center justify-center gap-2"><Search className="w-5 h-5" /> البحث وتسديد الاشتراكات</button>
+        </>}
         {showPaidList && (
           <div className="bg-emerald-950/20 border border-emerald-500/30 rounded-3xl p-4 space-y-3 animate-in fade-in duration-200">
             <div className="flex items-center justify-between pb-2 border-b border-emerald-500/20">
@@ -520,14 +528,14 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
                 <span>قائمة المشتركين الذين سددوا ({paidSubscribersList.length})</span>
               </h4>
               <button
-                onClick={() => setShowPaidList(false)}
+                onClick={() => navigateCollector('home')}
                 className="text-[11px] text-slate-400 hover:text-white cursor-pointer"
               >
-                إخفاء القائمة
+                العودة للرئيسية
               </button>
             </div>
 
-            <div className="space-y-2 max-h-60 overflow-y-auto">
+            <div className="space-y-2">
               {paidSubscribersList.length === 0 ? (
                 <div className="text-center py-4 text-slate-400 text-xs">لا يوجد مشتركين مسددين حالياً.</div>
               ) : (
@@ -555,6 +563,8 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
           </div>
         )}
 
+        {collectorTab === 'subscribers' && <>
+        <h2 className="text-lg font-black">المشتركون</h2>
         <div className="space-y-2">
           <span className="text-[11px] text-slate-400 flex items-center gap-1">
             <MapPin className="w-3.5 h-3.5 text-blue-400" />
@@ -655,6 +665,25 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
         </div>
 
 
+        </>}
+        {collectorTab === 'settings' && <section className="space-y-3" aria-label="إعدادات الجابي">
+          <h2 className="text-lg font-black">الإعدادات</h2>
+          <div className="rounded-2xl border border-blue-900/50 bg-[#101b35] p-4 space-y-2">
+            <p className="text-xs text-slate-400">حساب الجابي</p><p className="font-bold">{collectorName}</p>
+            <p className="text-sm text-slate-300">{generatorSpecs.generatorName}</p>
+          </div>
+          <div className="rounded-2xl border border-blue-900/50 bg-[#101b35] p-4 space-y-2">
+            <h3 className="text-sm font-bold">صلاحياتي</h3>
+            {[['استلام التسديدات', permissions.canCollectPayments], ['طباعة الوصولات', permissions.canPrintReceipts], ['إضافة مشترك', permissions.canAddSubscribers], ['إلغاء التسديد', permissions.canCancelPayments]].map(([label, allowed]) => <p key={String(label)} className="flex justify-between text-sm"><span>{label}</span><span className={allowed ? 'text-emerald-300' : 'text-slate-400'}>{allowed ? 'مسموح' : 'غير مسموح'}</span></p>)}
+          </div>
+          {onChangeViewMode && <button type="button" onClick={() => onChangeViewMode(viewMode === 'mobile' ? 'desktop' : 'mobile')} className="w-full rounded-2xl border border-blue-900/50 bg-[#101b35] p-4 text-right text-sm">تبديل العرض: {viewMode === 'mobile' ? 'وضع الحاسوب' : 'وضع الهاتف'}</button>}
+          <button type="button" onClick={onLogout} className="w-full rounded-2xl bg-rose-950/50 border border-rose-500/40 p-4 text-rose-200 text-sm font-bold">تسجيل الخروج</button>
+        </section>}
+        <nav aria-label="تنقل الجابي" className="fixed bottom-0 inset-x-0 z-30 border-t border-blue-900/50 bg-[#0b1428]/95 backdrop-blur" style={{paddingBottom:'env(safe-area-inset-bottom, 0px)'}}>
+          <div className="max-w-lg mx-auto grid grid-cols-4 px-2 py-2">
+            {([{id:'home',label:'الرئيسية',Icon:Home},{id:'subscribers',label:'المشتركون',Icon:Users},{id:'paid',label:'المسددون',Icon:ReceiptText},{id:'settings',label:'الإعدادات',Icon:Settings}] as const).map(({id,label,Icon}) => <button type="button" key={id} aria-current={collectorTab === id ? 'page' : undefined} onClick={() => navigateCollector(id)} className={`flex flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-bold ${collectorTab === id ? 'text-blue-300 bg-blue-500/10' : 'text-slate-400'}`}><Icon className="w-5 h-5"/>{label}</button>)}
+          </div>
+        </nav>
         <PaymentMethodModal
           isOpen={Boolean(paymentSubscriber)}
           onClose={() => setPaymentSubscriber(null)}

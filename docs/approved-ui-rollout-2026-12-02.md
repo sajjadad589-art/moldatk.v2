@@ -5,3 +5,5 @@ Phase 3: membership table, generator-scoped authorization and storage, selector 
 Phase 4: approved Electric Premium collector screens on the actual POSQuickView path, accessibility/light mode, receipt and payment regression. No direct production deployment before staging and tests.
 
 Phase 1b: collector dashboard, subscriber cards, direct search and success styling updated; collector uses the same sync badge. Client-side payment-method and printing checks are defense in depth, not proof of server-side authorization. Totals retain their original scoped accounting meaning and are not represented as collector-specific daily cash. Remaining: QR activation, multi-generator access, actual collector-specific ledger, complete navigation/settings/light theme, ads schema validation and integration tests.
+
+Phase 1c: actual collector bottom navigation separates dashboard, subscriber search, paid-subscriber list and settings. Settings show real permissions and existing display/logout controls. Paid subscribers are explicitly NOT represented as a collector-specific transaction history; that requires a verified ledger. No production merge.
