@@ -41,6 +41,61 @@ void expectInitialDashboard(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('owner previews and saves a half-amp discount in one dialog', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final ledger = OfflineDemoLedger();
+    final discounted = ledger.previewDiscount(85, 1);
+    await tester.pumpWidget(demoApp(() async => ledger));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('المشتركون'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '٨٥');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('offline-open-subscriber-85')));
+    await tester.pumpAndSettle();
+    final details = find.byKey(const ValueKey('offline-subscriber-detail-85'));
+    final edit = find.text('إضافة خصم');
+    await tester.scrollUntilVisible(
+      edit,
+      160,
+      scrollable: find.descendant(
+        of: details,
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await Scrollable.ensureVisible(tester.element(edit), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(edit.hitTestable());
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), '٠٫٢');
+    await tester.pumpAndSettle();
+    expect(find.text('أدخل أمبيرات كاملة أو أنصاف أمبير'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '٠٫٥');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'الفاتورة بعد الخصم: ${LegacyOwnerDashboard.money(discounted)}',
+      ),
+      findsOneWidget,
+    );
+    expect(ledger.subscriber(85).discountHalfAmperes, 0);
+    await tester.tap(find.text('حفظ الخصم'));
+    await tester.pumpAndSettle();
+    expect(ledger.subscriber(85).discountHalfAmperes, 1);
+    expect(ledger.subscriber(85).charge, discounted);
+    expect(find.text('خصم الأمبيرات الشهري'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('owner adds a subscriber from the grouped form on a phone', (
     tester,
   ) async {

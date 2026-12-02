@@ -12,6 +12,7 @@ import '../data/offline_demo_store.dart';
 import '../domain/offline_demo_ledger.dart';
 import 'offline_add_subscriber_dialog.dart';
 import 'offline_connection_button.dart';
+import 'offline_discount_dialog.dart';
 import 'offline_demo_receipt.dart';
 import 'offline_demo_settings.dart';
 import 'preview_advertising.dart';
@@ -705,79 +706,19 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
   }
 
   Future<void> _editDiscount(DemoSubscriber s) async {
-    var input = s.discountHalfAmperes.toString();
-    final form = GlobalKey<FormState>();
     final value = await showDialog<int>(
       context: context,
-      builder: (context) => MoldatkDialog(
-        title: const Text('خصم الأمبيرات التجريبي'),
-        content: Form(
-          key: form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('كل وحدة خصم تساوي نصف أمبير؛ 2 تعني أمبيراً.'),
-              TextFormField(
-                initialValue: input,
-                keyboardType: TextInputType.number,
-                onChanged: (v) => input = v,
-                decoration: const InputDecoration(labelText: 'وحدات الخصم'),
-                validator: (_) {
-                  final n = parseTariffAmount(input);
-                  if (n == null) return 'أدخل عدداً صحيحاً';
-                  try {
-                    _ledger.previewDiscount(s.id, n);
-                    return null;
-                  } on FormatException {
-                    return 'خصم غير صالح';
-                  }
-                },
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (form.currentState!.validate()) {
-                Navigator.pop(context, parseTariffAmount(input));
-              }
-            },
-            child: const Text('معاينة'),
-          ),
-        ],
+      builder: (context) => OfflineDiscountDialog(
+        subscriber: s,
+        previewCharge: (halfAmperes) =>
+            _ledger.previewDiscount(s.id, halfAmperes),
       ),
     );
     if (!mounted || value == null) return;
     try {
-      final charge = _ledger.previewDiscount(s.id, value);
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (context) => MoldatkDialog(
-          title: const Text('تأكيد الخصم'),
-          content: Text(
-            'الفاتورة الجديدة: ${LegacyOwnerDashboard.money(charge)}',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('رجوع'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('حفظ تجريبي'),
-            ),
-          ],
-        ),
-      );
-      if (!mounted || confirmed != true) return;
       setState(() => _ledger.setDiscount(s.id, value));
     } on FormatException {
-      if (mounted) _notice('تعذر تعديل الخصم.');
+      _notice('تعذر تعديل الخصم.');
     }
   }
 
@@ -949,7 +890,9 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                   onPressed: _ledger.canChangeAmperes(s) && !s.exempted
                       ? () => _editDiscount(s)
                       : null,
-                  child: const Text('تعديل الخصم'),
+                  child: Text(
+                    s.discountHalfAmperes == 0 ? 'إضافة خصم' : 'تعديل الخصم',
+                  ),
                 ),
         ),
         ListTile(
