@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import re
 
 ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / "android"
@@ -51,6 +52,11 @@ with tempfile.TemporaryDirectory() as temp:
             raise SystemExit(f"Unexpected Android launcher attribute: {original}")
         xml = xml.replace(original, branded, 1)
     xml = xml.replace("<application", '<application android:allowBackup="false"', 1)
+    xml = xml.replace(
+        "<application",
+        '<uses-permission android:name="android.permission.USE_BIOMETRIC" />\n    <application',
+        1,
+    )
     manifest.write_text(xml, encoding="utf-8")
     # Port the existing SUNMI SDK and receipt renderer into the Flutter shell.
     native = ROOT / "tool" / "android_native"
@@ -75,5 +81,15 @@ with tempfile.TemporaryDirectory() as temp:
     drawable = main / "res" / "drawable"
     drawable.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(native / "ic_moldatk_launcher.xml", drawable / "ic_moldatk_launcher.xml")
+    for styles in (main / "res").glob("values*/styles.xml"):
+        contents = styles.read_text(encoding="utf-8")
+        updated = re.sub(
+            r'(<style name="LaunchTheme" parent=")[^"]+',
+            r'\g<1>Theme.AppCompat.DayNight.NoActionBar',
+            contents,
+            count=1,
+        )
+        if updated != contents:
+            styles.write_text(updated, encoding="utf-8")
     shutil.copytree(android, DEST)
 print("Generated isolated Android platform. Package ID: com.mwaldatk.app.dev; release disabled.")

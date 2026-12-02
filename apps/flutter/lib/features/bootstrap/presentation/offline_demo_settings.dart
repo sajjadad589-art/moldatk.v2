@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../app/moldatk_theme.dart';
-import '../../admin/presentation/admin_demo_screen.dart';
 import '../../auth/presentation/legacy_owner_dashboard.dart';
 import '../../printing/presentation/sunmi_diagnostic_panel.dart';
 import '../../settings/domain/tariff_amount_input.dart';
 import '../domain/offline_demo_ledger.dart';
+import 'offline_demo_collectors.dart';
 
 Future<void> editDemoRate(
   BuildContext context,
@@ -61,13 +61,21 @@ class OfflineDemoSettings extends StatelessWidget {
   const OfflineDemoSettings({
     required this.ledger,
     required this.onChanged,
+    required this.onOpenCollector,
     this.startInCashbox = false,
+    this.biometricEnabled = false,
+    this.onConfigureBiometrics,
+    this.onLock,
     super.key,
   });
 
   final OfflineDemoLedger ledger;
   final VoidCallback onChanged;
+  final ValueChanged<DemoCollector> onOpenCollector;
   final bool startInCashbox;
+  final bool biometricEnabled;
+  final ValueChanged<bool>? onConfigureBiometrics;
+  final VoidCallback? onLock;
 
   Future<void> _editCabin(BuildContext context, DemoCabin? cabin) async {
     var name = cabin?.name ?? '';
@@ -137,26 +145,66 @@ class OfflineDemoSettings extends StatelessWidget {
     }
   }
 
-  Future<void> _editTier(BuildContext context, String tier) async {
-    var input = ledger.newInvoiceRates[tier]?.toString() ?? '';
+  Future<void> _editTier(BuildContext context, String? tier) async {
+    var name = ledger.tierLabels[tier] ?? '';
+    var rateInput = ledger.newInvoiceRates[tier]?.toString() ?? '';
+    var feeInput = tier == null ? '0' : ledger.fixedFeeFor(tier).toString();
     final form = GlobalKey<FormState>();
-    final value = await showDialog<int>(
+    final value = await showDialog<(String, int, int)>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('تسعيرة ${OfflineDemoLedger.tierLabels[tier]}'),
+        title: Text(tier == null ? 'إضافة نوع اشتراك' : 'تعديل نوع الاشتراك'),
         content: Form(
           key: form,
-          child: TextFormField(
-            initialValue: input,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'سعر الأمبير'),
-            onChanged: (v) => input = v,
-            validator: (_) {
-              final n = parseTariffAmount(input);
-              return n == null || n < 1 || n > 1000000
-                  ? 'أدخل سعراً صحيحاً'
-                  : null;
-            },
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  initialValue: name,
+                  decoration: const InputDecoration(
+                    labelText: 'اسم نوع الاشتراك',
+                  ),
+                  onChanged: (value) => name = value,
+                  validator: (_) =>
+                      name.trim().isEmpty || name.trim().length > 60
+                      ? 'أدخل اسماً لا يتجاوز ٦٠ حرفاً'
+                      : null,
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  initialValue: rateInput,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'سعر الأمبير بالدينار',
+                  ),
+                  onChanged: (value) => rateInput = value,
+                  validator: (_) {
+                    final value = parseTariffAmount(rateInput);
+                    return value == null || value < 1 || value > 1000000
+                        ? 'أدخل سعراً بين ١ و١٬٠٠٠٬٠٠٠'
+                        : null;
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextFormField(
+                  initialValue: feeInput,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'رسم ثابت على الفاتورة',
+                  ),
+                  onChanged: (value) => feeInput = value,
+                  validator: (_) {
+                    final value = parseTariffAmount(feeInput);
+                    return value == null || value < 0 || value > 1000000
+                        ? 'أدخل رسماً بين صفر و١٬٠٠٠٬٠٠٠'
+                        : null;
+                  },
+                ),
+                const SizedBox(height: 8),
+                const Text('الأسعار الجديدة تنطبق على الفواتير الجديدة.'),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -167,21 +215,32 @@ class OfflineDemoSettings extends StatelessWidget {
           FilledButton(
             onPressed: () {
               if (form.currentState!.validate()) {
-                Navigator.pop(context, parseTariffAmount(input));
+                Navigator.pop(context, (
+                  name,
+                  parseTariffAmount(rateInput)!,
+                  parseTariffAmount(feeInput)!,
+                ));
               }
             },
-            child: const Text('حفظ للفواتير الجديدة'),
+            child: const Text('حفظ'),
           ),
         ],
       ),
     );
     if (!context.mounted || value == null) return;
     try {
-      ledger.setTierRate(tier, value);
+      ledger.saveSubscriptionType(
+        tier: tier,
+        name: value.$1,
+        rate: value.$2,
+        fixedFee: value.$3,
+      );
       onChanged();
     } on FormatException {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذر حفظ التسعيرة التجريبية.')),
+        const SnackBar(
+          content: Text('تعذر حفظ نوع الاشتراك. تحقق من تكرار الاسم.'),
+        ),
       );
     }
   }
@@ -385,6 +444,29 @@ class OfflineDemoSettings extends StatelessWidget {
         ),
         if (!startInCashbox) cashbox,
         _heading('فروع وإعدادات المنظومة'),
+        OfflineDemoCollectors(
+          ledger: ledger,
+          onChanged: onChanged,
+          onOpen: onOpenCollector,
+        ),
+        if (onConfigureBiometrics != null)
+          Card(
+            child: Column(
+              children: [
+                SwitchListTile(
+                  secondary: _icon(Icons.fingerprint, MoldatkTheme.blue),
+                  title: const Text('فتح التجربة المحلية بالبصمة'),
+                  value: biometricEnabled,
+                  onChanged: onConfigureBiometrics,
+                ),
+                if (biometricEnabled)
+                  OutlinedButton(
+                    onPressed: onLock,
+                    child: const Text('قفل التجربة الآن'),
+                  ),
+              ],
+            ),
+          ),
         Card(
           child: ListTile(
             leading: _icon(Icons.price_change_outlined, Colors.teal),
@@ -419,22 +501,26 @@ class OfflineDemoSettings extends StatelessWidget {
             leading: _icon(Icons.category_outlined, Colors.deepPurple),
             title: const Text('أنواع الاشتراكات'),
             children: [
-              for (final tier in ['commercial', 'golden'])
+              for (final tier in ledger.tierLabels.entries)
                 ListTile(
-                  title: Text(OfflineDemoLedger.tierLabels[tier]!),
+                  title: Text(tier.value),
                   subtitle: Text(
-                    ledger.newInvoiceRates[tier] == null
-                        ? 'غير محدد'
-                        : LegacyOwnerDashboard.money(
-                            ledger.newInvoiceRates[tier],
-                          ),
+                    ledger.newInvoiceRates[tier.key] == null
+                        ? 'السعر غير محدد'
+                        : '${LegacyOwnerDashboard.money(ledger.newInvoiceRates[tier.key])} للأمبير'
+                              '${ledger.fixedFeeFor(tier.key) == 0 ? "" : " · رسم ثابت ${LegacyOwnerDashboard.money(ledger.fixedFeeFor(tier.key))}"}',
                   ),
                   trailing: IconButton(
-                    tooltip: 'ضبط التسعيرة',
-                    onPressed: () => _editTier(context, tier),
+                    tooltip: 'تعديل نوع الاشتراك',
+                    onPressed: () => _editTier(context, tier.key),
                     icon: const Icon(Icons.edit_outlined),
                   ),
                 ),
+              OutlinedButton.icon(
+                onPressed: () => _editTier(context, null),
+                icon: const Icon(Icons.add),
+                label: const Text('إضافة نوع اشتراك'),
+              ),
               const ListTile(
                 title: Text('مجاني'),
                 subtitle: Text('من خلال الإعفاء التجريبي للمشترك'),
@@ -470,20 +556,6 @@ class OfflineDemoSettings extends StatelessWidget {
                 label: const Text('إضافة كابينة'),
               ),
             ],
-          ),
-        ),
-        Card(
-          child: ListTile(
-            leading: _icon(
-              Icons.admin_panel_settings_outlined,
-              Colors.deepPurple,
-            ),
-            title: const Text('معاينة إدارة المنصة'),
-            subtitle: const Text('حسابات وصلاحيات تجريبية منفصلة'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const AdminDemoScreen()),
-            ),
           ),
         ),
         Card(

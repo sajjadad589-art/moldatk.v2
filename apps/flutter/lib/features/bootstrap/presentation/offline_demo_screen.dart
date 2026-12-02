@@ -13,9 +13,18 @@ import 'offline_demo_settings.dart';
 
 /// Local interactive demo only; never receives a server gateway.
 class OfflineDemoScreen extends StatefulWidget {
-  const OfflineDemoScreen({this.openLedger, super.key});
+  const OfflineDemoScreen({
+    this.openLedger,
+    this.biometricEnabled = false,
+    this.onConfigureBiometrics,
+    this.onLock,
+    super.key,
+  });
 
   final Future<OfflineDemoLedger> Function()? openLedger;
+  final bool biometricEnabled;
+  final ValueChanged<bool>? onConfigureBiometrics;
+  final VoidCallback? onLock;
 
   @override
   State<OfflineDemoScreen> createState() => _OfflineDemoScreenState();
@@ -63,7 +72,14 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
   @override
   Widget build(BuildContext context) {
     final ledger = _ledger;
-    if (ledger != null) return _OfflineDemoOwnerScreen(ledger: ledger);
+    if (ledger != null) {
+      return _OfflineDemoOwnerScreen(
+        ledger: ledger,
+        biometricEnabled: widget.biometricEnabled,
+        onConfigureBiometrics: widget.onConfigureBiometrics,
+        onLock: widget.onLock,
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('مولدتك — تجربة محلية')),
       body: Center(
@@ -86,9 +102,19 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
 }
 
 class _OfflineDemoOwnerScreen extends StatefulWidget {
-  const _OfflineDemoOwnerScreen({required this.ledger});
+  const _OfflineDemoOwnerScreen({
+    required this.ledger,
+    this.collector,
+    this.biometricEnabled = false,
+    this.onConfigureBiometrics,
+    this.onLock,
+  });
 
   final OfflineDemoLedger ledger;
+  final DemoCollector? collector;
+  final bool biometricEnabled;
+  final ValueChanged<bool>? onConfigureBiometrics;
+  final VoidCallback? onLock;
 
   @override
   State<_OfflineDemoOwnerScreen> createState() =>
@@ -104,6 +130,38 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
   int? _selectedId;
   bool _settingsCashbox = false;
   final _search = TextEditingController();
+
+  int? get _collectorId => widget.collector?.id;
+  bool get _isOwner => _collectorId == null;
+
+  bool _can(DemoCollectorPermission permission, [int? cabin]) {
+    final id = _collectorId;
+    return id == null || _ledger.collectorCan(id, permission, cabin: cabin);
+  }
+
+  bool _canRead(int cabin) {
+    final id = _collectorId;
+    return id == null || _ledger.collectorCabins(id).contains(cabin);
+  }
+
+  List<DemoCabin> get _visibleCabins =>
+      _ledger.cabins.where((cabin) => _canRead(cabin.id)).toList();
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_isOwner) _tab = LegacyOwnerTab.subscribers;
+  }
+
+  Future<void> _openCollector(DemoCollector collector) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            _OfflineDemoOwnerScreen(ledger: _ledger, collector: collector),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
 
   @override
   void dispose() {
@@ -157,9 +215,12 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
   }
 
   Future<void> _add() async {
+    if (!_can(DemoCollectorPermission.add)) return;
+    final allowedCabins = _visibleCabins;
+    if (allowedCabins.isEmpty) return;
     var name = '';
     var amps = '';
-    var cabinId = _ledger.cabins.first.id;
+    var cabinId = allowedCabins.first.id;
     var tier = 'normal';
     final form = GlobalKey<FormState>();
     final result = await showDialog<(String, int, int, String)>(
@@ -194,7 +255,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                   initialValue: cabinId,
                   decoration: const InputDecoration(labelText: 'الكابينة'),
                   items: [
-                    for (final c in _ledger.cabins)
+                    for (final c in allowedCabins)
                       DropdownMenuItem(value: c.id, child: Text(c.name)),
                   ],
                   onChanged: (v) => cabinId = v ?? cabinId,
@@ -207,7 +268,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                       DropdownMenuItem(
                         value: entry.key,
                         child: Text(
-                          '${OfflineDemoLedger.tierLabels[entry.key]} — '
+                          '${_ledger.tierLabels[entry.key]} — '
                           '${entry.value} د.ع',
                         ),
                       ),
@@ -243,7 +304,13 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     if (!mounted || result == null) return;
     try {
       setState(() {
-        _ledger.add(result.$1, result.$2, cabinId: result.$3, tier: result.$4);
+        _ledger.add(
+          result.$1,
+          result.$2,
+          cabinId: result.$3,
+          tier: result.$4,
+          collectorId: _collectorId,
+        );
         _query = '';
         _search.clear();
         _payment = DemoPaymentFilter.all;
@@ -257,6 +324,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
   }
 
   Future<void> _collect(DemoSubscriber s) async {
+    if (!_can(DemoCollectorPermission.collect, s.cabinId)) return;
     var amount = '';
     final outstanding = _ledger.outstandingFor(s);
     final form = GlobalKey<FormState>();
@@ -303,13 +371,30 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     );
     if (!mounted || result == null) return;
     try {
-      setState(() => _ledger.collect(s.id, result));
+      final receipt = _ledger.collect(s.id, result, collectorId: _collectorId);
+      setState(() {});
+      if (_can(DemoCollectorPermission.receipts, s.cabinId)) {
+        await _openReceipt(receipt);
+      } else {
+        _notice('تم تسجيل التسديد التجريبي.');
+      }
     } on FormatException {
       _notice('تعذر التسديد التجريبي.');
     }
   }
 
+  Future<void> _openReceipt(DemoReceipt receipt) async {
+    final cabin = _ledger.subscriber(receipt.subscriberId).cabinId;
+    if (!_can(DemoCollectorPermission.receipts, cabin)) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OfflineDemoReceipt(receipt: receipt),
+      ),
+    );
+  }
+
   Future<void> _editProfile(DemoSubscriber s) async {
+    if (!_can(DemoCollectorPermission.edit, s.cabinId)) return;
     var name = s.name;
     var phone = s.phone;
     final form = GlobalKey<FormState>();
@@ -365,13 +450,26 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     );
     if (!mounted || result == null) return;
     try {
-      setState(() => _ledger.editProfile(s.id, result.$1, result.$2));
+      setState(
+        () => _ledger.editProfile(
+          s.id,
+          result.$1,
+          result.$2,
+          collectorId: _collectorId,
+        ),
+      );
     } on FormatException {
       _notice('تعذر تعديل بيانات المشترك.');
     }
   }
 
   Future<void> _reverse(DemoReceipt receipt) async {
+    if (!_can(
+      DemoCollectorPermission.cancel,
+      _ledger.subscriber(receipt.subscriberId).cabinId,
+    )) {
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -394,7 +492,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     );
     if (!mounted || confirmed != true) return;
     try {
-      setState(() => _ledger.reverse(receipt.id));
+      setState(() => _ledger.reverse(receipt.id, collectorId: _collectorId));
     } on FormatException {
       _notice('تعذر إلغاء الإيصال.');
     }
@@ -579,6 +677,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
   }
 
   Future<void> _toggleExemption(DemoSubscriber s) async {
+    if (!_can(DemoCollectorPermission.exempt, s.cabinId)) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -602,7 +701,10 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     );
     if (!mounted || confirmed != true) return;
     try {
-      setState(() => _ledger.setExemption(s.id, !s.exempted));
+      setState(
+        () =>
+            _ledger.setExemption(s.id, !s.exempted, collectorId: _collectorId),
+      );
     } on FormatException {
       _notice('تعذر تعديل الإعفاء.');
     }
@@ -621,6 +723,8 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     final receipts = _ledger.receipts.where((r) => r.subscriberId == s.id);
     final outstanding = _ledger.outstandingFor(s);
     final status = _statusOf(s, outstanding);
+    final seeReceipt = _can(DemoCollectorPermission.receipts, s.cabinId);
+    final cancelPayment = _can(DemoCollectorPermission.cancel, s.cabinId);
     return ListView(
       key: ValueKey('offline-subscriber-detail-${s.id}'),
       padding: const EdgeInsets.all(14),
@@ -659,12 +763,13 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                         ],
                       ),
                     ),
-                    IconButton(
-                      onPressed: () => _editProfile(s),
-                      tooltip: 'تعديل بيانات المشترك',
-                      color: Colors.white,
-                      icon: const Icon(Icons.edit_outlined),
-                    ),
+                    if (_can(DemoCollectorPermission.edit, s.cabinId))
+                      IconButton(
+                        onPressed: () => _editProfile(s),
+                        tooltip: 'تعديل بيانات المشترك',
+                        color: Colors.white,
+                        icon: const Icon(Icons.edit_outlined),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -689,7 +794,8 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                     ),
                   ],
                 ),
-                if (outstanding > 0) ...[
+                if (outstanding > 0 &&
+                    _can(DemoCollectorPermission.collect, s.cabinId)) ...[
                   const SizedBox(height: 10),
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
@@ -712,10 +818,9 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
         ListTile(
           title: const Text('الكابينة'),
           subtitle: Text(_ledger.cabin(s.cabinId).name),
-          trailing: TextButton(
-            onPressed: () => _move(s),
-            child: const Text('نقل'),
-          ),
+          trailing: !_isOwner
+              ? null
+              : TextButton(onPressed: () => _move(s), child: const Text('نقل')),
         ),
         ListTile(
           title: const Text('الأمبيرات'),
@@ -724,42 +829,46 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                 ? '${s.amperes} أمبير'
                 : '${s.amperes} أمبير — تعديل يتطلب مراجعة مالية',
           ),
-          trailing: TextButton(
-            onPressed: _ledger.canChangeAmperes(s)
-                ? () => _editAmperes(s)
-                : null,
-            child: const Text('تعديل'),
-          ),
+          trailing: !_isOwner
+              ? null
+              : TextButton(
+                  onPressed: _ledger.canChangeAmperes(s)
+                      ? () => _editAmperes(s)
+                      : null,
+                  child: const Text('تعديل'),
+                ),
         ),
         ListTile(
           title: const Text('نوع الاشتراك'),
-          subtitle: Text(
-            s.exempted ? 'مجاني' : OfflineDemoLedger.tierLabels[s.tier]!,
-          ),
+          subtitle: Text(s.exempted ? 'مجاني' : _ledger.tierLabels[s.tier]!),
           trailing: Text(LegacyOwnerDashboard.money(s.invoiceRate)),
         ),
         ListTile(
           title: const Text('الخصم'),
           subtitle: Text(LegacyOwnerDashboard.money(s.discount)),
-          trailing: TextButton(
-            onPressed: _ledger.canChangeAmperes(s) && !s.exempted
-                ? () => _editDiscount(s)
-                : null,
-            child: const Text('تعديل الخصم'),
-          ),
+          trailing: !_isOwner
+              ? null
+              : TextButton(
+                  onPressed: _ledger.canChangeAmperes(s) && !s.exempted
+                      ? () => _editDiscount(s)
+                      : null,
+                  child: const Text('تعديل الخصم'),
+                ),
         ),
         ListTile(
           title: const Text('الإعفاء'),
           subtitle: Text(s.exempted ? 'معفى' : 'غير معفى'),
-          trailing: TextButton(
-            onPressed:
-                _ledger.canChangeAmperes(s) &&
-                    s.discountHalfAmperes == 0 &&
-                    _ledger.previousDebt(s.id) == 0
-                ? () => _toggleExemption(s)
-                : null,
-            child: Text(s.exempted ? 'إلغاء الإعفاء' : 'إعفاء'),
-          ),
+          trailing: !_can(DemoCollectorPermission.exempt, s.cabinId)
+              ? null
+              : TextButton(
+                  onPressed:
+                      _ledger.canChangeAmperes(s) &&
+                          s.discountHalfAmperes == 0 &&
+                          _ledger.previousDebt(s.id) == 0
+                      ? () => _toggleExemption(s)
+                      : null,
+                  child: Text(s.exempted ? 'إلغاء الإعفاء' : 'إعفاء'),
+                ),
         ),
         ListTile(
           title: const Text('فاتورة الشهر'),
@@ -789,26 +898,28 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
               ),
           ],
         ),
-        const Divider(),
-        const Text('الإيصالات التجريبية المحلية'),
-        if (receipts.isEmpty) const Text('لا توجد إيصالات جديدة.'),
-        for (final r in receipts)
-          ListTile(
-            leading: const Icon(Icons.receipt_long_outlined),
-            title: Text('إيصال ${r.id}'),
-            subtitle: Text(LegacyOwnerDashboard.money(r.amount)),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => OfflineDemoReceipt(receipt: r),
-              ),
+        if (seeReceipt || cancelPayment) ...[
+          const Divider(),
+          const Text('الإيصالات التجريبية المحلية'),
+          if (receipts.isEmpty) const Text('لا توجد إيصالات جديدة.'),
+          for (final r in receipts)
+            ListTile(
+              leading: const Icon(Icons.receipt_long_outlined),
+              title: Text('إيصال ${r.id}'),
+              subtitle: Text(LegacyOwnerDashboard.money(r.amount)),
+              onTap: seeReceipt ? () => _openReceipt(r) : null,
+              trailing: r.reversed
+                  ? const Text('ملغى')
+                  : !cancelPayment
+                  ? null
+                  : TextButton(
+                      onPressed: _ledger.canReverse(r)
+                          ? () => _reverse(r)
+                          : null,
+                      child: const Text('إلغاء التسديد'),
+                    ),
             ),
-            trailing: r.reversed
-                ? const Text('ملغى')
-                : TextButton(
-                    onPressed: _ledger.canReverse(r) ? () => _reverse(r) : null,
-                    child: const Text('إلغاء التسديد'),
-                  ),
-          ),
+        ],
       ],
     );
   }
@@ -952,12 +1063,18 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
 
   Widget _subscribers() {
     final id = _selectedId;
-    if (id != null) return _subscriberDetail(_ledger.subscriber(id));
-    final rows = _ledger.searchSubscribers(
-      query: _query,
-      payment: _payment,
-      cabinId: _cabinFilter,
-    );
+    if (id != null) {
+      final subscriber = _ledger.subscriber(id);
+      if (_canRead(subscriber.cabinId)) return _subscriberDetail(subscriber);
+    }
+    final rows = _ledger
+        .searchSubscribers(
+          query: _query,
+          payment: _payment,
+          cabinId: _cabinFilter,
+        )
+        .where((subscriber) => _canRead(subscriber.cabinId))
+        .toList();
     return Column(
       children: [
         Padding(
@@ -990,7 +1107,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
               MoldatkTheme.cyan,
               () => setState(() => _cabinFilter = null),
             ),
-            for (final cabin in _ledger.cabins)
+            for (final cabin in _visibleCabins)
               _filter(
                 cabin.name,
                 _cabinFilter == cabin.id,
@@ -1033,34 +1150,61 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     );
   }
 
+  Widget _collectorReports(int id) {
+    if (!_can(DemoCollectorPermission.reports)) return _subscribers();
+    final report = _ledger.collectorReport(id);
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        const ListTile(title: Text('التقارير الشهرية للكابينات المسندة')),
+        ListTile(
+          title: const Text('إجمالي الاستحقاق'),
+          trailing: Text(LegacyOwnerDashboard.money(report.charges)),
+        ),
+        ListTile(
+          title: const Text('إجمالي المسدد'),
+          trailing: Text(LegacyOwnerDashboard.money(report.paid)),
+        ),
+        ListTile(
+          title: const Text('إجمالي الديون'),
+          trailing: Text(LegacyOwnerDashboard.money(report.outstanding)),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final report = _ledger.report;
+    final report = _isOwner ? _ledger.report : null;
     return Scaffold(
       key: const ValueKey('offline-owner-ready'),
       appBar: AppBar(
         titleSpacing: 14,
         toolbarHeight: 64,
-        title: const Row(
+        title: Row(
           children: [
-            MoldatkMark(size: 34),
-            SizedBox(width: 10),
+            const MoldatkMark(size: 34),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  const Text(
                     'نظام مولدتك',
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
                   ),
                   Text(
-                    'مولدة تجريبية',
-                    style: TextStyle(color: Colors.white70, fontSize: 11),
+                    widget.collector == null
+                        ? 'مولدة تجريبية'
+                        : 'الجابي التجريبي · ${widget.collector!.name}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white70, fontSize: 11),
                   ),
                 ],
               ),
             ),
-            Tooltip(
+            const Tooltip(
               message: 'بيانات وهمية محفوظة محلياً — بدون اتصال بالسيرفر',
               child: Icon(Icons.cloud_off_outlined, color: MoldatkTheme.gold),
             ),
@@ -1069,11 +1213,13 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
       ),
       bottomNavigationBar: LegacyOwnerNavigation(
         selected: _tab,
-        onHome: () => _select(LegacyOwnerTab.home),
+        onHome: _isOwner ? () => _select(LegacyOwnerTab.home) : null,
         onSubscribers: () => _select(LegacyOwnerTab.subscribers),
-        onAdd: _add,
-        onSettings: () => _select(LegacyOwnerTab.settings),
-        onGenerator: () => _select(LegacyOwnerTab.generator),
+        onAdd: _can(DemoCollectorPermission.add) ? _add : null,
+        onSettings: _can(DemoCollectorPermission.reports)
+            ? () => _select(LegacyOwnerTab.settings)
+            : null,
+        onGenerator: _isOwner ? () => _select(LegacyOwnerTab.generator) : null,
       ),
       body: SafeArea(
         child: switch (_tab) {
@@ -1094,12 +1240,19 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
             ),
           ),
           LegacyOwnerTab.subscribers => _subscribers(),
-          LegacyOwnerTab.settings => OfflineDemoSettings(
-            key: ValueKey(_settingsCashbox),
-            ledger: _ledger,
-            startInCashbox: _settingsCashbox,
-            onChanged: () => setState(() {}),
-          ),
+          LegacyOwnerTab.settings =>
+            !_isOwner
+                ? _collectorReports(_collectorId!)
+                : OfflineDemoSettings(
+                    key: ValueKey(_settingsCashbox),
+                    ledger: _ledger,
+                    startInCashbox: _settingsCashbox,
+                    onOpenCollector: _openCollector,
+                    biometricEnabled: widget.biometricEnabled,
+                    onConfigureBiometrics: widget.onConfigureBiometrics,
+                    onLock: widget.onLock,
+                    onChanged: () => setState(() {}),
+                  ),
           LegacyOwnerTab.generator => ListView(
             padding: const EdgeInsets.all(14),
             children: const [LegacyGeneratorMonitor()],

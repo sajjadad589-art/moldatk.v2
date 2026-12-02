@@ -366,6 +366,86 @@ void main() {
     },
   );
 
+  test('a custom tariff retains historical invoice and receipt prices', () {
+    final ledger = OfflineDemoLedger();
+    ledger.saveSubscriptionType(name: 'ليلي', rate: 17000, fixedFee: 2000);
+    final tier = ledger.tierLabels.keys.last;
+    ledger.add('مشترك اختبار', 5, tier: tier);
+    final id = ledger.subscribers.last.id;
+    expect(ledger.subscriber(id).charge, 87000);
+    ledger.saveSubscriptionType(
+      tier: tier,
+      name: 'ليلي',
+      rate: 20000,
+      fixedFee: 3000,
+    );
+    final receipt = ledger.collect(id, 10000);
+    expect(receipt.charge, 87000);
+    expect(receipt.fixedFee, 2000);
+    ledger.activateNextMonth('2026-12');
+    final restored = OfflineDemoLedger.restore(ledger.journal);
+    expect(restored.tierLabels[tier], 'ليلي');
+    expect(restored.subscriber(id).charge, 103000);
+    expect(restored.invoicesFor(id).first.total, 87000);
+    expect(restored.receipts.single.fixedFee, 2000);
+  });
+
+  test(
+    'collector mutations enforce cabin and current permissions on replay',
+    () {
+      final ledger = OfflineDemoLedger();
+      final assigned = ledger.subscribers.firstWhere(
+        (s) => s.paid == 0 && s.cabinId == 1,
+      );
+      final outside = ledger.subscribers.firstWhere(
+        (s) => s.paid == 0 && s.cabinId != 1,
+      );
+      ledger.saveCollector(
+        name: 'جابي الاختبار',
+        cabins: {1},
+        permissions: {
+          DemoCollectorPermission.collect,
+          DemoCollectorPermission.reports,
+        },
+        active: true,
+      );
+      final id = ledger.collectors.single.id;
+      expect(
+        () => ledger.collect(outside.id, 5000, collectorId: id),
+        throwsFormatException,
+      );
+      expect(
+        () => ledger.editProfile(assigned.id, 'اسم آخر', '', collectorId: id),
+        throwsFormatException,
+      );
+      final receipt = ledger.collect(assigned.id, 5000, collectorId: id);
+      expect(receipt.collectorName, 'جابي الاختبار');
+      expect(
+        () => ledger.reverse(receipt.id, collectorId: id),
+        throwsFormatException,
+      );
+      expect(
+        ledger.collectorReport(id).subscribers,
+        ledger.subscribers.where((s) => s.cabinId == 1).length,
+      );
+      ledger.saveCollector(
+        id: id,
+        name: 'جابي الاختبار',
+        cabins: {1},
+        permissions: {},
+        active: false,
+      );
+      expect(
+        () => ledger.collect(assigned.id, 5000, collectorId: id),
+        throwsFormatException,
+      );
+      final restored = OfflineDemoLedger.restore(ledger.journal);
+      expect(restored.receipts.single.collectorName, 'جابي الاختبار');
+      expect(restored.collectorCabins(id), isEmpty);
+      expect(() => restored.collectorReport(id), throwsFormatException);
+    },
+  );
+
   test('annual invoice report does not double-count carried debt', () {
     final ledger = OfflineDemoLedger();
     ledger.activateNextMonth('2026-12');

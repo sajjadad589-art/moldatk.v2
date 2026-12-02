@@ -97,6 +97,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(ledger.subscriber(85).paid, 15000);
     expect(ledger.cashBalance, 4215000);
+    expect(find.text(OfflineDemoReceipt.warning), findsOneWidget);
+    expect(find.text('DEMO-1'), findsOneWidget);
+    await tester.tap(find.byType(BackButton).hitTestable());
+    await tester.pumpAndSettle();
 
     final receipt = find.text('إيصال 1');
     await tester.scrollUntilVisible(receipt, 200, scrollable: detailScroll);

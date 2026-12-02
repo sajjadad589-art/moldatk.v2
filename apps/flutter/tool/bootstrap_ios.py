@@ -1,5 +1,6 @@
 """Generate a disposable iOS simulator project, never overwrite platform sources."""
 from pathlib import Path
+import plistlib
 import shutil
 import subprocess
 import tempfile
@@ -22,5 +23,11 @@ with tempfile.TemporaryDirectory() as tmp:
     pbx = project / "Runner.xcodeproj" / "project.pbxproj"
     if "com.mwaldatk.preview" not in pbx.read_text(encoding="utf-8"):
         raise SystemExit("Unexpected iOS bundle identity.")
+    info = project / "Runner" / "Info.plist"
+    with info.open("rb") as source:
+        properties = plistlib.load(source)
+    properties["NSFaceIDUsageDescription"] = "فتح تجربة مولدتك المحلية بهوية الجهاز."
+    with info.open("wb") as target:
+        plistlib.dump(properties, target, sort_keys=False)
     shutil.copytree(project, dest)
 print("Generated isolated simulator project com.mwaldatk.preview.")

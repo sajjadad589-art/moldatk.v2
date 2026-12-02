@@ -7,6 +7,33 @@ import '../../settings/domain/month_activation_command.dart';
 
 enum DemoPaymentFilter { all, paid, partial, unpaid, outstanding, free }
 
+enum DemoCollectorPermission {
+  collect,
+  cancel,
+  add,
+  edit,
+  exempt,
+  receipts,
+  reports,
+}
+
+class DemoCollector {
+  DemoCollector(
+    this.id,
+    this.name,
+    Set<int> cabins,
+    Set<DemoCollectorPermission> permissions,
+    this.active,
+  ) : cabins = Set.unmodifiable(cabins),
+      permissions = Set.unmodifiable(permissions);
+
+  final int id;
+  final String name;
+  final Set<int> cabins;
+  final Set<DemoCollectorPermission> permissions;
+  final bool active;
+}
+
 /// Synthetic data; no network, credentials or production records.
 class OfflineDemoLedger {
   static const month = '2026-11';
@@ -69,11 +96,46 @@ class OfflineDemoLedger {
         return value;
       }
 
+      final actor = event['collector'] == null ? null : number('collector');
+
       switch (event['op']) {
         case 'rate':
           ledger.setNewInvoiceRate(number('value'));
         case 'tierRate':
           ledger.setTierRate(string('tier'), number('value'));
+        case 'subscriptionType':
+          ledger.saveSubscriptionType(
+            tier: event['tier'] == null ? null : string('tier'),
+            name: string('name'),
+            rate: number('rate'),
+            fixedFee: number('fixedFee'),
+          );
+        case 'collector':
+          final cabins = event['cabins'];
+          final permissions = event['permissions'];
+          final active = event['active'];
+          if (cabins is! List ||
+              cabins.any((entry) => entry is! int) ||
+              permissions is! List ||
+              permissions.any(
+                (entry) =>
+                    !DemoCollectorPermission.values.any((p) => p.name == entry),
+              ) ||
+              active is! bool) {
+            throw const FormatException('Invalid demo collector settings');
+          }
+          ledger.saveCollector(
+            id: event['id'] == null ? null : number('id'),
+            name: string('name'),
+            cabins: cabins.cast<int>().toSet(),
+            permissions: permissions
+                .map(
+                  (entry) =>
+                      DemoCollectorPermission.values.byName(entry as String),
+                )
+                .toSet(),
+            active: active,
+          );
         case 'cabin':
           ledger.saveCabin(
             id: event['id'] == null ? null : number('id'),
@@ -90,11 +152,17 @@ class OfflineDemoLedger {
             number('amps'),
             cabinId: number('cabin'),
             tier: event.containsKey('tier') ? string('tier') : 'normal',
+            collectorId: actor,
           );
         case 'rename':
           ledger.rename(number('id'), string('name'));
         case 'profile':
-          ledger.editProfile(number('id'), string('name'), string('phone'));
+          ledger.editProfile(
+            number('id'),
+            string('name'),
+            string('phone'),
+            collectorId: actor,
+          );
         case 'amperes':
           ledger.changeAmperes(number('id'), number('amps'));
         case 'discount':
@@ -103,13 +171,17 @@ class OfflineDemoLedger {
           if (event['value'] is! bool) {
             throw const FormatException('Invalid exemption');
           }
-          ledger.setExemption(number('id'), event['value'] as bool);
+          ledger.setExemption(
+            number('id'),
+            event['value'] as bool,
+            collectorId: actor,
+          );
         case 'month':
           ledger.activateNextMonth(string('month'));
         case 'collect':
-          ledger.collect(number('id'), number('amount'));
+          ledger.collect(number('id'), number('amount'), collectorId: actor);
         case 'reverse':
-          ledger.reverse(number('id'));
+          ledger.reverse(number('id'), collectorId: actor);
         default:
           throw const FormatException('Unknown demo event');
       }
@@ -177,6 +249,66 @@ class OfflineDemoLedger {
       ? 'partial'
       : 'unpaid';
   final _receipts = <DemoReceipt>[];
+  final _collectors = <int, DemoCollector>{};
+  List<DemoCollector> get collectors => List.unmodifiable(_collectors.values);
+
+  bool collectorCan(int id, DemoCollectorPermission permission, {int? cabin}) {
+    final collector = _collectors[id];
+    return collector != null &&
+        collector.active &&
+        collector.permissions.contains(permission) &&
+        (cabin == null || collector.cabins.contains(cabin));
+  }
+
+  Set<int> collectorCabins(int id) {
+    final collector = _collectors[id];
+    return collector == null || !collector.active ? const {} : collector.cabins;
+  }
+
+  void _requireCollector(
+    int? id,
+    DemoCollectorPermission permission,
+    int cabin,
+  ) {
+    if (id != null && !collectorCan(id, permission, cabin: cabin)) {
+      throw const FormatException('Demo collector permission denied');
+    }
+  }
+
+  void saveCollector({
+    int? id,
+    required String name,
+    required Set<int> cabins,
+    required Set<DemoCollectorPermission> permissions,
+    required bool active,
+  }) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty ||
+        trimmed.length > 60 ||
+        cabins.isEmpty ||
+        cabins.any((id) => !_cabins.any((cabin) => cabin.id == id)) ||
+        (id == null && _collectors.length >= 30) ||
+        (id != null && !_collectors.containsKey(id)) ||
+        _collectors.values.any(
+          (collector) =>
+              collector.id != id &&
+              collector.name.toLowerCase() == trimmed.toLowerCase(),
+        )) {
+      throw const FormatException('Invalid demo collector settings');
+    }
+    _record({
+      'op': 'collector',
+      'id': id,
+      'name': trimmed,
+      'cabins': cabins.toList()..sort(),
+      'permissions': permissions.map((permission) => permission.name).toList()
+        ..sort(),
+      'active': active,
+    });
+    final key = id ?? _collectors.length + 1;
+    _collectors[key] = DemoCollector(key, trimmed, cabins, permissions, active);
+  }
+
   final _cabins = <DemoCabin>[
     const DemoCabin(1, 'كابينة 1', 500),
     const DemoCabin(2, 'كابينة 2', 500),
@@ -185,18 +317,21 @@ class OfflineDemoLedger {
   final _withdrawals = <int>[];
   int _newInvoiceRate = rate;
   final _tierRates = <String, int>{};
+  final _tierFees = <String, int>{};
 
-  static const tierLabels = {
+  final _tierLabels = <String, String>{
     'normal': 'نهاري',
     'commercial': 'محلات',
     'golden': 'ذهبي',
   };
+  Map<String, String> get tierLabels => Map.unmodifiable(_tierLabels);
+  int fixedFeeFor(String tier) => _tierFees[tier] ?? 0;
 
   Map<String, int> get newInvoiceRates =>
       Map.unmodifiable({'normal': _newInvoiceRate, ..._tierRates});
 
   void setTierRate(String tier, int value) {
-    if (!tierLabels.containsKey(tier) || value < 1 || value > 1000000) {
+    if (!_tierLabels.containsKey(tier) || value < 1 || value > 1000000) {
       throw const FormatException('Invalid demo tier rate');
     }
     if (tier == 'normal') {
@@ -205,6 +340,52 @@ class OfflineDemoLedger {
     }
     _record({'op': 'tierRate', 'tier': tier, 'value': value});
     _tierRates[tier] = value;
+  }
+
+  void saveSubscriptionType({
+    String? tier,
+    required String name,
+    required int rate,
+    required int fixedFee,
+  }) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty ||
+        trimmed.length > 60 ||
+        rate < 1 ||
+        rate > 1000000 ||
+        fixedFee < 0 ||
+        fixedFee > 1000000 ||
+        (tier == null && _tierLabels.length >= 50) ||
+        (tier != null && !_tierLabels.containsKey(tier)) ||
+        _tierLabels.entries.any(
+          (entry) =>
+              entry.key != tier &&
+              entry.value.toLowerCase() == trimmed.toLowerCase(),
+        )) {
+      throw const FormatException(
+        'Invalid or duplicate demo subscription type',
+      );
+    }
+    final key = tier ?? 'custom-${_tierLabels.length - 2}';
+    if (_tierLabels[key] == trimmed &&
+        newInvoiceRates[key] == rate &&
+        fixedFeeFor(key) == fixedFee) {
+      return;
+    }
+    _record({
+      'op': 'subscriptionType',
+      'tier': tier,
+      'name': trimmed,
+      'rate': rate,
+      'fixedFee': fixedFee,
+    });
+    _tierLabels[key] = trimmed;
+    _tierFees[key] = fixedFee;
+    if (key == 'normal') {
+      _newInvoiceRate = rate;
+    } else {
+      _tierRates[key] = rate;
+    }
   }
 
   int _lastResetReceiptId = 0;
@@ -340,38 +521,53 @@ class OfflineDemoLedger {
     );
   }
 
-  MonthlyReport get report => MonthlyReport.aggregate(
-    account: OperatorAccount.fromJson({
-      'userId': 'fixture-owner',
-      'generatorId': 'fixture-generator',
-      'generatorName': 'مولدة تجريبية',
-      'role': 'generator_admin',
-    }),
-    month: _activeMonth,
-    rows: [
-      for (final s in _rows)
-        {
-          'id': 'invoice-${s.id}',
-          'subscriber_id': 'subscriber-${s.id}',
-          'generator_id': 'fixture-generator',
-          'month_id': _activeMonth,
-          'is_exempted': s.exempted,
-          'amperes': s.amperes,
-          'month_charge': s.charge,
-          'carried_debt': previousDebt(s.id),
-          'paid_amount': s.paid,
-          'remaining_amount': outstandingFor(s),
-          'status': billingStatus(s),
-        },
-    ],
-  );
+  MonthlyReport get report => _reportFor(_rows);
+
+  MonthlyReport collectorReport(int id) {
+    if (!collectorCan(id, DemoCollectorPermission.reports)) {
+      throw const FormatException('Collector report permission denied');
+    }
+    final assigned = collectorCabins(id);
+    return _reportFor(
+      _rows.where((subscriber) => assigned.contains(subscriber.cabinId)),
+    );
+  }
+
+  MonthlyReport _reportFor(Iterable<DemoSubscriber> subscribers) =>
+      MonthlyReport.aggregate(
+        account: OperatorAccount.fromJson({
+          'userId': 'fixture-owner',
+          'generatorId': 'fixture-generator',
+          'generatorName': 'مولدة تجريبية',
+          'role': 'generator_admin',
+        }),
+        month: _activeMonth,
+        rows: [
+          for (final s in subscribers)
+            {
+              'id': 'invoice-${s.id}',
+              'subscriber_id': 'subscriber-${s.id}',
+              'generator_id': 'fixture-generator',
+              'month_id': _activeMonth,
+              'is_exempted': s.exempted,
+              'amperes': s.amperes,
+              'month_charge': s.charge,
+              'carried_debt': previousDebt(s.id),
+              'paid_amount': s.paid,
+              'remaining_amount': outstandingFor(s),
+              'status': billingStatus(s),
+            },
+        ],
+      );
 
   void add(
     String name,
     int amperes, {
     int cabinId = 1,
     String tier = 'normal',
+    int? collectorId,
   }) {
+    _requireCollector(collectorId, DemoCollectorPermission.add, cabinId);
     final trimmed = name.trim();
     final price = newInvoiceRates[tier];
     if (trimmed.isEmpty ||
@@ -390,6 +586,7 @@ class OfflineDemoLedger {
       'amps': amperes,
       'cabin': cabinId,
       if (tier != 'normal') 'tier': tier,
+      'collector': ?collectorId,
     });
     _rows.add(
       DemoSubscriber(
@@ -399,6 +596,7 @@ class OfflineDemoLedger {
         paid: 0,
         cabinId: cabinId,
         invoiceRate: price,
+        fixedFee: fixedFeeFor(tier),
         tier: tier,
       ),
     );
@@ -415,7 +613,7 @@ class OfflineDemoLedger {
     _rows[index] = s.copyWith(name: trimmed);
   }
 
-  void editProfile(int id, String name, String phone) {
+  void editProfile(int id, String name, String phone, {int? collectorId}) {
     final index = _rows.indexWhere((s) => s.id == id);
     final trimmed = name.trim();
     final number = phone.trim();
@@ -426,8 +624,15 @@ class OfflineDemoLedger {
       throw const FormatException('Invalid demo profile');
     }
     final s = _rows[index];
+    _requireCollector(collectorId, DemoCollectorPermission.edit, s.cabinId);
     if (s.name == trimmed && s.phone == number) return;
-    _record({'op': 'profile', 'id': id, 'name': trimmed, 'phone': number});
+    _record({
+      'op': 'profile',
+      'id': id,
+      'name': trimmed,
+      'phone': number,
+      'collector': ?collectorId,
+    });
     _rows[index] = s.copyWith(name: trimmed, phone: number);
   }
 
@@ -444,7 +649,7 @@ class OfflineDemoLedger {
             cabin(s.cabinId).capacity) {
       throw const FormatException('Demo amperage change requires review');
     }
-    return s.exempted ? 0 : amperes * s.invoiceRate - s.discount;
+    return s.exempted ? 0 : amperes * s.invoiceRate + s.fixedFee - s.discount;
   }
 
   void changeAmperes(int id, int amperes) {
@@ -478,7 +683,7 @@ class OfflineDemoLedger {
         throw const FormatException('Fractional next-month discount');
       }
       final discount = numerator ~/ 2;
-      final charge = price * s.amperes - discount;
+      final charge = price * s.amperes + fixedFeeFor(s.tier) - discount;
       if (charge <= 0) {
         throw const FormatException('Zero charge requires review');
       }
@@ -505,7 +710,11 @@ class OfflineDemoLedger {
     final prices = newInvoiceRates;
     final next = [
       for (final s in _rows)
-        s.copyWith(paid: 0, invoiceRate: prices[s.tier] ?? s.invoiceRate),
+        s.copyWith(
+          paid: 0,
+          invoiceRate: prices[s.tier] ?? s.invoiceRate,
+          fixedFee: fixedFeeFor(s.tier),
+        ),
     ];
     _record({'op': 'month', 'month': target});
     for (final s in _rows) {
@@ -528,7 +737,7 @@ class OfflineDemoLedger {
         numerator.isOdd) {
       throw const FormatException('Invalid demo discount');
     }
-    return s.amperes * s.invoiceRate - numerator ~/ 2;
+    return s.amperes * s.invoiceRate + s.fixedFee - numerator ~/ 2;
   }
 
   void setDiscount(int id, int halfAmps) {
@@ -540,17 +749,23 @@ class OfflineDemoLedger {
     _rows[index] = s.copyWith(discountHalfAmperes: halfAmps);
   }
 
-  void setExemption(int id, bool value) {
+  void setExemption(int id, bool value, {int? collectorId}) {
     final index = _rows.indexWhere((s) => s.id == id);
     if (index < 0) throw const FormatException('Unknown demo subscriber');
     final s = _rows[index];
+    _requireCollector(collectorId, DemoCollectorPermission.exempt, s.cabinId);
     if (!canChangeAmperes(s) ||
         s.discountHalfAmperes != 0 ||
         previousDebt(id) != 0) {
       throw const FormatException('Demo exemption requires review');
     }
     if (s.exempted == value) return;
-    _record({'op': 'exemption', 'id': id, 'value': value});
+    _record({
+      'op': 'exemption',
+      'id': id,
+      'value': value,
+      'collector': ?collectorId,
+    });
     _rows[index] = s.copyWith(exempted: value);
   }
 
@@ -580,12 +795,17 @@ class OfflineDemoLedger {
     );
   }
 
-  void reverse(int receiptId) {
+  void reverse(int receiptId, {int? collectorId}) {
     final index = _receipts.indexWhere((r) => r.id == receiptId);
     if (index < 0 || !canReverse(_receipts[index])) {
       throw const FormatException('Invalid demo receipt');
     }
     final receipt = _receipts[index];
+    _requireCollector(
+      collectorId,
+      DemoCollectorPermission.cancel,
+      subscriber(receipt.subscriberId).cabinId,
+    );
     final row = _rows.indexWhere((s) => s.id == receipt.subscriberId);
     if (row < 0) throw const FormatException('Unknown demo subscriber');
     final invoices = invoicesFor(receipt.subscriberId).toList();
@@ -597,15 +817,16 @@ class OfflineDemoLedger {
         invoices[i].paid - allocation.amount,
       );
     }
-    _record({'op': 'reverse', 'id': receiptId});
+    _record({'op': 'reverse', 'id': receiptId, 'collector': ?collectorId});
     _applyInvoices(row, invoices);
     _receipts[index] = receipt.markReversed();
   }
 
-  void collect(int id, int amount) {
+  DemoReceipt collect(int id, int amount, {int? collectorId}) {
     final index = _rows.indexWhere((s) => s.id == id);
     if (index < 0) throw const FormatException('Unknown demo subscriber');
     final s = _rows[index];
+    _requireCollector(collectorId, DemoCollectorPermission.collect, s.cabinId);
     final invoices = invoicesFor(id).toList();
     final plan = PaymentPlan.calculate(
       activeMonth: _activeMonth,
@@ -619,24 +840,31 @@ class OfflineDemoLedger {
       final i = invoices.indexWhere((v) => v.id == allocation.invoiceId);
       invoices[i] = _withPayment(invoices[i], allocation.paidAfter);
     }
-    _record({'op': 'collect', 'id': id, 'amount': amount});
-    _applyInvoices(index, invoices);
-    _receipts.add(
-      DemoReceipt(
-        id: _receipts.length + 1,
-        subscriberId: id,
-        amount: plan.received,
-        subscriberName: s.name,
-        cabinName: cabin(s.cabinId).name,
-        amperes: s.amperes,
-        invoiceRate: s.invoiceRate,
-        charge: s.charge,
-        debtBefore: plan.debtBefore,
-        debtAfter: plan.debtAfter,
-        issuedMonth: _activeMonth,
-        allocations: plan.allocations,
-      ),
+    final receipt = DemoReceipt(
+      id: _receipts.length + 1,
+      subscriberId: id,
+      amount: plan.received,
+      subscriberName: s.name,
+      cabinName: cabin(s.cabinId).name,
+      amperes: s.amperes,
+      invoiceRate: s.invoiceRate,
+      fixedFee: s.fixedFee,
+      charge: s.charge,
+      debtBefore: plan.debtBefore,
+      debtAfter: plan.debtAfter,
+      issuedMonth: _activeMonth,
+      collectorName: _collectors[collectorId]?.name,
+      allocations: plan.allocations,
     );
+    _record({
+      'op': 'collect',
+      'id': id,
+      'amount': amount,
+      'collector': ?collectorId,
+    });
+    _applyInvoices(index, invoices);
+    _receipts.add(receipt);
+    return receipt;
   }
 }
 
@@ -652,6 +880,7 @@ class DemoSubscriber {
     this.tier = 'normal',
     this.cabinId = 1,
     this.invoiceRate = OfflineDemoLedger.rate,
+    this.fixedFee = 0,
   });
 
   final int id;
@@ -665,6 +894,7 @@ class DemoSubscriber {
 
   final int cabinId;
   final int invoiceRate;
+  final int fixedFee;
 
   DemoSubscriber copyWith({
     String? name,
@@ -675,6 +905,7 @@ class DemoSubscriber {
     bool? exempted,
     int? cabinId,
     int? invoiceRate,
+    int? fixedFee,
   }) => DemoSubscriber(
     id: id,
     name: name ?? this.name,
@@ -686,10 +917,11 @@ class DemoSubscriber {
     tier: tier,
     cabinId: cabinId ?? this.cabinId,
     invoiceRate: invoiceRate ?? this.invoiceRate,
+    fixedFee: fixedFee ?? this.fixedFee,
   );
 
   int get discount => discountHalfAmperes * invoiceRate ~/ 2;
-  int get charge => exempted ? 0 : amperes * invoiceRate - discount;
+  int get charge => exempted ? 0 : amperes * invoiceRate + fixedFee - discount;
   int get remaining => charge - paid;
   String get status => exempted
       ? 'free'
@@ -713,6 +945,8 @@ class DemoReceipt {
     required this.debtBefore,
     required this.debtAfter,
     this.issuedMonth = OfflineDemoLedger.month,
+    this.fixedFee = 0,
+    this.collectorName,
     this.allocations = const [],
     this.reversed = false,
   });
@@ -724,10 +958,12 @@ class DemoReceipt {
   final String cabinName;
   final int amperes;
   final int invoiceRate;
+  final int fixedFee;
   final int charge;
   final int debtBefore;
   final int debtAfter;
   final String issuedMonth;
+  final String? collectorName;
   final List<PaymentAllocation> allocations;
   final bool reversed;
 
@@ -739,10 +975,12 @@ class DemoReceipt {
     cabinName: cabinName,
     amperes: amperes,
     invoiceRate: invoiceRate,
+    fixedFee: fixedFee,
     charge: charge,
     debtBefore: debtBefore,
     debtAfter: debtAfter,
     issuedMonth: issuedMonth,
+    collectorName: collectorName,
     allocations: allocations,
     reversed: true,
   );

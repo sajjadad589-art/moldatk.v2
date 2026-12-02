@@ -7,7 +7,7 @@ import '../features/auth/data/staging_config.dart';
 import '../features/auth/presentation/staging_session_screen.dart';
 import '../features/auth/presentation/live_readonly_screen.dart';
 import '../features/bootstrap/presentation/bootstrap_screen.dart';
-import '../features/bootstrap/presentation/offline_demo_screen.dart';
+import '../features/bootstrap/presentation/offline_demo_entry.dart';
 
 import 'moldatk_theme.dart';
 
@@ -32,7 +32,7 @@ class MoldatkApp extends ConsumerWidget {
   Widget _home(AppEnvironment environment) {
     if (environment == AppEnvironment.development &&
         const bool.fromEnvironment('ENABLE_OFFLINE_DEMO')) {
-      return const OfflineDemoScreen();
+      return const OfflineDemoEntry();
     }
     if (environment == AppEnvironment.production &&
         StagingConfig.liveReadOnlyEnabled) {

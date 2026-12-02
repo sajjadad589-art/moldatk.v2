@@ -16,10 +16,13 @@ class OfflineDemoReceipt extends StatelessWidget {
     ('رقم الإيصال', 'DEMO-${receipt.id}'),
     ('اسم المشترك وقت التسديد', receipt.subscriberName),
     ('رقم المشترك', '${receipt.subscriberId}'),
+    if (receipt.collectorName != null) ('الجابي', receipt.collectorName!),
     ('الكابينة وقت التسديد', receipt.cabinName),
     ('شهر الإصدار', receipt.issuedMonth),
     ('الأمبيرات', '${receipt.amperes}'),
     ('سعر الأمبير', LegacyOwnerDashboard.money(receipt.invoiceRate)),
+    if (receipt.fixedFee != 0)
+      ('الرسم الثابت', LegacyOwnerDashboard.money(receipt.fixedFee)),
     ('قيمة الفاتورة', LegacyOwnerDashboard.money(receipt.charge)),
     ('الدين قبل التسديد', LegacyOwnerDashboard.money(receipt.debtBefore)),
     ('المبلغ المدفوع', LegacyOwnerDashboard.money(receipt.amount)),
