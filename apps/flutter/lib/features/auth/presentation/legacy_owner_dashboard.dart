@@ -58,7 +58,10 @@ class LegacyOwnerDashboard extends StatelessWidget {
           children: [
             Expanded(
               child: FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: navy),
+                style: FilledButton.styleFrom(
+                  backgroundColor: navy,
+                  foregroundColor: Colors.white,
+                ),
                 onPressed: onAdd,
                 icon: const Icon(Icons.add),
                 label: const Text('إضافة مشترك جديد'),
