@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:moldatk_flutter/app/moldatk_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moldatk_flutter/features/auth/presentation/legacy_owner_dashboard.dart';
 import 'package:moldatk_flutter/features/bootstrap/domain/offline_demo_ledger.dart';
@@ -12,6 +13,7 @@ Widget demoApp(Future<OfflineDemoLedger> Function() open) => MaterialApp(
   locale: const Locale('ar'),
   supportedLocales: const [Locale('ar')],
   localizationsDelegates: GlobalMaterialLocalizations.delegates,
+  theme: MoldatkTheme.build(Brightness.light),
   home: OfflineDemoScreen(openLedger: open),
 );
 
@@ -29,6 +31,7 @@ void expectInitialDashboard(WidgetTester tester) {
   expect(dashboard.report?.unpaidCount, 36);
   expect(dashboard.balance, 4200000);
   expect(find.text('حالة تسديد المشتركين'), findsOneWidget);
+  expect(find.text('نظام مولدتك'), findsOneWidget);
 }
 
 void main() {

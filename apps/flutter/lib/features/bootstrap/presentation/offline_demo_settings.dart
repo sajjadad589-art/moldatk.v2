@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/moldatk_theme.dart';
 import '../../admin/presentation/admin_demo_screen.dart';
 import '../../auth/presentation/legacy_owner_dashboard.dart';
 import '../../printing/presentation/sunmi_diagnostic_panel.dart';
@@ -60,11 +61,13 @@ class OfflineDemoSettings extends StatelessWidget {
   const OfflineDemoSettings({
     required this.ledger,
     required this.onChanged,
+    this.startInCashbox = false,
     super.key,
   });
 
   final OfflineDemoLedger ledger;
   final VoidCallback onChanged;
+  final bool startInCashbox;
 
   Future<void> _editCabin(BuildContext context, DemoCabin? cabin) async {
     var name = cabin?.name ?? '';
@@ -265,7 +268,29 @@ class OfflineDemoSettings extends StatelessWidget {
 
   Widget _moneyRow(String title, int amount) => ListTile(
     title: Text(title),
-    trailing: Text(LegacyOwnerDashboard.money(amount)),
+    trailing: Text(
+      LegacyOwnerDashboard.money(amount),
+      style: const TextStyle(fontWeight: FontWeight.bold),
+    ),
+  );
+
+  static Widget _heading(String title) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(4, 12, 4, 4),
+    child: Text(
+      title,
+      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+    ),
+  );
+
+  static Widget _icon(IconData icon, Color color) => Container(
+    width: 38,
+    height: 38,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.13),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Icon(icon, color: color, size: 19),
   );
 
   @override
@@ -273,13 +298,34 @@ class OfflineDemoSettings extends StatelessWidget {
     final report = ledger.report;
     final years = ledger.invoiceYears;
     final months = ledger.invoiceMonths;
+    final cashbox = Card(
+      child: ExpansionTile(
+        initiallyExpanded: startInCashbox,
+        leading: _icon(Icons.account_balance_wallet_outlined, Colors.teal),
+        title: const Text('الصندوق المالي'),
+        subtitle: Text(LegacyOwnerDashboard.money(ledger.cashBalance)),
+        children: [
+          _moneyRow('رصيد القاصة', ledger.cashBalance),
+          _moneyRow('إجمالي السحوبات', ledger.withdrawn),
+          for (var i = 0; i < ledger.withdrawals.length; i++)
+            _moneyRow('تصفير ${i + 1}', ledger.withdrawals[i]),
+          OutlinedButton(
+            onPressed: ledger.cashBalance > 0
+                ? () => _resetCashbox(context)
+                : null,
+            child: const Text('تصفير الصندوق'),
+          ),
+        ],
+      ),
+    );
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
+        if (startInCashbox) cashbox,
+        _heading('التقارير'),
         Card(
           child: ExpansionTile(
-            initiallyExpanded: true,
-            leading: const Icon(Icons.analytics_outlined),
+            leading: _icon(Icons.analytics_outlined, MoldatkTheme.blue),
             title: const Text('التقارير الشهرية'),
             subtitle: Text(report.month),
             children: [
@@ -306,7 +352,7 @@ class OfflineDemoSettings extends StatelessWidget {
         ),
         Card(
           child: ExpansionTile(
-            leading: const Icon(Icons.calendar_today_outlined),
+            leading: _icon(Icons.calendar_today_outlined, Colors.deepPurple),
             title: const Text('التقارير السنوية'),
             children: [
               const ListTile(
@@ -337,28 +383,11 @@ class OfflineDemoSettings extends StatelessWidget {
             ],
           ),
         ),
-        Card(
-          child: ExpansionTile(
-            leading: const Icon(Icons.account_balance_wallet_outlined),
-            title: const Text('الصندوق المالي'),
-            subtitle: Text(LegacyOwnerDashboard.money(ledger.cashBalance)),
-            children: [
-              _moneyRow('رصيد القاصة', ledger.cashBalance),
-              _moneyRow('إجمالي السحوبات', ledger.withdrawn),
-              for (var i = 0; i < ledger.withdrawals.length; i++)
-                _moneyRow('تصفير ${i + 1}', ledger.withdrawals[i]),
-              OutlinedButton(
-                onPressed: ledger.cashBalance > 0
-                    ? () => _resetCashbox(context)
-                    : null,
-                child: const Text('تصفير الصندوق'),
-              ),
-            ],
-          ),
-        ),
+        if (!startInCashbox) cashbox,
+        _heading('فروع وإعدادات المنظومة'),
         Card(
           child: ListTile(
-            leading: const Icon(Icons.price_change_outlined),
+            leading: _icon(Icons.price_change_outlined, Colors.teal),
             title: const Text('تسعيرة الفواتير الجديدة'),
             subtitle: Text(
               '${LegacyOwnerDashboard.money(ledger.newInvoiceRate)} للأمبير',
@@ -379,7 +408,7 @@ class OfflineDemoSettings extends StatelessWidget {
         ),
         Card(
           child: ListTile(
-            leading: const Icon(Icons.calendar_month_outlined),
+            leading: _icon(Icons.calendar_month_outlined, MoldatkTheme.blue),
             title: const Text('معاينة الشهر الجديد'),
             subtitle: const Text('معاينة ثم اعتماد محلي تجريبي'),
             onTap: () => _previewNextMonth(context),
@@ -387,7 +416,7 @@ class OfflineDemoSettings extends StatelessWidget {
         ),
         Card(
           child: ExpansionTile(
-            leading: const Icon(Icons.category_outlined),
+            leading: _icon(Icons.category_outlined, Colors.deepPurple),
             title: const Text('أنواع الاشتراكات'),
             children: [
               for (final tier in ['commercial', 'golden'])
@@ -416,7 +445,10 @@ class OfflineDemoSettings extends StatelessWidget {
         ),
         Card(
           child: ExpansionTile(
-            leading: const Icon(Icons.electrical_services_outlined),
+            leading: _icon(
+              Icons.electrical_services_outlined,
+              MoldatkTheme.cyan,
+            ),
             title: const Text('إدارة الكابينات'),
             subtitle: Text('${ledger.cabins.length} كابينة'),
             children: [
@@ -442,10 +474,13 @@ class OfflineDemoSettings extends StatelessWidget {
         ),
         Card(
           child: ListTile(
-            leading: const Icon(Icons.admin_panel_settings_outlined),
+            leading: _icon(
+              Icons.admin_panel_settings_outlined,
+              Colors.deepPurple,
+            ),
             title: const Text('معاينة إدارة المنصة'),
             subtitle: const Text('حسابات وصلاحيات تجريبية منفصلة'),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: const Icon(Icons.chevron_left),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const AdminDemoScreen()),
             ),
@@ -453,7 +488,7 @@ class OfflineDemoSettings extends StatelessWidget {
         ),
         Card(
           child: ExpansionTile(
-            leading: const Icon(Icons.storage_outlined),
+            leading: _icon(Icons.storage_outlined, MoldatkTheme.cyan),
             title: const Text('التخزين والمزامنة'),
             subtitle: const Text('محلي فقط — المزامنة معطلة'),
             children: [
@@ -469,11 +504,11 @@ class OfflineDemoSettings extends StatelessWidget {
             ],
           ),
         ),
-        const Card(
+        Card(
           child: ExpansionTile(
-            leading: Icon(Icons.print_outlined),
-            title: Text('الطباعة والإيصالات'),
-            children: [SunmiDiagnosticPanel()],
+            leading: _icon(Icons.print_outlined, MoldatkTheme.blue),
+            title: const Text('الطباعة والإيصالات'),
+            children: const [SunmiDiagnosticPanel()],
           ),
         ),
         const Text('البيانات التجريبية محفوظة على هذا الجهاز فقط.'),

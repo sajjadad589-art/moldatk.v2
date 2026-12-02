@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/moldatk_theme.dart';
 import '../../auth/presentation/legacy_generator_monitor.dart';
+import '../../auth/presentation/legacy_login_screen.dart' show MoldatkMark;
 import '../../auth/presentation/legacy_owner_dashboard.dart';
 import '../../auth/presentation/legacy_owner_navigation.dart';
 import '../../settings/domain/tariff_amount_input.dart';
@@ -100,6 +102,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
   var _payment = DemoPaymentFilter.all;
   int? _cabinFilter;
   int? _selectedId;
+  bool _settingsCashbox = false;
   final _search = TextEditingController();
 
   @override
@@ -108,8 +111,9 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     super.dispose();
   }
 
-  void _select(LegacyOwnerTab tab) => setState(() {
+  void _select(LegacyOwnerTab tab, {bool cashbox = false}) => setState(() {
     _selectedId = null;
+    _settingsCashbox = cashbox;
     _tab = tab;
   });
 
@@ -129,6 +133,21 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     DemoPaymentFilter.unpaid => 'غير مسدد',
     DemoPaymentFilter.outstanding => 'عليه دين',
     DemoPaymentFilter.free => 'معفى',
+  };
+
+  DemoPaymentFilter _statusOf(DemoSubscriber subscriber, int outstanding) {
+    if (subscriber.exempted) return DemoPaymentFilter.free;
+    if (outstanding == 0) return DemoPaymentFilter.paid;
+    return subscriber.paid == 0
+        ? DemoPaymentFilter.unpaid
+        : DemoPaymentFilter.partial;
+  }
+
+  static Color _statusColor(DemoPaymentFilter status) => switch (status) {
+    DemoPaymentFilter.paid => const Color(0xFF6EE7B7),
+    DemoPaymentFilter.partial => const Color(0xFFFCD34D),
+    DemoPaymentFilter.unpaid => const Color(0xFFFDA4AF),
+    _ => const Color(0xFFCBD5E1),
   };
 
   void _notice(String message) {
@@ -600,6 +619,8 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
 
   Widget _subscriberDetail(DemoSubscriber s) {
     final receipts = _ledger.receipts.where((r) => r.subscriberId == s.id);
+    final outstanding = _ledger.outstandingFor(s);
+    final status = _statusOf(s, outstanding);
     return ListView(
       key: ValueKey('offline-subscriber-detail-${s.id}'),
       padding: const EdgeInsets.all(14),
@@ -610,14 +631,77 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
           label: const Text('الرجوع للمشتركين'),
         ),
         Card(
-          child: ListTile(
-            leading: const Icon(Icons.person_outline),
-            title: Text(s.name),
-            subtitle: Text('رقم تجريبي: ${s.id} — ${s.amperes} أمبير'),
-            trailing: IconButton(
-              onPressed: () => _editProfile(s),
-              tooltip: 'تعديل بيانات المشترك',
-              icon: const Icon(Icons.edit_outlined),
+          color: MoldatkTheme.navy,
+          margin: const EdgeInsets.only(bottom: 8),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            s.name,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 19,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          Text(
+                            'رقم المشترك ${s.id} · ${s.amperes} أمبير',
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => _editProfile(s),
+                      tooltip: 'تعديل بيانات المشترك',
+                      color: Colors.white,
+                      icon: const Icon(Icons.edit_outlined),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 4,
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      _paymentLabel(status),
+                      style: TextStyle(
+                        color: _statusColor(status),
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      'إجمالي المتبقي · ${LegacyOwnerDashboard.money(outstanding)}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                if (outstanding > 0) ...[
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: MoldatkTheme.gold,
+                      foregroundColor: MoldatkTheme.navy,
+                    ),
+                    onPressed: () => _collect(s),
+                    icon: const Icon(Icons.payments_outlined),
+                    label: const Text('تسديد تجريبي'),
+                  ),
+                ],
+              ],
             ),
           ),
         ),
@@ -692,14 +776,6 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
             LegacyOwnerDashboard.money(_ledger.previousDebt(s.id)),
           ),
         ),
-        ListTile(
-          title: const Text('إجمالي المتبقي'),
-          trailing: Text(LegacyOwnerDashboard.money(_ledger.outstandingFor(s))),
-        ),
-        FilledButton(
-          onPressed: _ledger.outstandingFor(s) == 0 ? null : () => _collect(s),
-          child: const Text('تسديد تجريبي'),
-        ),
         ExpansionTile(
           title: const Text('سجل الفواتير'),
           children: [
@@ -737,28 +813,141 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     );
   }
 
-  Widget _subscriberTile(DemoSubscriber s) => ListTile(
-    key: ValueKey('offline-subscriber-${s.id}'),
-    leading: IconButton(
-      key: ValueKey('offline-open-subscriber-${s.id}'),
-      tooltip: 'فتح تفاصيل المشترك',
-      icon: const Icon(Icons.person_outline),
-      onPressed: () => setState(() => _selectedId = s.id),
+  Widget _subscriberTile(DemoSubscriber s) {
+    final outstanding = _ledger.outstandingFor(s);
+    final status = _statusOf(s, outstanding);
+    final paid = status == DemoPaymentFilter.paid;
+    final color = _statusColor(status);
+    return Padding(
+      key: ValueKey('offline-subscriber-${s.id}'),
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 7),
+      child: Material(
+        color: MoldatkTheme.navy,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: color.withValues(alpha: 0.65)),
+        ),
+        child: InkWell(
+          key: ValueKey('offline-open-subscriber-${s.id}'),
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => setState(() => _selectedId = s.id),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 6,
+                  child: _subscriberColumn(
+                    s.name,
+                    _paymentLabel(status),
+                    subtitleColor: color,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  flex: 3,
+                  child: _subscriberColumn(
+                    '${s.amperes} A',
+                    'الأمبير',
+                    valueColor: const Color(0xFF67E8F9),
+                  ),
+                ),
+                Expanded(
+                  flex: 4,
+                  child: _subscriberColumn(
+                    status == DemoPaymentFilter.free
+                        ? 'إعفاء'
+                        : LegacyOwnerDashboard.money(
+                            paid ? s.paid : outstanding,
+                          ),
+                    status == DemoPaymentFilter.free
+                        ? 'المبلغ'
+                        : paid
+                        ? 'المسدد'
+                        : 'المتبقي',
+                    fitValue: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _subscriberColumn(
+    String value,
+    String subtitle, {
+    Color valueColor = Colors.white,
+    Color subtitleColor = Colors.white70,
+    bool fitValue = false,
+  }) {
+    final valueText = Text(
+      value,
+      maxLines: 1,
+      overflow: fitValue ? null : TextOverflow.ellipsis,
+      style: TextStyle(
+        color: valueColor,
+        fontSize: 13,
+        fontWeight: FontWeight.w900,
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (fitValue)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: valueText,
+          )
+        else
+          valueText,
+        Text(
+          subtitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: subtitleColor, fontSize: 10),
+        ),
+      ],
+    );
+  }
+
+  Widget _filterRow({required String label, required List<Widget> choices}) =>
+      Semantics(
+        label: label,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              for (final choice in choices)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 6),
+                  child: choice,
+                ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _filter(
+    String label,
+    bool selected,
+    Color color,
+    VoidCallback select,
+  ) => ChoiceChip(
+    selected: selected,
+    showCheckmark: false,
+    selectedColor: color,
+    labelStyle: TextStyle(
+      fontSize: 11,
+      fontWeight: FontWeight.bold,
+      color: selected ? Colors.white : null,
     ),
-    title: Text(s.name),
-    subtitle: Text(
-      '${s.amperes} أمبير — ${_ledger.cabin(s.cabinId).name}\n'
-      '${_paymentLabel(s.exempted
-          ? DemoPaymentFilter.free
-          : _ledger.outstandingFor(s) == 0
-          ? DemoPaymentFilter.paid
-          : s.paid == 0
-          ? DemoPaymentFilter.unpaid
-          : DemoPaymentFilter.partial)}',
-    ),
-    isThreeLine: true,
-    trailing: Text(LegacyOwnerDashboard.money(_ledger.outstandingFor(s))),
-    onTap: () => setState(() => _selectedId = s.id),
+    label: Text(label),
+    onSelected: (_) => select(),
   );
 
   Widget _subscribers() {
@@ -775,52 +964,51 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
           padding: const EdgeInsets.all(12),
           child: TextField(
             controller: _search,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'بحث بالاسم أو الهاتف أو الرقم',
-              prefixIcon: Icon(Icons.search),
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'مسح البحث',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => setState(() {
+                        _search.clear();
+                        _query = '';
+                      }),
+                    ),
             ),
             onChanged: (v) => setState(() => _query = v.trim()),
           ),
         ),
-        Wrap(
-          spacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            PopupMenuButton<DemoPaymentFilter>(
-              tooltip: 'تصفية حسب التسديد',
-              initialValue: _payment,
-              onSelected: (value) => setState(() => _payment = value),
-              itemBuilder: (_) => [
-                for (final value in DemoPaymentFilter.values)
-                  PopupMenuItem(
-                    value: value,
-                    child: Text(_paymentLabel(value)),
-                  ),
-              ],
-              child: Chip(
-                avatar: const Icon(Icons.filter_list),
-                label: Text(_paymentLabel(_payment)),
-              ),
+        _filterRow(
+          label: 'تصفية حسب الكابينة',
+          choices: [
+            _filter(
+              'كل الكابينات',
+              _cabinFilter == null,
+              MoldatkTheme.cyan,
+              () => setState(() => _cabinFilter = null),
             ),
-            PopupMenuButton<int>(
-              tooltip: 'تصفية حسب الكابينة',
-              initialValue: _cabinFilter ?? 0,
-              onSelected: (value) =>
-                  setState(() => _cabinFilter = value == 0 ? null : value),
-              itemBuilder: (_) => [
-                const PopupMenuItem(value: 0, child: Text('كل الكابينات')),
-                for (final c in _ledger.cabins)
-                  PopupMenuItem(value: c.id, child: Text(c.name)),
-              ],
-              child: Chip(
-                avatar: const Icon(Icons.electrical_services_outlined),
-                label: Text(
-                  _cabinFilter == null
-                      ? 'كل الكابينات'
-                      : _ledger.cabin(_cabinFilter!).name,
-                ),
+            for (final cabin in _ledger.cabins)
+              _filter(
+                cabin.name,
+                _cabinFilter == cabin.id,
+                MoldatkTheme.cyan,
+                () => setState(() => _cabinFilter = cabin.id),
               ),
-            ),
+          ],
+        ),
+        _filterRow(
+          label: 'تصفية حسب التسديد',
+          choices: [
+            for (final value in DemoPaymentFilter.values)
+              _filter(
+                _paymentLabel(value),
+                _payment == value,
+                MoldatkTheme.blue,
+                () => setState(() => _payment = value),
+              ),
           ],
         ),
         Padding(
@@ -850,7 +1038,35 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     final report = _ledger.report;
     return Scaffold(
       key: const ValueKey('offline-owner-ready'),
-      appBar: AppBar(title: const Text('مولدتك — تجربة محلية')),
+      appBar: AppBar(
+        titleSpacing: 14,
+        toolbarHeight: 64,
+        title: const Row(
+          children: [
+            MoldatkMark(size: 34),
+            SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'نظام مولدتك',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+                  ),
+                  Text(
+                    'مولدة تجريبية',
+                    style: TextStyle(color: Colors.white70, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+            Tooltip(
+              message: 'بيانات وهمية محفوظة محلياً — بدون اتصال بالسيرفر',
+              child: Icon(Icons.cloud_off_outlined, color: MoldatkTheme.gold),
+            ),
+          ],
+        ),
+      ),
       bottomNavigationBar: LegacyOwnerNavigation(
         selected: _tab,
         onHome: () => _select(LegacyOwnerTab.home),
@@ -860,45 +1076,36 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
         onGenerator: () => _select(LegacyOwnerTab.generator),
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            const Padding(
-              padding: EdgeInsets.all(8),
-              child: Text('بيانات وهمية محفوظة محلياً — بدون اتصال بالسيرفر'),
+        child: switch (_tab) {
+          LegacyOwnerTab.home => SingleChildScrollView(
+            padding: const EdgeInsets.all(14),
+            child: LegacyOwnerDashboard(
+              report: report,
+              balance: _ledger.cashBalance,
+              discount: _ledger.totalDiscount,
+              onSubscribers: () => _select(LegacyOwnerTab.subscribers),
+              onPaidSubscribers: () => _openFiltered(DemoPaymentFilter.paid),
+              onOutstandingSubscribers: () =>
+                  _openFiltered(DemoPaymentFilter.outstanding),
+              onRefresh: () => setState(() {}),
+              onCashbox: () => _select(LegacyOwnerTab.settings, cashbox: true),
+              onAdd: _add,
+              onPricing: _pricing,
             ),
-            Expanded(
-              child: switch (_tab) {
-                LegacyOwnerTab.home => SingleChildScrollView(
-                  padding: const EdgeInsets.all(14),
-                  child: LegacyOwnerDashboard(
-                    report: report,
-                    balance: _ledger.cashBalance,
-                    discount: _ledger.totalDiscount,
-                    onSubscribers: () => _select(LegacyOwnerTab.subscribers),
-                    onPaidSubscribers: () =>
-                        _openFiltered(DemoPaymentFilter.paid),
-                    onOutstandingSubscribers: () =>
-                        _openFiltered(DemoPaymentFilter.outstanding),
-                    onRefresh: () => setState(() {}),
-                    onCashbox: () => _select(LegacyOwnerTab.settings),
-                    onAdd: _add,
-                    onPricing: _pricing,
-                  ),
-                ),
-                LegacyOwnerTab.subscribers => _subscribers(),
-                LegacyOwnerTab.settings => OfflineDemoSettings(
-                  ledger: _ledger,
-                  onChanged: () => setState(() {}),
-                ),
-                LegacyOwnerTab.generator => ListView(
-                  padding: const EdgeInsets.all(14),
-                  children: const [LegacyGeneratorMonitor()],
-                ),
-                LegacyOwnerTab.add => const SizedBox.shrink(),
-              },
-            ),
-          ],
-        ),
+          ),
+          LegacyOwnerTab.subscribers => _subscribers(),
+          LegacyOwnerTab.settings => OfflineDemoSettings(
+            key: ValueKey(_settingsCashbox),
+            ledger: _ledger,
+            startInCashbox: _settingsCashbox,
+            onChanged: () => setState(() {}),
+          ),
+          LegacyOwnerTab.generator => ListView(
+            padding: const EdgeInsets.all(14),
+            children: const [LegacyGeneratorMonitor()],
+          ),
+          LegacyOwnerTab.add => const SizedBox.shrink(),
+        },
       ),
     );
   }

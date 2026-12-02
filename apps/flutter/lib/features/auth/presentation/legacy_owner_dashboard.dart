@@ -80,7 +80,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
             const Expanded(
               child: Text(
                 'حالة تسديد المشتركين',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
               ),
             ),
             IconButton(
@@ -217,8 +217,29 @@ class _PaymentRing extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           child: Column(
             children: [
-              Icon(icon, color: color, size: 19),
-              Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, color: color, size: 15),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 12),
               SizedBox(
                 width: 92,
@@ -283,11 +304,20 @@ class _Metric extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     margin: EdgeInsets.zero,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: BorderSide(color: color.withValues(alpha: 0.30)),
+    ),
     child: Padding(
       padding: const EdgeInsets.all(8),
       child: Column(
         children: [
-          Text(label, textAlign: TextAlign.center, maxLines: 2),
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+          ),
           const SizedBox(height: 6),
           FittedBox(
             child: Text(
@@ -333,7 +363,16 @@ class _BalanceTile extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(icon, color: MoldatkTheme.gold, size: 29),
+            Container(
+              width: 44,
+              height: 44,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(icon, color: MoldatkTheme.gold, size: 24),
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:moldatk_flutter/app/moldatk_theme.dart';
 import 'package:moldatk_flutter/features/bootstrap/domain/offline_demo_ledger.dart';
 import 'package:moldatk_flutter/features/bootstrap/presentation/offline_demo_screen.dart';
 import 'package:moldatk_flutter/main.dart' as app;
@@ -73,6 +74,7 @@ void main() {
         locale: const Locale('ar'),
         supportedLocales: const [Locale('ar')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: MoldatkTheme.build(Brightness.light),
         home: OfflineDemoScreen(openLedger: () async => OfflineDemoLedger()),
       ),
     );
