@@ -551,6 +551,11 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
       ),
     ),
     _heading('أنواع الاشتراكات'),
+    FilledButton.icon(
+      onPressed: () => _editTier(context, null),
+      icon: const Icon(Icons.add),
+      label: const Text('إضافة نوع اشتراك'),
+    ),
     Card(
       child: Column(
         children: [
@@ -572,11 +577,6 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
           ),
         ],
       ),
-    ),
-    FilledButton.icon(
-      onPressed: () => _editTier(context, null),
-      icon: const Icon(Icons.add),
-      label: const Text('إضافة نوع اشتراك'),
     ),
     const Padding(
       padding: EdgeInsets.all(8),
@@ -605,6 +605,11 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
   );
 
   List<Widget> _cabins(BuildContext context) => [
+    FilledButton.icon(
+      onPressed: () => _editCabin(context, null),
+      icon: const Icon(Icons.add),
+      label: const Text('إضافة كابينة'),
+    ),
     Card(
       child: Column(
         children: [
@@ -623,11 +628,6 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
             ),
         ],
       ),
-    ),
-    FilledButton.icon(
-      onPressed: () => _editCabin(context, null),
-      icon: const Icon(Icons.add),
-      label: const Text('إضافة كابينة'),
     ),
   ];
 

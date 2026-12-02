@@ -130,6 +130,11 @@ class OfflineDemoCollectors extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      FilledButton.icon(
+        icon: const Icon(Icons.person_add_alt),
+        onPressed: () => _edit(context, null),
+        label: const Text('إضافة جابي'),
+      ),
       if (ledger.collectors.isEmpty)
         const ListTile(
           leading: Icon(Icons.badge_outlined),
@@ -154,11 +159,6 @@ class OfflineDemoCollectors extends StatelessWidget {
             ),
           ),
         ),
-      FilledButton.icon(
-        icon: const Icon(Icons.person_add_alt),
-        onPressed: () => _edit(context, null),
-        label: const Text('إضافة جابي'),
-      ),
     ],
   );
 }
