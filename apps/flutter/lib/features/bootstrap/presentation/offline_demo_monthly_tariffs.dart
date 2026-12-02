@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/moldatk_dialog.dart';
+import '../../../app/moldatk_theme.dart';
+
 import '../../auth/presentation/legacy_owner_dashboard.dart';
 import '../../settings/domain/tariff_amount_input.dart';
 import '../domain/offline_demo_ledger.dart';
@@ -8,11 +11,13 @@ class OfflineDemoMonthlyTariffs extends StatefulWidget {
   const OfflineDemoMonthlyTariffs({
     required this.ledger,
     required this.onPreview,
+    this.initialMonth,
     super.key,
   });
 
   final OfflineDemoLedger ledger;
   final ValueChanged<String> onPreview;
+  final String? initialMonth;
 
   @override
   State<OfflineDemoMonthlyTariffs> createState() =>
@@ -34,9 +39,11 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
     'تشرين الثاني',
     'كانون الأول',
   ];
-  late var _selected = widget.ledger.nextMonth.length == 7
-      ? widget.ledger.nextMonth
-      : widget.ledger.activeMonth;
+  late var _selected =
+      widget.initialMonth ??
+      (widget.ledger.nextMonth.length == 7
+          ? widget.ledger.nextMonth
+          : widget.ledger.activeMonth);
 
   String _label(String month) =>
       '${_months[int.parse(month.substring(5)) - 1]} ${month.substring(0, 4)}';
@@ -47,7 +54,7 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
     final form = GlobalKey<FormState>();
     final selected = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => MoldatkDialog(
         title: const Text('اختيار شهر التسعيرة'),
         content: SingleChildScrollView(
           child: Form(
@@ -56,6 +63,7 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<int>(
+                  borderRadius: MoldatkTheme.menuRadius,
                   initialValue: month,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'الشهر'),
@@ -109,7 +117,7 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
     final form = GlobalKey<FormState>();
     final selected = await showDialog<DemoTariff>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => MoldatkDialog(
         title: Text('${widget.ledger.tierLabels[tier]} · ${_label(month)}'),
         content: SingleChildScrollView(
           child: Form(
@@ -195,6 +203,7 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
     final months = ledger.tariffMonths;
     final difference = _selected.compareTo(ledger.activeMonth);
     final saved = ledger.hasMonthlyTariff(_selected);
+    final applied = ledger.isMonthlyTariffApplied(_selected);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -221,13 +230,25 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
           title: Text(_label(_selected)),
           subtitle: Text(switch (difference) {
             < 0 => 'تسعيرة مرجعية. مبالغ الفواتير الصادرة تبقى محفوظة.',
-            0 => 'تسعيرة الشهر النشط للمشتركين الجدد.',
+            0 =>
+              applied
+                  ? 'التسعيرة معتمدة للشهر النشط.'
+                  : 'عاين أثر التسعيرة على المبلغ الكلي قبل اعتمادها.',
             _ =>
               saved
                   ? 'تسعيرة محفوظة بانتظار الاعتماد.'
                   : 'أسعار افتراضية. احفظ تسعيرة هذا الشهر قبل اعتماده.',
           }),
         ),
+        if (difference >= 0 && saved && !applied)
+          OutlinedButton(
+            onPressed: () => widget.onPreview(_selected),
+            child: Text(
+              difference == 0
+                  ? 'معاينة اعتماد تسعيرة الشهر النشط'
+                  : 'معاينة فواتير الشهر المختار',
+            ),
+          ),
         Card(
           child: Column(
             children: [
@@ -241,11 +262,6 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
             ],
           ),
         ),
-        if (difference > 0 && saved)
-          OutlinedButton(
-            onPressed: () => widget.onPreview(_selected),
-            child: const Text('معاينة فواتير الشهر المختار'),
-          ),
       ],
     );
   }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/moldatk_dialog.dart';
+
 import '../domain/offline_demo_ledger.dart';
 
 class OfflineDemoCollectors extends StatelessWidget {
@@ -33,11 +35,11 @@ class OfflineDemoCollectors extends StatelessWidget {
     final saved = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
+        builder: (context, update) => MoldatkDialog(
+          icon: Icons.badge_outlined,
           title: Text(
             collector == null ? 'إضافة جابي تجريبي' : 'صلاحيات الجابي',
           ),
-          scrollable: true,
           content: Form(
             key: form,
             child: Column(
@@ -57,34 +59,44 @@ class OfflineDemoCollectors extends StatelessWidget {
                   value: active,
                   onChanged: (value) => update(() => active = value),
                 ),
-                const Text('الكابينات المسندة'),
-                for (final cabin in ledger.cabins)
-                  CheckboxListTile(
-                    dense: true,
-                    title: Text(cabin.name),
-                    value: cabins.contains(cabin.id),
-                    onChanged: (enabled) => update(() {
-                      if (enabled == true) {
-                        cabins.add(cabin.id);
-                      } else {
-                        cabins.remove(cabin.id);
-                      }
-                    }),
-                  ),
-                const Text('الصلاحيات'),
-                for (final permission in _labels.entries)
-                  CheckboxListTile(
-                    dense: true,
-                    title: Text(permission.value),
-                    value: permissions.contains(permission.key),
-                    onChanged: (enabled) => update(() {
-                      if (enabled == true) {
-                        permissions.add(permission.key);
-                      } else {
-                        permissions.remove(permission.key);
-                      }
-                    }),
-                  ),
+                MoldatkDialogGroup(
+                  title: 'الكابينات المسندة',
+                  icon: Icons.electrical_services_outlined,
+                  children: [
+                    for (final cabin in ledger.cabins)
+                      CheckboxListTile(
+                        dense: true,
+                        title: Text(cabin.name),
+                        value: cabins.contains(cabin.id),
+                        onChanged: (enabled) => update(() {
+                          if (enabled == true) {
+                            cabins.add(cabin.id);
+                          } else {
+                            cabins.remove(cabin.id);
+                          }
+                        }),
+                      ),
+                  ],
+                ),
+                MoldatkDialogGroup(
+                  title: 'الصلاحيات',
+                  icon: Icons.admin_panel_settings_outlined,
+                  children: [
+                    for (final permission in _labels.entries)
+                      CheckboxListTile(
+                        dense: true,
+                        title: Text(permission.value),
+                        value: permissions.contains(permission.key),
+                        onChanged: (enabled) => update(() {
+                          if (enabled == true) {
+                            permissions.add(permission.key);
+                          } else {
+                            permissions.remove(permission.key);
+                          }
+                        }),
+                      ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -143,6 +155,12 @@ class OfflineDemoCollectors extends StatelessWidget {
       for (final collector in ledger.collectors)
         Card(
           child: ListTile(
+            leading: Icon(
+              collector.active
+                  ? Icons.badge_outlined
+                  : Icons.person_off_outlined,
+              color: Theme.of(context).colorScheme.primary,
+            ),
             title: Text(collector.name),
             subtitle: Text(
               collector.active

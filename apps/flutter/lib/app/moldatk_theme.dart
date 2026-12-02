@@ -18,6 +18,7 @@ class MoldatkTheme {
   static const lightMonitorAccent = Color(0xFF996100);
   static const cashGradient = [Color(0xFF059669), Color(0xFF0F172A)];
   static const monthlyGradient = [navy, Color(0xFF142A45)];
+  static const menuRadius = BorderRadius.all(Radius.circular(16));
 
   static ThemeData build(Brightness brightness) {
     final dark = brightness == Brightness.dark;

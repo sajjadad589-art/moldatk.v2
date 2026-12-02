@@ -3,6 +3,44 @@ import 'package:moldatk_flutter/features/bootstrap/domain/offline_demo_ledger.da
 import 'package:moldatk_flutter/features/bootstrap/domain/offline_demo_preferences.dart';
 
 void main() {
+  test(
+    'active tariff updates the total and protects paid and receipted invoices',
+    () {
+      final ledger = OfflineDemoLedger();
+      final partial = ledger.collect(85, 15000);
+      final reversed = ledger.collect(86, 5000);
+      ledger.reverse(reversed.id);
+      final month = ledger.activeMonth;
+      ledger.saveMonthlyTariff(month, 'normal', rate: 16000, fixedFee: 2000);
+      expect(ledger.report.charges, 6000000);
+      expect(ledger.invoiceTariffs['normal']?.rate, 10000);
+      final quote = ledger.previewActiveTariff(month);
+      expect(quote, (count: 34, before: 6000000, after: 7088000));
+      expect(
+        () => ledger.applyActiveTariff(month, expectedOperations: 0),
+        throwsFormatException,
+      );
+      ledger.applyActiveTariff(
+        month,
+        expectedOperations: ledger.savedOperations,
+      );
+      expect(ledger.report.charges, 7088000);
+      expect(ledger.subscriber(1).charge, 50000);
+      expect(ledger.subscriber(85).charge, 50000);
+      expect(ledger.subscriber(86).charge, 50000);
+      expect(ledger.subscriber(87).charge, 82000);
+      expect(partial.invoiceRate, 10000);
+      expect(ledger.report.paid, 4215000);
+      expect(ledger.isMonthlyTariffApplied(month), isTrue);
+      final operations = ledger.savedOperations;
+      ledger.applyActiveTariff(month);
+      expect(ledger.savedOperations, operations);
+      final replayed = OfflineDemoLedger.restore(ledger.journal);
+      expect(replayed.report.charges, 7088000);
+      expect(replayed.invoiceTariffs['normal'], (rate: 16000, fixedFee: 2000));
+    },
+  );
+
   test('tariffs are saved per month and only the selected plan is applied', () {
     final ledger = OfflineDemoLedger();
     final receipt = ledger.collect(85, 15000);

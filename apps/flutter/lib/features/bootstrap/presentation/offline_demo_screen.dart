@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/moldatk_dialog.dart';
+
 import '../../../app/moldatk_theme.dart';
 import '../../auth/presentation/legacy_generator_monitor.dart';
 import '../../auth/presentation/legacy_login_screen.dart' show MoldatkMark;
@@ -132,6 +134,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
   int? _cabinFilter;
   int? _selectedId;
   bool _settingsCashbox = false;
+  bool _settingsPricing = false;
   final _search = TextEditingController();
 
   int? get _collectorId => widget.collector?.id;
@@ -172,9 +175,14 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     super.dispose();
   }
 
-  void _select(LegacyOwnerTab tab, {bool cashbox = false}) => setState(() {
+  void _select(
+    LegacyOwnerTab tab, {
+    bool cashbox = false,
+    bool pricing = false,
+  }) => setState(() {
     _selectedId = null;
     _settingsCashbox = cashbox;
+    _settingsPricing = pricing;
     _tab = tab;
   });
 
@@ -225,11 +233,11 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     var amps = '';
     var cabinId = allowedCabins.first.id;
     var tier = 'normal';
-    final tariffs = _ledger.tariffsFor(_ledger.activeMonth);
+    final tariffs = _ledger.invoiceTariffs;
     final form = GlobalKey<FormState>();
     final result = await showDialog<(String, int, int, String)>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => MoldatkDialog(
         title: const Text('إضافة مشترك تجريبي'),
         content: Form(
           key: form,
@@ -256,6 +264,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                   },
                 ),
                 DropdownButtonFormField<int>(
+                  borderRadius: MoldatkTheme.menuRadius,
                   initialValue: cabinId,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'الكابينة'),
@@ -273,6 +282,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                   onChanged: (v) => cabinId = v ?? cabinId,
                 ),
                 DropdownButtonFormField<String>(
+                  borderRadius: MoldatkTheme.menuRadius,
                   initialValue: tier,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'نوع الاشتراك'),
@@ -345,14 +355,33 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     final form = GlobalKey<FormState>();
     final result = await showDialog<int>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(s.name),
+      builder: (context) => MoldatkDialog(
+        icon: Icons.payments_outlined,
+        title: const Text('تسجيل تسديد'),
         content: Form(
           key: form,
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('المتبقي: ${LegacyOwnerDashboard.money(outstanding)}'),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Text(
+                  s.name,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.account_balance_wallet_outlined),
+                  title: const Text('المبلغ المتبقي'),
+                  subtitle: Text(
+                    LegacyOwnerDashboard.money(outstanding),
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
               TextFormField(
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(labelText: 'مبلغ التسديد'),
@@ -418,7 +447,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     final form = GlobalKey<FormState>();
     final result = await showDialog<(String, String)>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => MoldatkDialog(
         title: const Text('تعديل بيانات المشترك'),
         content: Form(
           key: form,
@@ -490,7 +519,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     }
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => MoldatkDialog(
         title: const Text('إلغاء تسديد تجريبي'),
         content: Text(
           'إلغاء الإيصال رقم ${receipt.id} بقيمة '
@@ -519,16 +548,22 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
   Future<void> _move(DemoSubscriber s) async {
     final id = await showDialog<int>(
       context: context,
-      builder: (context) => SimpleDialog(
+      builder: (context) => MoldatkDialog(
         title: const Text('نقل المشترك إلى كابينة'),
-        children: [
-          for (final c in _ledger.cabins)
-            if (c.id != s.cabinId)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(context, c.id),
-                child: Text(c.name),
-              ),
-        ],
+        icon: Icons.electrical_services_outlined,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final c in _ledger.cabins)
+              if (c.id != s.cabinId)
+                MoldatkChoiceTile(
+                  title: c.name,
+                  subtitle: '${_ledger.cabinLoad(c.id)} من ${c.capacity} أمبير',
+                  icon: Icons.electrical_services_outlined,
+                  onTap: () => Navigator.pop(context, c.id),
+                ),
+          ],
+        ),
       ),
     );
     if (!mounted || id == null) return;
@@ -544,7 +579,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     final form = GlobalKey<FormState>();
     final next = await showDialog<int>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => MoldatkDialog(
         title: const Text('تعديل الأمبيرات التجريبية'),
         content: Form(
           key: form,
@@ -592,7 +627,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
       final charge = _ledger.previewAmperes(s.id, next);
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => MoldatkDialog(
           title: const Text('تأكيد تعديل الأمبيرات'),
           content: Text(
             'الفاتورة السابقة: ${LegacyOwnerDashboard.money(s.charge)}\n'
@@ -622,7 +657,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     final form = GlobalKey<FormState>();
     final value = await showDialog<int>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => MoldatkDialog(
         title: const Text('خصم الأمبيرات التجريبي'),
         content: Form(
           key: form,
@@ -670,7 +705,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
       final charge = _ledger.previewDiscount(s.id, value);
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => MoldatkDialog(
           title: const Text('تأكيد الخصم'),
           content: Text(
             'الفاتورة الجديدة: ${LegacyOwnerDashboard.money(charge)}',
@@ -698,7 +733,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     if (!_can(DemoCollectorPermission.exempt, s.cabinId)) return;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => MoldatkDialog(
         title: Text(s.exempted ? 'إلغاء الإعفاء' : 'إعفاء تجريبي'),
         content: Text(
           s.exempted
@@ -725,15 +760,6 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
       );
     } on FormatException {
       _notice('تعذر تعديل الإعفاء.');
-    }
-  }
-
-  Future<void> _pricing() async {
-    try {
-      await editDemoRate(context, _ledger);
-      if (mounted) setState(() {});
-    } on FormatException {
-      if (mounted) _notice('تعذر حفظ التسعيرة محلياً.');
     }
   }
 
@@ -1257,7 +1283,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
               onRefresh: () => setState(() {}),
               onCashbox: () => _select(LegacyOwnerTab.settings, cashbox: true),
               onAdd: _add,
-              onPricing: _pricing,
+              onPricing: () => _select(LegacyOwnerTab.settings, pricing: true),
             ),
           ),
           LegacyOwnerTab.subscribers => _subscribers(),
@@ -1265,9 +1291,10 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
             !_isOwner
                 ? _collectorReports(_collectorId!)
                 : OfflineDemoSettings(
-                    key: ValueKey(_settingsCashbox),
+                    key: ValueKey((_settingsCashbox, _settingsPricing)),
                     ledger: _ledger,
                     startInCashbox: _settingsCashbox,
+                    startInPricing: _settingsPricing,
                     onOpenCollector: _openCollector,
                     onRestore: (ledger) {
                       _cabinFilter = null;

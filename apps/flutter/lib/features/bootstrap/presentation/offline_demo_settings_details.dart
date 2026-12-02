@@ -4,6 +4,9 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../../../app/moldatk_dialog.dart';
+import '../../../app/moldatk_theme.dart';
+
 import '../../settings/domain/tariff_amount_input.dart';
 import '../domain/offline_demo_ledger.dart';
 import '../domain/offline_demo_preferences.dart';
@@ -226,6 +229,10 @@ class _OfflineDemoActivityState extends State<OfflineDemoActivity> {
         'rate' || 'tierRate' => (_ActivityKind.tariff, 'تعديل تسعيرة'),
         'subscriptionType' => (_ActivityKind.tariff, 'حفظ نوع اشتراك'),
         'monthlyTariff' => (_ActivityKind.tariff, 'حفظ تسعيرة شهرية'),
+        'applyActiveTariff' => (
+          _ActivityKind.tariff,
+          'اعتماد تسعيرة الشهر النشط',
+        ),
         'add' => (_ActivityKind.subscribers, 'إضافة مشترك'),
         'rename' || 'profile' => (_ActivityKind.subscribers, 'تعديل مشترك'),
         'move' => (_ActivityKind.subscribers, 'نقل مشترك إلى كابينة'),
@@ -257,6 +264,7 @@ class _OfflineDemoActivityState extends State<OfflineDemoActivity> {
           decoration: const InputDecoration(labelText: 'تصفية حسب نوع الحركة'),
           child: DropdownButtonHideUnderline(
             child: DropdownButton<_ActivityKind>(
+              borderRadius: MoldatkTheme.menuRadius,
               value: _filter,
               isDense: true,
               items: [
@@ -351,7 +359,7 @@ class _OfflineDemoBackupControlsState extends State<OfflineDemoBackupControls> {
     if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => MoldatkDialog(
         title: const Text('استعادة النسخة الاحتياطية'),
         content: Text(
           'تحتوي النسخة على ${preview.savedOperations} حركة. '

@@ -232,6 +232,8 @@ class OfflineDemoLedger {
             rate: number('rate'),
             fixedFee: number('fixedFee'),
           );
+        case 'applyActiveTariff':
+          ledger.applyActiveTariff(string('month'));
         case 'subscriptionType':
           ledger.saveSubscriptionType(
             tier: event['tier'] == null ? null : string('tier'),
@@ -327,6 +329,7 @@ class OfflineDemoLedger {
   String get nextMonth => MonthPreviewRequest.nextMonth(_activeMonth);
 
   final _monthlyTariffs = <String, Map<String, DemoTariff>>{};
+  Map<String, DemoTariff>? _appliedTariffs;
 
   static bool _validTariffMonth(String month) =>
       RegExp(r'^[0-9]{4}-(0[1-9]|1[0-2])$').hasMatch(month) &&
@@ -336,13 +339,21 @@ class OfflineDemoLedger {
 
   bool hasMonthlyTariff(String month) => _monthlyTariffs.containsKey(month);
 
-  Map<String, DemoTariff> tariffsFor(String month) => Map.unmodifiable(
-    _monthlyTariffs[month] ??
-        {
-          for (final entry in newInvoiceRates.entries)
-            entry.key: (rate: entry.value, fixedFee: fixedFeeFor(entry.key)),
-        },
-  );
+  bool isMonthlyTariffApplied(String month) =>
+      month == activeMonth &&
+      _appliedTariffs != null &&
+      identical(_appliedTariffs, _monthlyTariffs[month]);
+
+  Map<String, DemoTariff> tariffsFor(String month) =>
+      _monthlyTariffs[month] ?? _defaultTariffs();
+
+  Map<String, DemoTariff> get invoiceTariffs =>
+      _appliedTariffs ?? _defaultTariffs();
+
+  Map<String, DemoTariff> _defaultTariffs() => Map.unmodifiable({
+    for (final entry in newInvoiceRates.entries)
+      entry.key: (rate: entry.value, fixedFee: fixedFeeFor(entry.key)),
+  });
 
   void saveMonthlyTariff(
     String month,
@@ -369,7 +380,67 @@ class OfflineDemoLedger {
       'rate': rate,
       'fixedFee': fixedFee,
     });
-    _monthlyTariffs[month] = updated;
+    _monthlyTariffs[month] = Map.unmodifiable(updated);
+  }
+
+  Map<int, DemoSubscriber> _activeTariffChanges(String target) {
+    final prices = _monthlyTariffs[target];
+    if (target != _activeMonth || prices == null) {
+      throw const FormatException('No saved active tariff');
+    }
+    final protected = {
+      for (final receipt in _receipts)
+        if (receipt.issuedMonth == target) receipt.subscriberId,
+    };
+    final result = <int, DemoSubscriber>{};
+    for (var i = 0; i < _rows.length; i++) {
+      final subscriber = _rows[i];
+      if (subscriber.paid > 0 || protected.contains(subscriber.id)) {
+        continue;
+      }
+      final price = prices[subscriber.tier];
+      if (price == null && subscriber.exempted) continue;
+      if (price == null ||
+          (price.rate * subscriber.discountHalfAmperes).isOdd) {
+        throw const FormatException('Review active tariff and discounts');
+      }
+      if (price.rate == subscriber.invoiceRate &&
+          price.fixedFee == subscriber.fixedFee) {
+        continue;
+      }
+      result[i] = subscriber.copyWith(
+        invoiceRate: price.rate,
+        fixedFee: price.fixedFee,
+      );
+    }
+    return result;
+  }
+
+  ({int count, int before, int after}) previewActiveTariff(String target) {
+    final changes = _activeTariffChanges(target);
+    final before = report.charges;
+    final difference = changes.entries.fold<int>(
+      0,
+      (sum, change) => sum + change.value.charge - _rows[change.key].charge,
+    );
+    return (
+      count: changes.values.where((subscriber) => !subscriber.exempted).length,
+      before: before,
+      after: before + difference,
+    );
+  }
+
+  void applyActiveTariff(String target, {int? expectedOperations}) {
+    if (expectedOperations != null && expectedOperations != savedOperations) {
+      throw const FormatException('Active tariff preview is stale');
+    }
+    final changes = _activeTariffChanges(target);
+    if (changes.isEmpty && isMonthlyTariffApplied(target)) return;
+    _record({'op': 'applyActiveTariff', 'month': target});
+    for (final change in changes.entries) {
+      _rows[change.key] = change.value;
+    }
+    _appliedTariffs = tariffsFor(target);
   }
 
   PayableInvoice _currentInvoice(DemoSubscriber s) => PayableInvoice(
@@ -745,7 +816,7 @@ class OfflineDemoLedger {
   }) {
     _requireCollector(collectorId, DemoCollectorPermission.add, cabinId);
     final trimmed = name.trim();
-    final price = tariffsFor(_activeMonth)[tier];
+    final price = invoiceTariffs[tier];
     if (trimmed.isEmpty ||
         trimmed.length > 100 ||
         price == null ||
@@ -913,6 +984,7 @@ class OfflineDemoLedger {
       ..clear()
       ..addAll(next);
     _activeMonth = target;
+    _appliedTariffs = hasMonthlyTariff(target) ? prices : null;
     _closedMonths++;
   }
 

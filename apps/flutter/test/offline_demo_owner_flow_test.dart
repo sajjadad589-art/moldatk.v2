@@ -35,6 +35,27 @@ void expectInitialDashboard(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('dashboard total updates after accepting the active tariff', (
+    tester,
+  ) async {
+    final ledger = OfflineDemoLedger()
+      ..saveMonthlyTariff('2026-11', 'normal', rate: 16000, fixedFee: 2000);
+    await tester.pumpWidget(demoApp(() async => ledger));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تسعيرة الأمبير'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('معاينة اعتماد تسعيرة الشهر النشط'));
+    await tester.pumpAndSettle();
+    expect(find.text(LegacyOwnerDashboard.money(6000000)), findsOneWidget);
+    expect(find.text(LegacyOwnerDashboard.money(7152000)), findsOneWidget);
+    await tester.tap(find.text('اعتماد التسعيرة وتحديث الإجمالي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الرئيسية'));
+    await tester.pumpAndSettle();
+    expect(find.text(LegacyOwnerDashboard.money(7152000)), findsOneWidget);
+    expect(find.text(LegacyOwnerDashboard.money(6000000)), findsNothing);
+  });
+
   testWidgets(
     'owner can select a different month and year and save its price',
     (tester) async {

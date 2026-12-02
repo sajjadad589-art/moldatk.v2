@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/moldatk_dialog.dart';
+
 import '../../../app/moldatk_theme.dart';
 import '../../auth/presentation/legacy_owner_dashboard.dart';
 import '../../printing/presentation/sunmi_diagnostic_panel.dart';
@@ -8,56 +10,6 @@ import '../domain/offline_demo_ledger.dart';
 import 'offline_demo_collectors.dart';
 import 'offline_demo_monthly_tariffs.dart';
 import 'offline_demo_settings_details.dart';
-
-Future<void> editDemoRate(
-  BuildContext context,
-  OfflineDemoLedger ledger,
-) async {
-  var input = ledger.newInvoiceRate.toString();
-  final form = GlobalKey<FormState>();
-  final value = await showDialog<int>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('تسعيرة الفواتير الجديدة'),
-      content: Form(
-        key: form,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextFormField(
-              initialValue: input,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'السعر بالدينار'),
-              onChanged: (v) => input = v,
-              validator: (v) {
-                final n = parseTariffAmount(input);
-                return n == null || n < 1 || n > 1000000
-                    ? 'أدخل سعراً صحيحاً'
-                    : null;
-              },
-            ),
-            const Text('لا تتغير الفواتير الموجودة أو المبالغ المسددة.'),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('إلغاء'),
-        ),
-        FilledButton(
-          onPressed: () {
-            if (form.currentState!.validate()) {
-              Navigator.pop(context, parseTariffAmount(input));
-            }
-          },
-          child: const Text('حفظ تجريبي'),
-        ),
-      ],
-    ),
-  );
-  if (value != null) ledger.setNewInvoiceRate(value);
-}
 
 enum _SettingsSection {
   reports('التقارير', Icons.analytics_outlined, MoldatkTheme.blue),
@@ -106,6 +58,7 @@ class OfflineDemoSettings extends StatefulWidget {
     required this.onOpenCollector,
     required this.onRestore,
     this.startInCashbox = false,
+    this.startInPricing = false,
     this.biometricEnabled = false,
     this.onConfigureBiometrics,
     this.onLock,
@@ -117,6 +70,7 @@ class OfflineDemoSettings extends StatefulWidget {
   final ValueChanged<DemoCollector> onOpenCollector;
   final ValueChanged<OfflineDemoLedger> onRestore;
   final bool startInCashbox;
+  final bool startInPricing;
   final bool biometricEnabled;
   final ValueChanged<bool>? onConfigureBiometrics;
   final VoidCallback? onLock;
@@ -126,7 +80,9 @@ class OfflineDemoSettings extends StatefulWidget {
 }
 
 class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
-  late _SettingsSection? _section = widget.startInCashbox
+  late _SettingsSection? _section = widget.startInPricing
+      ? _SettingsSection.monthlyTariffs
+      : widget.startInCashbox
       ? _SettingsSection.cashbox
       : null;
   OfflineDemoLedger get ledger => widget.ledger;
@@ -139,7 +95,7 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
     final form = GlobalKey<FormState>();
     final result = await showDialog<(String, int)>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => MoldatkDialog(
         title: Text(cabin == null ? 'إضافة كابينة' : 'تعديل الكابينة'),
         content: Form(
           key: form,
@@ -208,7 +164,7 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
     final form = GlobalKey<FormState>();
     final value = await showDialog<(String, int, int)>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => MoldatkDialog(
         title: Text(tier == null ? 'إضافة نوع اشتراك' : 'تعديل نوع الاشتراك'),
         content: Form(
           key: form,
@@ -303,12 +259,16 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
 
   Future<void> _previewMonth(BuildContext context, String target) async {
     try {
+      if (target == ledger.activeMonth) {
+        await _previewActiveTariff(context, target);
+        return;
+      }
       final p = ledger.previewMonth(target);
       final skipsMonths = target != ledger.nextMonth;
       final expected = ledger.savedOperations;
       final confirmed = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => MoldatkDialog(
           title: Text('معاينة الشهر ${p.month}'),
           content: SingleChildScrollView(
             child: Column(
@@ -351,10 +311,52 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
     }
   }
 
+  Future<void> _previewActiveTariff(BuildContext context, String target) async {
+    final preview = ledger.previewActiveTariff(target);
+    final expected = ledger.savedOperations;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => MoldatkDialog(
+        icon: Icons.price_change_outlined,
+        title: const Text('اعتماد تسعيرة الشهر النشط'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _moneyRow('المبلغ الكلي قبل الاعتماد', preview.before),
+            _moneyRow('المبلغ الكلي بعد الاعتماد', preview.after),
+            ListTile(
+              title: const Text('الفواتير التي ستتحدّث'),
+              trailing: Text('${preview.count}'),
+            ),
+            const Text(
+              'تُحدّث الفواتير غير المسددة التي لم يصدر لها وصل. تُحفظ مبالغ الفواتير المدفوعة والجزئية.',
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('رجوع'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('اعتماد التسعيرة وتحديث الإجمالي'),
+          ),
+        ],
+      ),
+    );
+    if (!context.mounted || confirmed != true) return;
+    ledger.applyActiveTariff(target, expectedOperations: expected);
+    onChanged();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('تم اعتماد التسعيرة وتحديث المبلغ الكلي.')),
+    );
+  }
+
   Future<void> _resetCashbox(BuildContext context) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => MoldatkDialog(
         title: const Text('تصفير القاصة التجريبية'),
         content: Text(
           'سحب ${LegacyOwnerDashboard.money(ledger.cashBalance)} من القاصة. '
@@ -655,6 +657,7 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
         _SettingsSection.monthlyTariffs => [
           OfflineDemoMonthlyTariffs(
             ledger: ledger,
+            initialMonth: widget.startInPricing ? ledger.activeMonth : null,
             onPreview: (month) => _previewMonth(context, month),
           ),
         ],
