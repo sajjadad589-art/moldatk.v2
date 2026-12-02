@@ -42,6 +42,14 @@ with tempfile.TemporaryDirectory() as temp:
     xml = manifest.read_text(encoding="utf-8")
     if xml.count("<application") != 1:
         raise SystemExit("Unexpected Android manifest; review manually.")
+    launcher_attributes = {
+        'android:label="app"': 'android:label="مولدتك 4"',
+        'android:icon="@mipmap/ic_launcher"': 'android:icon="@drawable/ic_moldatk_launcher"',
+    }
+    for original, branded in launcher_attributes.items():
+        if xml.count(original) != 1:
+            raise SystemExit(f"Unexpected Android launcher attribute: {original}")
+        xml = xml.replace(original, branded, 1)
     xml = xml.replace("<application", '<application android:allowBackup="false"', 1)
     manifest.write_text(xml, encoding="utf-8")
     # Port the existing SUNMI SDK and receipt renderer into the Flutter shell.
