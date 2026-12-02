@@ -253,15 +253,24 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                 ),
                 DropdownButtonFormField<int>(
                   initialValue: cabinId,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'الكابينة'),
                   items: [
                     for (final c in allowedCabins)
-                      DropdownMenuItem(value: c.id, child: Text(c.name)),
+                      DropdownMenuItem(
+                        value: c.id,
+                        child: Text(
+                          c.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                   ],
                   onChanged: (v) => cabinId = v ?? cabinId,
                 ),
                 DropdownButtonFormField<String>(
                   initialValue: tier,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'نوع الاشتراك'),
                   items: [
                     for (final entry in _ledger.newInvoiceRates.entries)
@@ -270,6 +279,8 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                         child: Text(
                           '${_ledger.tierLabels[entry.key]} — '
                           '${entry.value} د.ع',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                   ],
