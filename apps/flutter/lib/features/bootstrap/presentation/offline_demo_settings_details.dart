@@ -222,31 +222,30 @@ class _OfflineDemoActivityState extends State<OfflineDemoActivity> {
   var _filter = _ActivityKind.all;
   var _limit = 30;
 
-  static (_ActivityKind, String) _label(String operation) =>
-      switch (operation) {
-        'collect' => (_ActivityKind.payment, 'استلام تسديد'),
-        'reverse' => (_ActivityKind.cancellation, 'إلغاء تسديد'),
-        'rate' || 'tierRate' => (_ActivityKind.tariff, 'تعديل تسعيرة'),
-        'subscriptionType' => (_ActivityKind.tariff, 'حفظ نوع اشتراك'),
-        'monthlyTariff' => (_ActivityKind.tariff, 'حفظ تسعيرة شهرية'),
-        'applyActiveTariff' => (
-          _ActivityKind.tariff,
-          'اعتماد تسعيرة الشهر النشط',
-        ),
-        'add' => (_ActivityKind.subscribers, 'إضافة مشترك'),
-        'rename' || 'profile' => (_ActivityKind.subscribers, 'تعديل مشترك'),
-        'move' => (_ActivityKind.subscribers, 'نقل مشترك إلى كابينة'),
-        'amperes' => (_ActivityKind.subscribers, 'تعديل أمبيرات مشترك'),
-        'discount' => (_ActivityKind.subscribers, 'تعديل خصم'),
-        'exemption' => (_ActivityKind.subscribers, 'تعديل إعفاء'),
-        'cabin' => (_ActivityKind.generator, 'حفظ كابينة'),
-        'generator' => (_ActivityKind.generator, 'حفظ مواصفات المولد'),
-        'month' => (_ActivityKind.settings, 'اعتماد شهر جديد'),
-        'collector' => (_ActivityKind.settings, 'حفظ إعدادات جابي'),
-        'reset' => (_ActivityKind.settings, 'تصفير رصيد القاصة'),
-        'receiptTemplate' => (_ActivityKind.settings, 'حفظ قالب الوصل'),
-        _ => (_ActivityKind.settings, 'عملية محلية'),
-      };
+  static (_ActivityKind, String) _label(
+    String operation,
+  ) => switch (operation) {
+    'collect' => (_ActivityKind.payment, 'استلام تسديد'),
+    'reverse' => (_ActivityKind.cancellation, 'إلغاء تسديد'),
+    'rate' || 'tierRate' => (_ActivityKind.tariff, 'تعديل تسعيرة'),
+    'subscriptionType' => (_ActivityKind.tariff, 'حفظ نوع اشتراك'),
+    'monthlyTariff' => (_ActivityKind.tariff, 'حفظ تسعيرة شهرية'),
+    'prepareMonthlyTariff' => (_ActivityKind.tariff, 'تجهيز تسعيرة شهر جديد'),
+    'applyActiveTariff' => (_ActivityKind.tariff, 'اعتماد تسعيرة الشهر النشط'),
+    'add' => (_ActivityKind.subscribers, 'إضافة مشترك'),
+    'rename' || 'profile' => (_ActivityKind.subscribers, 'تعديل مشترك'),
+    'move' => (_ActivityKind.subscribers, 'نقل مشترك إلى كابينة'),
+    'amperes' => (_ActivityKind.subscribers, 'تعديل أمبيرات مشترك'),
+    'discount' => (_ActivityKind.subscribers, 'تعديل خصم'),
+    'exemption' => (_ActivityKind.subscribers, 'تعديل إعفاء'),
+    'cabin' => (_ActivityKind.generator, 'حفظ كابينة'),
+    'generator' => (_ActivityKind.generator, 'حفظ مواصفات المولد'),
+    'month' => (_ActivityKind.settings, 'اعتماد شهر جديد'),
+    'collector' => (_ActivityKind.settings, 'حفظ إعدادات جابي'),
+    'reset' => (_ActivityKind.settings, 'تصفير رصيد القاصة'),
+    'receiptTemplate' => (_ActivityKind.settings, 'حفظ قالب الوصل'),
+    _ => (_ActivityKind.settings, 'عملية محلية'),
+  };
 
   @override
   Widget build(BuildContext context) {

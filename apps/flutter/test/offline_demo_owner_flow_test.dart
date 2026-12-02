@@ -35,6 +35,38 @@ void expectInitialDashboard(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('tariff page opens prior invoices and their receipts', (
+    tester,
+  ) async {
+    final ledger = OfflineDemoLedger()..collect(85, 15000);
+    ledger.activateNextMonth(ledger.nextMonth);
+    await tester.pumpWidget(demoApp(() async => ledger));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تسعيرة الأمبير'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إضافة تسعيرة الشهر القادم'));
+    await tester.pumpAndSettle();
+    expect(ledger.hasMonthlyTariff(ledger.nextMonth), isTrue);
+    await tester.tap(find.text('الأشهر المحفوظة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تشرين الثاني 2026'));
+    await tester.pumpAndSettle();
+    final history = find.text('عرض فواتير وتسديدات الشهر').hitTestable();
+    await tester.scrollUntilVisible(
+      history,
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(history);
+    await tester.pumpAndSettle();
+    expect(find.text('الفواتير'), findsOneWidget);
+    await tester.tap(find.text('التسديدات'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مشترك تجريبي 85'));
+    await tester.pumpAndSettle();
+    expect(find.byType(OfflineDemoReceipt), findsOneWidget);
+  });
+
   testWidgets('dashboard total updates after accepting the active tariff', (
     tester,
   ) async {

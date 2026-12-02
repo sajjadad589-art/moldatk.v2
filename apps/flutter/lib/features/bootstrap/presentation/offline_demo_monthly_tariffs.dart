@@ -6,6 +6,7 @@ import '../../../app/moldatk_theme.dart';
 import '../../auth/presentation/legacy_owner_dashboard.dart';
 import '../../settings/domain/tariff_amount_input.dart';
 import '../domain/offline_demo_ledger.dart';
+import 'offline_demo_receipt.dart';
 
 class OfflineDemoMonthlyTariffs extends StatefulWidget {
   const OfflineDemoMonthlyTariffs({
@@ -47,6 +48,96 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
 
   String _label(String month) =>
       '${_months[int.parse(month.substring(5)) - 1]} ${month.substring(0, 4)}';
+
+  void _prepareNextMonth() {
+    final month = widget.ledger.nextMonth;
+    try {
+      widget.ledger.prepareMonthlyTariff(month);
+      setState(() => _selected = month);
+    } on FormatException {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر تجهيز تسعيرة الشهر القادم.')),
+      );
+    }
+  }
+
+  void _openMonthRecords(String month) {
+    final invoices = widget.ledger.invoicesForMonth(month).toList();
+    final payments = [
+      for (final receipt in widget.ledger.receipts.reversed)
+        for (final allocation in receipt.allocations)
+          if (allocation.month == month) (receipt, allocation.amount),
+    ];
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => DefaultTabController(
+          length: 2,
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text(_label(month)),
+              bottom: const TabBar(
+                labelColor: Colors.white,
+                unselectedLabelColor: Colors.white70,
+                indicatorColor: MoldatkTheme.gold,
+                tabs: [
+                  Tab(text: 'الفواتير'),
+                  Tab(text: 'التسديدات'),
+                ],
+              ),
+            ),
+            body: TabBarView(
+              children: [
+                ListView.builder(
+                  padding: const EdgeInsets.all(14),
+                  itemCount: invoices.length,
+                  itemBuilder: (context, index) {
+                    final (subscriber, invoice) = invoices[index];
+                    return Card(
+                      child: ListTile(
+                        title: Text(subscriber.name),
+                        subtitle: Text(
+                          'الفاتورة ${LegacyOwnerDashboard.money(invoice.total)}\n'
+                          'المسدد ${LegacyOwnerDashboard.money(invoice.paid)} · '
+                          'المتبقي ${LegacyOwnerDashboard.money(invoice.remaining)}',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                payments.isEmpty
+                    ? const Center(
+                        child: Text('ماكو وصولات مسجلة لفواتير هذا الشهر.'),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.all(14),
+                        itemCount: payments.length,
+                        itemBuilder: (context, index) {
+                          final (receipt, amount) = payments[index];
+                          return MoldatkChoiceTile(
+                            title: receipt.subscriberName,
+                            icon: Icons.receipt_long_outlined,
+                            subtitle:
+                                '${LegacyOwnerDashboard.money(amount)} لهذا الشهر'
+                                ' · وصل ${receipt.id} · قبض ${receipt.issuedMonth}'
+                                '${receipt.reversed ? ' · ملغى' : ''}',
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => OfflineDemoReceipt(
+                                  receipt: receipt,
+                                  template: widget.ledger.receiptTemplate,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Future<void> _chooseMonth() async {
     var year = _selected.substring(0, 4);
@@ -205,14 +296,32 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
   Widget build(BuildContext context) {
     final ledger = widget.ledger;
     final prices = ledger.tariffsFor(_selected);
-    final months = ledger.tariffMonths;
+    final months = ledger.billingMonths;
+    final archived = ledger.isArchivedMonth(_selected);
+    final invoices = ledger
+        .invoicesForMonth(_selected)
+        .map((row) => row.$2)
+        .toList();
+    final totals = invoices.isEmpty
+        ? null
+        : DemoInvoiceTotals.fromInvoices(_selected, invoices);
     final difference = _selected.compareTo(ledger.activeMonth);
     final saved = ledger.hasMonthlyTariff(_selected);
     final applied = ledger.isMonthlyTariffApplied(_selected);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FilledButton.icon(
+        if (ledger.nextMonth.length == 7)
+          FilledButton.icon(
+            onPressed: _prepareNextMonth,
+            icon: const Icon(Icons.add),
+            label: Text(
+              ledger.hasMonthlyTariff(ledger.nextMonth)
+                  ? 'فتح تسعيرة الشهر القادم'
+                  : 'إضافة تسعيرة الشهر القادم',
+            ),
+          ),
+        OutlinedButton.icon(
           onPressed: _chooseMonth,
           icon: const Icon(Icons.calendar_month_outlined),
           label: const Text('اختيار شهر التسعيرة'),
@@ -220,11 +329,19 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
         if (months.isNotEmpty)
           Card(
             child: ExpansionTile(
+              key: ValueKey(_selected),
               title: const Text('الأشهر المحفوظة'),
               children: [
                 for (final month in months.reversed)
                   ListTile(
                     title: Text(_label(month)),
+                    subtitle: Text(
+                      month == ledger.activeMonth
+                          ? 'الشهر النشط'
+                          : ledger.isArchivedMonth(month)
+                          ? 'مؤرشف'
+                          : 'تسعيرة محفوظة',
+                    ),
                     onTap: () => setState(() => _selected = month),
                     selected: _selected == month,
                   ),
@@ -234,7 +351,7 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
         ListTile(
           title: Text(_label(_selected)),
           subtitle: Text(switch (difference) {
-            < 0 => 'تسعيرة مرجعية. مبالغ الفواتير الصادرة تبقى محفوظة.',
+            < 0 => archived ? 'تسعيرة الشهر المؤرشف.' : 'تسعيرة مرجعية.',
             0 =>
               applied
                   ? 'التسعيرة معتمدة للشهر النشط.'
@@ -245,6 +362,19 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
                   : 'أسعار افتراضية. احفظ تسعيرة هذا الشهر قبل اعتماده.',
           }),
         ),
+        if (totals != null)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.receipt_long_outlined),
+              title: const Text('عرض فواتير وتسديدات الشهر'),
+              subtitle: Text(
+                'الاستحقاق ${LegacyOwnerDashboard.money(totals.charges)}\n'
+                'المسدد ${LegacyOwnerDashboard.money(totals.paid)} · '
+                'المتبقي ${LegacyOwnerDashboard.money(totals.outstanding)}',
+              ),
+              onTap: () => _openMonthRecords(_selected),
+            ),
+          ),
         if (difference >= 0 && saved && !applied)
           OutlinedButton(
             onPressed: () => widget.onPreview(_selected),
@@ -261,8 +391,10 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
                 ListTile(
                   title: Text(tier.value),
                   subtitle: Text(_amount(prices[tier.key])),
-                  trailing: const Icon(Icons.edit_outlined),
-                  onTap: () => _edit(tier.key, prices[tier.key]),
+                  trailing: archived ? null : const Icon(Icons.edit_outlined),
+                  onTap: archived
+                      ? null
+                      : () => _edit(tier.key, prices[tier.key]),
                 ),
             ],
           ),

@@ -232,6 +232,8 @@ class OfflineDemoLedger {
             rate: number('rate'),
             fixedFee: number('fixedFee'),
           );
+        case 'prepareMonthlyTariff':
+          ledger.prepareMonthlyTariff(string('month'));
         case 'applyActiveTariff':
           ledger.applyActiveTariff(string('month'));
         case 'subscriptionType':
@@ -329,6 +331,7 @@ class OfflineDemoLedger {
   String get nextMonth => MonthPreviewRequest.nextMonth(_activeMonth);
 
   final _monthlyTariffs = <String, Map<String, DemoTariff>>{};
+  final _archivedTariffs = <String, Map<String, DemoTariff>>{};
   Map<String, DemoTariff>? _appliedTariffs;
 
   static bool _validTariffMonth(String month) =>
@@ -336,6 +339,12 @@ class OfflineDemoLedger {
       !month.startsWith('0000-');
 
   List<String> get tariffMonths => _monthlyTariffs.keys.toList()..sort();
+
+  List<String> get billingMonths =>
+      {_activeMonth, ..._monthlyTariffs.keys, ..._archivedTariffs.keys}.toList()
+        ..sort();
+
+  bool isArchivedMonth(String month) => _archivedTariffs.containsKey(month);
 
   bool hasMonthlyTariff(String month) => _monthlyTariffs.containsKey(month);
 
@@ -345,7 +354,17 @@ class OfflineDemoLedger {
       identical(_appliedTariffs, _monthlyTariffs[month]);
 
   Map<String, DemoTariff> tariffsFor(String month) =>
-      _monthlyTariffs[month] ?? _defaultTariffs();
+      _archivedTariffs[month] ?? _monthlyTariffs[month] ?? _defaultTariffs();
+
+  void prepareMonthlyTariff(String month) {
+    if (!_validTariffMonth(month) || month.compareTo(_activeMonth) <= 0) {
+      throw const FormatException('Invalid new tariff month');
+    }
+    if (hasMonthlyTariff(month)) return;
+    final prices = invoiceTariffs;
+    _record({'op': 'prepareMonthlyTariff', 'month': month});
+    _monthlyTariffs[month] = prices;
+  }
 
   Map<String, DemoTariff> get invoiceTariffs =>
       _appliedTariffs ?? _defaultTariffs();
@@ -454,6 +473,19 @@ class OfflineDemoLedger {
 
   List<PayableInvoice> invoicesFor(int id) =>
       List.unmodifiable([...?_history[id], _currentInvoice(subscriber(id))]);
+
+  Iterable<(DemoSubscriber, PayableInvoice)> invoicesForMonth(
+    String month,
+  ) sync* {
+    for (final subscriber in _rows) {
+      final invoice = month == _activeMonth
+          ? _currentInvoice(subscriber)
+          : _history[subscriber.id]
+                ?.where((entry) => entry.month == month)
+                .firstOrNull;
+      if (invoice != null) yield (subscriber, invoice);
+    }
+  }
 
   List<DemoInvoiceTotals> get invoiceMonths {
     final groups = <String, List<PayableInvoice>>{};
@@ -977,6 +1009,16 @@ class OfflineDemoLedger {
         ),
     ];
     _record({'op': 'month', 'month': target});
+    final issuedPrices = <String, DemoTariff>{};
+    for (final subscriber in _rows) {
+      issuedPrices.putIfAbsent(
+        subscriber.tier,
+        () => (rate: subscriber.invoiceRate, fixedFee: subscriber.fixedFee),
+      );
+    }
+    _archivedTariffs[_activeMonth] =
+        _appliedTariffs ??
+        Map.unmodifiable({..._defaultTariffs(), ...issuedPrices});
     for (final s in _rows) {
       (_history[s.id] ??= []).add(_currentInvoice(s));
     }

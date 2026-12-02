@@ -4,6 +4,44 @@ import 'package:moldatk_flutter/features/bootstrap/domain/offline_demo_preferenc
 
 void main() {
   test(
+    'next month copies pricing and preserves prior invoices and allocations',
+    () {
+      final ledger = OfflineDemoLedger();
+      final november = ledger.activeMonth;
+      final december = ledger.nextMonth;
+      final firstReceipt = ledger.collect(85, 15000);
+      ledger.prepareMonthlyTariff(december);
+      ledger.saveMonthlyTariff(december, 'normal', rate: 18000, fixedFee: 2000);
+      ledger.activateMonth(december);
+      final laterReceipt = ledger.collect(85, 40000);
+
+      final restored = OfflineDemoLedger.restore(ledger.journal);
+      expect(restored.billingMonths, [november, december]);
+      expect(restored.isArchivedMonth(november), isTrue);
+      expect(restored.tariffsFor(november)['normal'], (
+        rate: 10000,
+        fixedFee: 0,
+      ));
+      expect(restored.tariffsFor(december)['normal'], (
+        rate: 18000,
+        fixedFee: 2000,
+      ));
+      final oldInvoice = restored
+          .invoicesForMonth(november)
+          .singleWhere((row) => row.$1.id == 85)
+          .$2;
+      expect(oldInvoice.total, 50000);
+      expect(oldInvoice.paid, 50000);
+      expect(
+        restored.receipts[firstReceipt.id - 1].allocations.single.month,
+        november,
+      );
+      expect(laterReceipt.allocations.first.month, november);
+      expect(laterReceipt.allocations.first.amount, 35000);
+    },
+  );
+
+  test(
     'active tariff updates the total and protects paid and receipted invoices',
     () {
       final ledger = OfflineDemoLedger();
