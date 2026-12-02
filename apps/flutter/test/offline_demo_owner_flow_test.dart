@@ -35,6 +35,43 @@ void expectInitialDashboard(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets(
+    'owner can select a different month and year and save its price',
+    (tester) async {
+      final ledger = OfflineDemoLedger();
+      await tester.pumpWidget(demoApp(() async => ledger));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('الإعدادات'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تسعيرة الأمبير والاشتراكات'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تسعيرة الأجور الشهرية'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('اختيار شهر التسعيرة'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '٢٠٢٧');
+      await tester.tap(find.text('كانون الأول'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تشرين الثاني').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('اختيار الشهر'));
+      await tester.pumpAndSettle();
+      expect(find.text('تشرين الثاني 2027'), findsOneWidget);
+      await tester.tap(find.text(ledger.tierLabels['normal']!));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, '١٦٠٠٠');
+      await tester.enterText(find.byType(TextField).last, '٢٥٠٠');
+      await tester.tap(find.text('حفظ تسعيرة الشهر'));
+      await tester.pumpAndSettle();
+      expect(ledger.tariffsFor('2027-11')['normal'], (
+        rate: 16000,
+        fixedFee: 2500,
+      ));
+      expect(ledger.activeMonth, '2026-11');
+      expect(find.text('الأشهر المحفوظة'), findsOneWidget);
+    },
+  );
+
   testWidgets('settings folders open reports, pricing and filtered activity', (
     tester,
   ) async {

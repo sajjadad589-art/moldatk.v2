@@ -225,6 +225,7 @@ class _OfflineDemoActivityState extends State<OfflineDemoActivity> {
         'reverse' => (_ActivityKind.cancellation, 'إلغاء تسديد'),
         'rate' || 'tierRate' => (_ActivityKind.tariff, 'تعديل تسعيرة'),
         'subscriptionType' => (_ActivityKind.tariff, 'حفظ نوع اشتراك'),
+        'monthlyTariff' => (_ActivityKind.tariff, 'حفظ تسعيرة شهرية'),
         'add' => (_ActivityKind.subscribers, 'إضافة مشترك'),
         'rename' || 'profile' => (_ActivityKind.subscribers, 'تعديل مشترك'),
         'move' => (_ActivityKind.subscribers, 'نقل مشترك إلى كابينة'),

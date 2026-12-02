@@ -3,6 +3,39 @@ import 'package:moldatk_flutter/features/bootstrap/domain/offline_demo_ledger.da
 import 'package:moldatk_flutter/features/bootstrap/domain/offline_demo_preferences.dart';
 
 void main() {
+  test('tariffs are saved per month and only the selected plan is applied', () {
+    final ledger = OfflineDemoLedger();
+    final receipt = ledger.collect(85, 15000);
+    ledger.saveMonthlyTariff('2026-08', 'normal', rate: 12000, fixedFee: 500);
+    ledger.saveMonthlyTariff('2026-12', 'normal', rate: 14000, fixedFee: 3000);
+    ledger.saveMonthlyTariff('2027-03', 'normal', rate: 17000, fixedFee: 2000);
+    expect(
+      () => ledger.saveMonthlyTariff('2027-13', 'normal', rate: 1, fixedFee: 0),
+      throwsFormatException,
+    );
+    expect(ledger.tariffMonths, ['2026-08', '2026-12', '2027-03']);
+    expect(ledger.activeMonth, '2026-11');
+    expect(ledger.subscriber(85).charge, 50000);
+    expect(ledger.tariffsFor('2026-12')['normal'], (
+      rate: 14000,
+      fixedFee: 3000,
+    ));
+    expect(ledger.previewMonth('2027-03').charges, 120 * (5 * 17000 + 2000));
+    expect(() => ledger.previewMonth('2027-04'), throwsFormatException);
+    ledger.activateMonth('2027-03', expectedOperations: ledger.savedOperations);
+    expect(ledger.activeMonth, '2027-03');
+    expect(ledger.subscriber(85).charge, 87000);
+    expect(ledger.invoicesFor(85).map((invoice) => invoice.month), [
+      '2026-11',
+      '2027-03',
+    ]);
+    expect(receipt.invoiceRate, 10000);
+    final replayed = OfflineDemoLedger.restore(ledger.journal);
+    expect(replayed.activeMonth, '2027-03');
+    expect(replayed.subscriber(85).charge, 87000);
+    expect(replayed.tariffMonths, ledger.tariffMonths);
+  });
+
   test('portable backup restores financial data and settings atomically', () {
     final source = OfflineDemoLedger()
       ..collect(85, 15000)

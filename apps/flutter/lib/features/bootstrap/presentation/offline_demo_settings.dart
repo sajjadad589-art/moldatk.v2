@@ -6,6 +6,7 @@ import '../../printing/presentation/sunmi_diagnostic_panel.dart';
 import '../../settings/domain/tariff_amount_input.dart';
 import '../domain/offline_demo_ledger.dart';
 import 'offline_demo_collectors.dart';
+import 'offline_demo_monthly_tariffs.dart';
 import 'offline_demo_settings_details.dart';
 
 Future<void> editDemoRate(
@@ -63,6 +64,11 @@ enum _SettingsSection {
   tariffs(
     'تسعيرة الأمبير والاشتراكات',
     Icons.price_change_outlined,
+    Colors.teal,
+  ),
+  monthlyTariffs(
+    'تسعيرة الأجور الشهرية',
+    Icons.calendar_month_outlined,
     Colors.teal,
   ),
   cashbox('الصندوق المالي', Icons.account_balance_wallet_outlined, Colors.teal),
@@ -295,9 +301,10 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
     }
   }
 
-  Future<void> _previewNextMonth(BuildContext context) async {
+  Future<void> _previewMonth(BuildContext context, String target) async {
     try {
-      final p = ledger.previewNextMonth();
+      final p = ledger.previewMonth(target);
+      final skipsMonths = target != ledger.nextMonth;
       final expected = ledger.savedOperations;
       final confirmed = await showDialog<bool>(
         context: context,
@@ -313,6 +320,10 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
                 _moneyRow('خصومات الشهر الجديد', p.discounts),
                 _moneyRow('الدين المرحل', p.carried),
                 _moneyRow('إجمالي الدين المتوقع', p.outstanding),
+                if (skipsMonths)
+                  const Text(
+                    'يفتح الاعتماد الشهر المختار مباشرة. تبقى الأشهر المتخطاة بلا فواتير.',
+                  ),
                 const Text('الاعتماد يصدر فواتير وهمية محلية دون قبض مبالغ.'),
               ],
             ),
@@ -330,7 +341,7 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
         ),
       );
       if (!context.mounted || confirmed != true) return;
-      ledger.activateNextMonth(p.month, expectedOperations: expected);
+      ledger.activateMonth(p.month, expectedOperations: expected);
       onChanged();
     } on FormatException {
       if (!context.mounted) return;
@@ -542,12 +553,18 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
 
   List<Widget> _tariffs(BuildContext context) => [
     Card(
+      child: _sectionLink(
+        _SettingsSection.monthlyTariffs,
+        'اختر الشهر والسنة وحدد سعر كل نوع اشتراك',
+      ),
+    ),
+    Card(
       child: ListTile(
         leading: _icon(Icons.calendar_month_outlined, MoldatkTheme.blue),
         title: const Text('معاينة الشهر الجديد'),
         subtitle: const Text('معاينة الفواتير قبل اعتماد الشهر'),
         trailing: const Icon(Icons.chevron_left),
-        onTap: () => _previewNextMonth(context),
+        onTap: () => _previewMonth(context, ledger.nextMonth),
       ),
     ),
     _heading('أنواع الاشتراكات'),
@@ -635,6 +652,12 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
       switch (section) {
         _SettingsSection.reports => [_reports()],
         _SettingsSection.tariffs => _tariffs(context),
+        _SettingsSection.monthlyTariffs => [
+          OfflineDemoMonthlyTariffs(
+            ledger: ledger,
+            onPreview: (month) => _previewMonth(context, month),
+          ),
+        ],
         _SettingsSection.cashbox => [_cashbox(context)],
         _SettingsSection.activity => [OfflineDemoActivity(ledger: ledger)],
         _SettingsSection.generator => [
@@ -681,7 +704,11 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
         ],
       };
 
-  void _returnToMenu() => setState(() => _section = null);
+  void _returnToMenu() => setState(() {
+    _section = _section == _SettingsSection.monthlyTariffs
+        ? _SettingsSection.tariffs
+        : null;
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -703,7 +730,9 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
               child: Row(
                 children: [
                   IconButton(
-                    tooltip: 'رجوع إلى الإعدادات',
+                    tooltip: section == _SettingsSection.monthlyTariffs
+                        ? 'رجوع إلى التسعيرة'
+                        : 'رجوع إلى الإعدادات',
                     icon: const BackButtonIcon(),
                     onPressed: _returnToMenu,
                   ),

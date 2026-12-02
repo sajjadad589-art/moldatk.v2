@@ -8,6 +8,8 @@ import 'offline_demo_preferences.dart';
 
 enum DemoPaymentFilter { all, paid, partial, unpaid, outstanding, free }
 
+typedef DemoTariff = ({int rate, int fixedFee});
+
 enum DemoCollectorPermission {
   collect,
   cancel,
@@ -223,6 +225,13 @@ class OfflineDemoLedger {
           ledger.setNewInvoiceRate(number('value'));
         case 'tierRate':
           ledger.setTierRate(string('tier'), number('value'));
+        case 'monthlyTariff':
+          ledger.saveMonthlyTariff(
+            string('month'),
+            string('tier'),
+            rate: number('rate'),
+            fixedFee: number('fixedFee'),
+          );
         case 'subscriptionType':
           ledger.saveSubscriptionType(
             tier: event['tier'] == null ? null : string('tier'),
@@ -297,7 +306,7 @@ class OfflineDemoLedger {
             collectorId: actor,
           );
         case 'month':
-          ledger.activateNextMonth(string('month'));
+          ledger.activateMonth(string('month'));
         case 'collect':
           ledger.collect(number('id'), number('amount'), collectorId: actor);
         case 'reverse':
@@ -315,6 +324,53 @@ class OfflineDemoLedger {
   int _closedMonths = 0;
 
   String get activeMonth => _activeMonth;
+  String get nextMonth => MonthPreviewRequest.nextMonth(_activeMonth);
+
+  final _monthlyTariffs = <String, Map<String, DemoTariff>>{};
+
+  static bool _validTariffMonth(String month) =>
+      RegExp(r'^[0-9]{4}-(0[1-9]|1[0-2])$').hasMatch(month) &&
+      !month.startsWith('0000-');
+
+  List<String> get tariffMonths => _monthlyTariffs.keys.toList()..sort();
+
+  bool hasMonthlyTariff(String month) => _monthlyTariffs.containsKey(month);
+
+  Map<String, DemoTariff> tariffsFor(String month) => Map.unmodifiable(
+    _monthlyTariffs[month] ??
+        {
+          for (final entry in newInvoiceRates.entries)
+            entry.key: (rate: entry.value, fixedFee: fixedFeeFor(entry.key)),
+        },
+  );
+
+  void saveMonthlyTariff(
+    String month,
+    String tier, {
+    required int rate,
+    required int fixedFee,
+  }) {
+    if (!_validTariffMonth(month) ||
+        !_tierLabels.containsKey(tier) ||
+        rate < 1 ||
+        rate > 1000000 ||
+        fixedFee < 0 ||
+        fixedFee > 1000000) {
+      throw const FormatException('Invalid monthly tariff');
+    }
+    final price = (rate: rate, fixedFee: fixedFee);
+    final current = _monthlyTariffs[month];
+    if (current?[tier] == price) return;
+    final updated = {...tariffsFor(month), tier: price};
+    _record({
+      'op': 'monthlyTariff',
+      'month': month,
+      'tier': tier,
+      'rate': rate,
+      'fixedFee': fixedFee,
+    });
+    _monthlyTariffs[month] = updated;
+  }
 
   PayableInvoice _currentInvoice(DemoSubscriber s) => PayableInvoice(
     id: 'invoice-${s.id}-$_activeMonth',
@@ -689,7 +745,7 @@ class OfflineDemoLedger {
   }) {
     _requireCollector(collectorId, DemoCollectorPermission.add, cabinId);
     final trimmed = name.trim();
-    final price = newInvoiceRates[tier];
+    final price = tariffsFor(_activeMonth)[tier];
     if (trimmed.isEmpty ||
         trimmed.length > 100 ||
         price == null ||
@@ -715,8 +771,8 @@ class OfflineDemoLedger {
         amperes: amperes,
         paid: 0,
         cabinId: cabinId,
-        invoiceRate: price,
-        fixedFee: fixedFeeFor(tier),
+        invoiceRate: price.rate,
+        fixedFee: price.fixedFee,
         tier: tier,
       ),
     );
@@ -784,8 +840,15 @@ class OfflineDemoLedger {
 
   int get totalDiscount => _rows.fold(0, (sum, s) => sum + s.discount);
 
-  DemoMonthPreview previewNextMonth() {
-    final prices = newInvoiceRates;
+  DemoMonthPreview previewNextMonth() => previewMonth(nextMonth);
+
+  DemoMonthPreview previewMonth(String target) {
+    if (!_validTariffMonth(target) ||
+        target.compareTo(_activeMonth) <= 0 ||
+        (target != nextMonth && !hasMonthlyTariff(target))) {
+      throw const FormatException('Invalid demo month for billing');
+    }
+    final prices = tariffsFor(target);
     var charges = 0;
     var discounts = 0;
     var free = 0;
@@ -798,12 +861,12 @@ class OfflineDemoLedger {
       if (price == null) {
         throw const FormatException('Missing next-month tariff');
       }
-      final numerator = price * s.discountHalfAmperes;
+      final numerator = price.rate * s.discountHalfAmperes;
       if (numerator.isOdd) {
         throw const FormatException('Fractional next-month discount');
       }
       final discount = numerator ~/ 2;
-      final charge = price * s.amperes + fixedFeeFor(s.tier) - discount;
+      final charge = price.rate * s.amperes + price.fixedFee - discount;
       if (charge <= 0) {
         throw const FormatException('Zero charge requires review');
       }
@@ -811,7 +874,7 @@ class OfflineDemoLedger {
       discounts += discount;
     }
     return DemoMonthPreview(
-      month: MonthPreviewRequest.nextMonth(_activeMonth),
+      month: target,
       invoices: _rows.length,
       exempted: free,
       charges: charges,
@@ -821,19 +884,25 @@ class OfflineDemoLedger {
   }
 
   void activateNextMonth(String target, {int? expectedOperations}) {
-    final p = previewNextMonth();
-    if (target != p.month ||
-        _closedMonths >= 24 ||
+    if (target != nextMonth) {
+      throw const FormatException('Invalid next demo month');
+    }
+    activateMonth(target, expectedOperations: expectedOperations);
+  }
+
+  void activateMonth(String target, {int? expectedOperations}) {
+    if (_closedMonths >= 24 ||
         (expectedOperations != null && expectedOperations != savedOperations)) {
       throw const FormatException('Stale or invalid demo month');
     }
-    final prices = newInvoiceRates;
+    previewMonth(target);
+    final prices = tariffsFor(target);
     final next = [
       for (final s in _rows)
         s.copyWith(
           paid: 0,
-          invoiceRate: prices[s.tier] ?? s.invoiceRate,
-          fixedFee: fixedFeeFor(s.tier),
+          invoiceRate: prices[s.tier]?.rate ?? s.invoiceRate,
+          fixedFee: prices[s.tier]?.fixedFee ?? s.fixedFee,
         ),
     ];
     _record({'op': 'month', 'month': target});

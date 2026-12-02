@@ -225,6 +225,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     var amps = '';
     var cabinId = allowedCabins.first.id;
     var tier = 'normal';
+    final tariffs = _ledger.tariffsFor(_ledger.activeMonth);
     final form = GlobalKey<FormState>();
     final result = await showDialog<(String, int, int, String)>(
       context: context,
@@ -276,12 +277,12 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'نوع الاشتراك'),
                   items: [
-                    for (final entry in _ledger.newInvoiceRates.entries)
+                    for (final entry in tariffs.entries)
                       DropdownMenuItem(
                         value: entry.key,
                         child: Text(
                           '${_ledger.tierLabels[entry.key]} — '
-                          '${entry.value} د.ع',
+                          '${entry.value.rate} د.ع',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
