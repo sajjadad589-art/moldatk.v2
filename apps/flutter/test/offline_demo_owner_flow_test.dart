@@ -41,6 +41,32 @@ void expectInitialDashboard(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets(
+    'connection badge shows the preview sync status on small screens',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 700);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final ledger = OfflineDemoLedger();
+      await tester.pumpWidget(
+        demoApp(() async => ledger, showAccountChooser: true),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('حالة الاتصال'), findsOneWidget);
+      await tester.tap(find.text('دخول التاجر'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('محلي'));
+      await tester.pumpAndSettle();
+      expect(find.text('آخر مزامنة ناجحة'), findsOneWidget);
+      expect(
+        find.text('المزامنة مع السيرفر غير مفعّلة في النسخة التجريبية.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('owner sees persistent free and lump collection notices', (
     tester,
   ) async {
@@ -340,6 +366,13 @@ void main() {
     await tester.scrollUntilVisible(collect, 200, scrollable: detailScroll);
     await tester.pumpAndSettle();
     expect(collect.hitTestable(), findsOneWidget);
+    final collectButton = tester.widget<FilledButton>(
+      find.ancestor(of: collect, matching: find.byType(FilledButton)).first,
+    );
+    expect(
+      collectButton.style!.backgroundColor!.resolve({}),
+      MoldatkTheme.collectionGreen,
+    );
     await tester.tap(collect);
     await tester.pumpAndSettle();
     expect(find.text('تسديد كامل'), findsOneWidget);
@@ -357,6 +390,7 @@ void main() {
     expect(ledger.subscriber(85).paid, 15000);
     expect(ledger.cashBalance, 4215000);
     expect(find.text(OfflineDemoReceipt.warning), findsOneWidget);
+    expect(find.byTooltip('حالة الاتصال'), findsOneWidget);
     expect(find.text('DEMO-1'), findsOneWidget);
     await tester.tap(find.byType(BackButton).hitTestable());
     await tester.pumpAndSettle();

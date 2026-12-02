@@ -7,6 +7,7 @@ class MoldatkTheme {
   static const navy = Color(0xFF0B1F3B);
   static const gold = Color(0xFFF2B544);
   static const green = Color(0xFF10B981);
+  static const collectionGreen = Color(0xFF08734E);
   static const red = Color(0xFFF43F5E);
   static const blue = Color(0xFF2563EB);
   static const cyan = Color(0xFF0891B2);

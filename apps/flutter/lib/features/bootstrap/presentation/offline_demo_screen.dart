@@ -10,6 +10,7 @@ import '../../auth/presentation/legacy_owner_navigation.dart';
 import '../../settings/domain/tariff_amount_input.dart';
 import '../data/offline_demo_store.dart';
 import '../domain/offline_demo_ledger.dart';
+import 'offline_connection_button.dart';
 import 'offline_demo_receipt.dart';
 import 'offline_demo_settings.dart';
 
@@ -100,7 +101,10 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('مولدتك — تجربة محلية')),
+      appBar: AppBar(
+        title: const Text('مولدتك — تجربة محلية'),
+        actions: const [OfflineConnectionButton()],
+      ),
       body: Center(
         child: _failed
             ? Column(
@@ -120,7 +124,10 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
   }
 
   Widget _accountChooser(OfflineDemoLedger ledger) => Scaffold(
-    appBar: AppBar(title: const Text('مولدتك 4')),
+    appBar: AppBar(
+      title: const Text('مولدتك 4'),
+      actions: const [OfflineConnectionButton()],
+    ),
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(20),
@@ -522,6 +529,10 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                   ));
                 }
               },
+              style: FilledButton.styleFrom(
+                backgroundColor: MoldatkTheme.collectionGreen,
+                foregroundColor: Colors.white,
+              ),
               child: const Text('تأكيد التسديد التجريبي'),
             ),
           ],
@@ -967,8 +978,8 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                   const SizedBox(height: 10),
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
-                      backgroundColor: MoldatkTheme.gold,
-                      foregroundColor: MoldatkTheme.navy,
+                      backgroundColor: MoldatkTheme.collectionGreen,
+                      foregroundColor: Colors.white,
                     ),
                     onPressed: () => _collect(s),
                     icon: const Icon(Icons.payments_outlined),
@@ -1360,7 +1371,10 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => Scaffold(
-          appBar: AppBar(title: const Text('سجل تسديداتي')),
+          appBar: AppBar(
+            title: const Text('سجل تسديداتي'),
+            actions: const [OfflineConnectionButton()],
+          ),
           body: receipts.isEmpty
               ? const Center(child: Text('ماكو تسديدات مسجّلة بهذا الحساب.'))
               : ListView.builder(
@@ -1398,7 +1412,10 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => Scaffold(
-          appBar: AppBar(title: const Text('تنبيهات الجباية')),
+          appBar: AppBar(
+            title: const Text('تنبيهات الجباية'),
+            actions: const [OfflineConnectionButton()],
+          ),
           body: notices.isEmpty
               ? const Center(child: Text('ماكو تنبيهات جباية حالياً.'))
               : ListView.builder(
@@ -1432,6 +1449,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
         titleSpacing: 14,
         toolbarHeight: 64,
         actions: [
+          const OfflineConnectionButton(),
           if (_isOwner)
             IconButton(
               tooltip: 'تنبيهات الجباية',
@@ -1478,10 +1496,6 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                   ),
                 ],
               ),
-            ),
-            const Tooltip(
-              message: 'بيانات وهمية محفوظة محلياً — بدون اتصال بالسيرفر',
-              child: Icon(Icons.cloud_off_outlined, color: MoldatkTheme.gold),
             ),
           ],
         ),

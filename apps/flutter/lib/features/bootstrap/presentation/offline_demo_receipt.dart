@@ -6,6 +6,7 @@ import '../../auth/presentation/legacy_login_screen.dart' show MoldatkMark;
 import '../../auth/presentation/legacy_owner_dashboard.dart';
 import '../domain/offline_demo_ledger.dart';
 import '../domain/offline_demo_preferences.dart';
+import 'offline_connection_button.dart';
 
 /// Synthetic receipt only. Never submitted to the financial printer endpoint.
 class OfflineDemoReceipt extends StatelessWidget {
@@ -53,7 +54,10 @@ class OfflineDemoReceipt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('معاينة الإيصال')),
+    appBar: AppBar(
+      title: const Text('معاينة الإيصال'),
+      actions: const [OfflineConnectionButton()],
+    ),
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(16),

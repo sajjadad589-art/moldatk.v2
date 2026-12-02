@@ -5,6 +5,7 @@ import 'package:local_auth/local_auth.dart';
 
 import '../../auth/data/secure_session_store.dart';
 import '../../auth/presentation/legacy_login_screen.dart' show MoldatkMark;
+import 'offline_connection_button.dart';
 import 'offline_demo_screen.dart';
 
 /// Optional device lock for the local preview. Server authentication has its
@@ -123,7 +124,10 @@ class _OfflineDemoEntryState extends State<OfflineDemoEntry> {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('مولدتك 4')),
+      appBar: AppBar(
+        title: const Text('مولدتك 4'),
+        actions: const [OfflineConnectionButton()],
+      ),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),

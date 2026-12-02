@@ -6,6 +6,7 @@ import '../../../app/moldatk_theme.dart';
 import '../../auth/presentation/legacy_owner_dashboard.dart';
 import '../../settings/domain/tariff_amount_input.dart';
 import '../domain/offline_demo_ledger.dart';
+import 'offline_connection_button.dart';
 import 'offline_demo_receipt.dart';
 
 class OfflineDemoMonthlyTariffs extends StatefulWidget {
@@ -79,6 +80,7 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
           child: Scaffold(
             appBar: AppBar(
               title: Text(_label(month)),
+              actions: const [OfflineConnectionButton()],
               bottom: const TabBar(
                 labelColor: Colors.white,
                 unselectedLabelColor: Colors.white70,
