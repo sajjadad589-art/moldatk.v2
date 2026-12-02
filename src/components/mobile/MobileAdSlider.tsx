@@ -10,12 +10,8 @@ type MobileAdSlide = {
   updated_at: string;
 };
 
-const normalizeUrl = (url?: string | null) => {
-  const clean = (url || '').trim();
-  if (!clean) return null;
-  if (/^https?:\/\//i.test(clean)) return clean;
-  return `https://${clean}`;
-};
+import { safeAdUrl } from '../../lib/advertising';
+const normalizeUrl = safeAdUrl;
 
 export const MobileAdSlider: React.FC<{ className?: string }> = ({ className = '' }) => {
   const [slides, setSlides] = useState<MobileAdSlide[]>([]);
@@ -26,12 +22,12 @@ export const MobileAdSlider: React.FC<{ className?: string }> = ({ className = '
       .from('app_ad_slides')
       .select('id,title,image_url,link_url,sort_order,updated_at')
       .eq('is_active', true)
+      .eq('slot_key', 'settings_top')
       .order('sort_order', { ascending: true })
       .order('updated_at', { ascending: false });
 
     if (error) {
       console.warn('[MobileAdSlider] failed to load slides', error.message);
-      setSlides([]);
       return;
     }
 
@@ -67,7 +63,7 @@ export const MobileAdSlider: React.FC<{ className?: string }> = ({ className = '
   }, []);
 
   useEffect(() => {
-    if (slides.length <= 1) return;
+    if (slides.length <= 1 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const timer = window.setInterval(() => {
       setActiveIndex(current => (current + 1) % slides.length);
     }, 3500);
@@ -97,7 +93,7 @@ export const MobileAdSlider: React.FC<{ className?: string }> = ({ className = '
             return (
               <div key={slide.id} className="min-w-full w-full aspect-[16/6.4] bg-[#101b35]">
                 {href ? (
-                  <a href={href} target="_blank" rel="noreferrer" className="block w-full h-full" aria-label={slide.title || 'فتح إعلان الإدارة'}>
+                  <a href={href} target="_blank" rel="noopener noreferrer" className="block w-full h-full" aria-label={slide.title || 'فتح إعلان الإدارة'}>
                     {image}
                   </a>
                 ) : (
@@ -108,6 +104,7 @@ export const MobileAdSlider: React.FC<{ className?: string }> = ({ className = '
           })}
         </div>
 
+        <span className="absolute top-2 right-2 bg-black/65 text-white text-[10px] rounded px-2 py-1" dir="rtl">إعلان</span>
         {slides.length > 1 && (
           <div className="absolute bottom-2 left-0 right-0 flex items-center justify-center gap-1.5" dir="ltr">
             {slides.map((slide, index) => (

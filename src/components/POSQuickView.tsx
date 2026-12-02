@@ -1,3 +1,5 @@
+import { MobileAdSlider } from './mobile/MobileAdSlider';
+import { EntryAdvertisement } from './mobile/EntryAdvertisement';
 import { hasMonthlyPricing, NO_TARIFF_LABEL } from '../utils/pricingAvailability';
 import React, { useState, useRef, useEffect } from 'react';
 import { Search, LogOut, UserPlus, Zap, MapPin, Wifi, WifiOff, Smartphone, Monitor, CheckCircle2, CreditCard } from 'lucide-react';
@@ -400,7 +402,7 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
             <h1 className="text-base sm:text-xl font-black text-[#F2B544] truncate">{generatorSpecs.generatorName || 'مولدتك'}</h1>
             <span className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[8px] font-bold whitespace-nowrap ${isOnline ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : 'bg-rose-500/10 text-rose-400 border-rose-500/25'}`}>
               <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-400' : 'bg-rose-400'}`} />
-              <span>{isOnline ? 'متصل' : 'غير متصل'}</span>
+              <span>{isOnline ? 'الشبكة متاحة' : 'غير متصل'}</span>
             </span>
           </div>
 
@@ -455,6 +457,8 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
           </div>
         </div>
 
+        <EntryAdvertisement />
+        <MobileAdSlider />
         {/* لوحة التحكم الميدانية */}
         <div className="space-y-4 pt-1">
           <div className="flex items-center justify-between">

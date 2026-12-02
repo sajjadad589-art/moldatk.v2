@@ -34,7 +34,7 @@ export const MobileHeader: React.FC<MobileHeaderProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <h1 className="text-sm font-black tracking-tight truncate">نظام مولدتك</h1>
-              <span className="inline-block w-2 h-2 rounded-full shrink-0 bg-emerald-400 animate-pulse" />
+
             </div>
             <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
               <p className="text-[10px] text-slate-300 truncate leading-none">{generatorSpecs.generatorName}</p>
