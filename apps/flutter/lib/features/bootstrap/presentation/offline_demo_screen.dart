@@ -972,16 +972,19 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     final outstanding = _ledger.outstandingFor(s);
     final status = _statusOf(s, outstanding);
     final paid = status == DemoPaymentFilter.paid;
-    final color = _statusColor(status);
+    final (background, foreground) = switch (status) {
+      DemoPaymentFilter.paid => (const Color(0xFF146447), Colors.white),
+      DemoPaymentFilter.unpaid => (const Color(0xFF9E2942), Colors.white),
+      DemoPaymentFilter.partial => (const Color(0xFFF2B544), MoldatkTheme.navy),
+      _ => (const Color(0xFF475569), Colors.white),
+    };
     return Padding(
       key: ValueKey('offline-subscriber-${s.id}'),
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 7),
       child: Material(
-        color: MoldatkTheme.navy,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: color.withValues(alpha: 0.65)),
-        ),
+        color: background,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         child: InkWell(
           key: ValueKey('offline-open-subscriber-${s.id}'),
           borderRadius: BorderRadius.circular(14),
@@ -995,7 +998,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                   child: _subscriberColumn(
                     s.name,
                     _paymentLabel(status),
-                    subtitleColor: color,
+                    foreground: foreground,
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -1004,7 +1007,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                   child: _subscriberColumn(
                     '${s.amperes} A',
                     'الأمبير',
-                    valueColor: const Color(0xFF67E8F9),
+                    foreground: foreground,
                   ),
                 ),
                 Expanded(
@@ -1021,6 +1024,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                         ? 'المسدد'
                         : 'المتبقي',
                     fitValue: true,
+                    foreground: foreground,
                   ),
                 ),
               ],
@@ -1034,8 +1038,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
   Widget _subscriberColumn(
     String value,
     String subtitle, {
-    Color valueColor = Colors.white,
-    Color subtitleColor = Colors.white70,
+    required Color foreground,
     bool fitValue = false,
   }) {
     final valueText = Text(
@@ -1043,7 +1046,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
       maxLines: 1,
       overflow: fitValue ? null : TextOverflow.ellipsis,
       style: TextStyle(
-        color: valueColor,
+        color: foreground,
         fontSize: 13,
         fontWeight: FontWeight.w900,
       ),
@@ -1063,7 +1066,11 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
           subtitle,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: subtitleColor, fontSize: 10),
+          style: TextStyle(
+            color: foreground,
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ],
     );

@@ -35,6 +35,43 @@ void expectInitialDashboard(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('subscriber status fills the row with readable status colors', (
+    tester,
+  ) async {
+    final ledger = OfflineDemoLedger()
+      ..collect(85, 15000)
+      ..setExemption(87, true);
+    await tester.pumpWidget(demoApp(() async => ledger));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('المشتركون'));
+    await tester.pumpAndSettle();
+    for (final (id, background, label) in [
+      (1, const Color(0xFF146447), 'مسدد بالكامل'),
+      (85, const Color(0xFFF2B544), 'مسدد جزئياً'),
+      (86, const Color(0xFF9E2942), 'غير مسدد'),
+      (87, const Color(0xFF475569), 'معفى'),
+    ]) {
+      await tester.enterText(find.byType(TextField), 'مشترك تجريبي $id');
+      await tester.pumpAndSettle();
+      final row = find.byKey(ValueKey('offline-subscriber-$id'));
+      final surface = tester.widget<Material>(
+        find.descendant(of: row, matching: find.byType(Material)),
+      );
+      final status = tester.widget<Text>(
+        find.descendant(of: row, matching: find.text(label)),
+      );
+      expect(surface.color, background);
+      final luminances = [
+        background.computeLuminance(),
+        status.style!.color!.computeLuminance(),
+      ]..sort();
+      expect(
+        (luminances.last + .05) / (luminances.first + .05),
+        greaterThan(4.5),
+      );
+    }
+  });
+
   testWidgets('tariff page opens prior invoices and their receipts', (
     tester,
   ) async {
