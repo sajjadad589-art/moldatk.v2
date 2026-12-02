@@ -9,12 +9,18 @@ import 'package:moldatk_flutter/features/bootstrap/domain/offline_demo_ledger.da
 import 'package:moldatk_flutter/features/bootstrap/presentation/offline_demo_receipt.dart';
 import 'package:moldatk_flutter/features/bootstrap/presentation/offline_demo_screen.dart';
 
-Widget demoApp(Future<OfflineDemoLedger> Function() open) => MaterialApp(
+Widget demoApp(
+  Future<OfflineDemoLedger> Function() open, {
+  bool showAccountChooser = false,
+}) => MaterialApp(
   locale: const Locale('ar'),
   supportedLocales: const [Locale('ar')],
   localizationsDelegates: GlobalMaterialLocalizations.delegates,
   theme: MoldatkTheme.build(Brightness.light),
-  home: OfflineDemoScreen(openLedger: open),
+  home: OfflineDemoScreen(
+    openLedger: open,
+    showAccountChooser: showAccountChooser,
+  ),
 );
 
 void expectInitialDashboard(WidgetTester tester) {
@@ -35,6 +41,50 @@ void expectInitialDashboard(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('preview account selection scopes collector receipt history', (
+    tester,
+  ) async {
+    final ledger = OfflineDemoLedger();
+    for (final name in ['جابي التجربة الأول', 'جابي التجربة الثاني']) {
+      ledger.saveCollector(
+        name: name,
+        cabins: {ledger.subscriber(85).cabinId, ledger.subscriber(86).cabinId},
+        permissions: {
+          DemoCollectorPermission.collect,
+          DemoCollectorPermission.receipts,
+        },
+        active: true,
+      );
+    }
+    final collectors = ledger.collectors;
+    ledger.collect(85, 5000, collectorId: collectors.first.id);
+    ledger.collect(86, 7000, collectorId: collectors.last.id);
+    final restored = OfflineDemoLedger.restore(ledger.journal);
+    await tester.pumpWidget(
+      demoApp(() async => restored, showAccountChooser: true),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('اختيار الحساب'), findsOneWidget);
+    await tester.tap(find.text('جابي التجربة الأول'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('سجل تسديداتي'));
+    await tester.pumpAndSettle();
+    expect(find.text('مشترك تجريبي 85'), findsOneWidget);
+    expect(find.text('مشترك تجريبي 86'), findsNothing);
+    await tester.tap(find.text('مشترك تجريبي 85'));
+    await tester.pumpAndSettle();
+    expect(find.text('DEMO-1'), findsOneWidget);
+    await tester.tap(find.byType(BackButton).hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton).hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('خروج إلى اختيار الحساب'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('دخول التاجر'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LegacyOwnerDashboard), findsOneWidget);
+  });
+
   testWidgets('subscriber status fills the row with readable status colors', (
     tester,
   ) async {

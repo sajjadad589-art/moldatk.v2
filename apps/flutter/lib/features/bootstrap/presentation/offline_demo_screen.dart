@@ -17,6 +17,7 @@ import 'offline_demo_settings.dart';
 class OfflineDemoScreen extends StatefulWidget {
   const OfflineDemoScreen({
     this.openLedger,
+    this.showAccountChooser = false,
     this.biometricEnabled = false,
     this.onConfigureBiometrics,
     this.onLock,
@@ -24,6 +25,7 @@ class OfflineDemoScreen extends StatefulWidget {
   });
 
   final Future<OfflineDemoLedger> Function()? openLedger;
+  final bool showAccountChooser;
   final bool biometricEnabled;
   final ValueChanged<bool>? onConfigureBiometrics;
   final VoidCallback? onLock;
@@ -36,6 +38,8 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
   OfflineDemoLedger? _ledger;
   bool _failed = false;
   bool _loading = true;
+  bool _entered = false;
+  DemoCollector? _collector;
 
   @override
   void initState() {
@@ -75,8 +79,20 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
   Widget build(BuildContext context) {
     final ledger = _ledger;
     if (ledger != null) {
+      if (widget.showAccountChooser && !_entered)
+        return _accountChooser(ledger);
       return _OfflineDemoOwnerScreen(
         ledger: ledger,
+        collector: _collector,
+        onExit: widget.showAccountChooser
+            ? () {
+                setState(() {
+                  _entered = false;
+                  _collector = null;
+                });
+                widget.onLock?.call();
+              }
+            : null,
         onRestore: (restored) => setState(() => _ledger = restored),
         biometricEnabled: widget.biometricEnabled,
         onConfigureBiometrics: widget.onConfigureBiometrics,
@@ -102,12 +118,54 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
       ),
     );
   }
+
+  Widget _accountChooser(OfflineDemoLedger ledger) => Scaffold(
+    appBar: AppBar(title: const Text('مولدتك 4')),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const SizedBox(height: 16),
+          const Center(child: MoldatkMark()),
+          const SizedBox(height: 16),
+          Text(
+            'اختيار الحساب',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.headlineSmall,
+          ),
+          const Text('التجربة المحلية', textAlign: TextAlign.center),
+          const SizedBox(height: 20),
+          MoldatkChoiceTile(
+            title: 'دخول التاجر',
+            subtitle: 'المشتركون والتسعيرة والتقارير',
+            icon: Icons.storefront_outlined,
+            onTap: () => setState(() => _entered = true),
+          ),
+          for (final collector in ledger.collectors.where(
+            (account) => account.active,
+          ))
+            MoldatkChoiceTile(
+              title: collector.name,
+              subtitle: 'حساب جابي',
+              icon: Icons.badge_outlined,
+              onTap: () => setState(() {
+                _collector = collector;
+                _entered = true;
+              }),
+            ),
+          if (!ledger.collectors.any((collector) => collector.active))
+            const ListTile(subtitle: Text('تضيف حساب جابي من إعدادات التاجر.')),
+        ],
+      ),
+    ),
+  );
 }
 
 class _OfflineDemoOwnerScreen extends StatefulWidget {
   const _OfflineDemoOwnerScreen({
     required this.ledger,
     this.onRestore,
+    this.onExit,
     this.collector,
     this.biometricEnabled = false,
     this.onConfigureBiometrics,
@@ -116,6 +174,7 @@ class _OfflineDemoOwnerScreen extends StatefulWidget {
 
   final OfflineDemoLedger ledger;
   final ValueChanged<OfflineDemoLedger>? onRestore;
+  final VoidCallback? onExit;
   final DemoCollector? collector;
   final bool biometricEnabled;
   final ValueChanged<bool>? onConfigureBiometrics;
@@ -1224,6 +1283,41 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     );
   }
 
+  void _openCollectorPayments() {
+    if (_isOwner || !_can(DemoCollectorPermission.receipts)) return;
+    final receipts = _ledger.receipts.reversed
+        .where(
+          (receipt) =>
+              receipt.collectorId == _collectorId &&
+              _canRead(_ledger.subscriber(receipt.subscriberId).cabinId),
+        )
+        .toList();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => Scaffold(
+          appBar: AppBar(title: const Text('سجل تسديداتي')),
+          body: receipts.isEmpty
+              ? const Center(child: Text('ماكو تسديدات مسجّلة بهذا الحساب.'))
+              : ListView.builder(
+                  padding: const EdgeInsets.all(14),
+                  itemCount: receipts.length,
+                  itemBuilder: (context, index) {
+                    final receipt = receipts[index];
+                    return MoldatkChoiceTile(
+                      title: receipt.subscriberName,
+                      icon: Icons.receipt_long_outlined,
+                      subtitle:
+                          '${LegacyOwnerDashboard.money(receipt.amount)}'
+                          ' · ${receipt.issuedMonth}${receipt.reversed ? ' · ملغى' : ''}',
+                      onTap: () => _openReceipt(receipt),
+                    );
+                  },
+                ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final report = _isOwner ? _ledger.report : null;
@@ -1233,6 +1327,20 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
       appBar: AppBar(
         titleSpacing: 14,
         toolbarHeight: 64,
+        actions: [
+          if (!_isOwner && _can(DemoCollectorPermission.receipts))
+            IconButton(
+              tooltip: 'سجل تسديداتي',
+              onPressed: _openCollectorPayments,
+              icon: const Icon(Icons.receipt_long_outlined),
+            ),
+          if (widget.onExit != null)
+            IconButton(
+              tooltip: 'خروج إلى اختيار الحساب',
+              onPressed: widget.onExit,
+              icon: const Icon(Icons.logout),
+            ),
+        ],
         title: Row(
           children: [
             const MoldatkMark(size: 34),

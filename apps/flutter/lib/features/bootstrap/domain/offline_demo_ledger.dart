@@ -1157,6 +1157,7 @@ class OfflineDemoLedger {
       debtAfter: plan.debtAfter,
       issuedMonth: _activeMonth,
       collectorName: _collectors[collectorId]?.name,
+      collectorId: collectorId,
       allocations: plan.allocations,
     );
     _record({
@@ -1250,6 +1251,7 @@ class DemoReceipt {
     this.issuedMonth = OfflineDemoLedger.month,
     this.fixedFee = 0,
     this.collectorName,
+    this.collectorId,
     this.allocations = const [],
     this.reversed = false,
   });
@@ -1267,6 +1269,7 @@ class DemoReceipt {
   final int debtAfter;
   final String issuedMonth;
   final String? collectorName;
+  final int? collectorId;
   final List<PaymentAllocation> allocations;
   final bool reversed;
 
@@ -1284,6 +1287,7 @@ class DemoReceipt {
     debtAfter: debtAfter,
     issuedMonth: issuedMonth,
     collectorName: collectorName,
+    collectorId: collectorId,
     allocations: allocations,
     reversed: true,
   );

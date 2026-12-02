@@ -114,6 +114,7 @@ class _OfflineDemoEntryState extends State<OfflineDemoEntry> {
   Widget build(BuildContext context) {
     if (_enabled == false || _unlocked) {
       return OfflineDemoScreen(
+        showAccountChooser: true,
         biometricEnabled: _enabled == true,
         onConfigureBiometrics: _supportsBiometrics ? _configure : null,
         onLock: _enabled == true && !_working
