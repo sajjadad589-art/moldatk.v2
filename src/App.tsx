@@ -32,6 +32,8 @@ import {
 } from './types';
 import { LoginView } from './components/LoginView';
 import { POSQuickView } from './components/POSQuickView';
+import { EntryAdvertisement } from './components/mobile/EntryAdvertisement';
+import { MobileAdSlider } from './components/mobile/MobileAdSlider';
 import { InvoiceReceiptModal } from './components/InvoiceReceiptModal';
 import { SubscriberModal } from './components/SubscriberModal';
 import { Navbar } from './components/Navbar';
@@ -1382,6 +1384,7 @@ export default function App({ forceSuperAdmin = false }: AppProps) {
           </div>
         )}
         <POSQuickView
+          mobileAdvertisements={<><EntryAdvertisement /><MobileAdSlider /></>}
           subscribers={subscribers}
           pricingTiers={pricingTiers}
           generatorSpecs={generatorSpecs}

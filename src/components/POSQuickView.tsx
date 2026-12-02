@@ -1,5 +1,3 @@
-import { MobileAdSlider } from './mobile/MobileAdSlider';
-import { EntryAdvertisement } from './mobile/EntryAdvertisement';
 import { hasMonthlyPricing, NO_TARIFF_LABEL } from '../utils/pricingAvailability';
 import React, { useState, useRef, useEffect } from 'react';
 import { Search, LogOut, UserPlus, Zap, MapPin, Wifi, WifiOff, Smartphone, Monitor, CheckCircle2, CreditCard } from 'lucide-react';
@@ -29,6 +27,7 @@ interface POSQuickViewProps {
   onOpenNewSubscriberModal?: () => void;
   viewMode?: 'mobile' | 'desktop' | 'auto';
   onChangeViewMode?: (mode: 'mobile' | 'desktop' | 'auto') => void;
+  mobileAdvertisements?: React.ReactNode;
 }
 
 export const POSQuickView: React.FC<POSQuickViewProps> = ({
@@ -51,6 +50,7 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
   onOpenNewSubscriberModal,
   viewMode = 'desktop',
   onChangeViewMode,
+  mobileAdvertisements,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -456,8 +456,7 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
           </div>
         </div>
 
-        <EntryAdvertisement />
-        <MobileAdSlider />
+        {mobileAdvertisements}
         {/* لوحة التحكم الميدانية */}
         <div className="space-y-4 pt-1">
           <div className="flex items-center justify-between">
