@@ -555,4 +555,59 @@ void main() {
     expect(find.byKey(const ValueKey('offline-subscriber-85')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'previous debts opens debtors and shows unpaid archived invoices',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(430, 960);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final ledger = OfflineDemoLedger();
+      final previousMonth = ledger.activeMonth;
+      ledger.collect(85, 12000, method: DemoPaymentMethod.partial);
+      ledger.activateNextMonth(ledger.nextMonth);
+      expect(ledger.subscriber(1).remaining, greaterThan(0));
+      await tester.pumpWidget(demoApp(() async => ledger));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('الديون السابقة').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('النتائج: 36'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'مشترك تجريبي 1');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('offline-subscriber-1')), findsNothing);
+      await tester.enterText(find.byType(TextField), '٨٥');
+      await tester.pumpAndSettle();
+      expect(find.text('النتائج: 1'), findsOneWidget);
+      expect(find.text('إجمالي الديون السابقة: 38,000 د.ع'), findsOneWidget);
+
+      final subscriber = find.byKey(
+        const ValueKey('offline-open-subscriber-85'),
+      );
+      await tester.ensureVisible(subscriber);
+      await tester.tap(subscriber);
+      await tester.pumpAndSettle();
+      final debt = find.byKey(const ValueKey('offline-previous-debt-85'));
+      await tester.scrollUntilVisible(
+        debt,
+        160,
+        scrollable: find.descendant(
+          of: find.byKey(const ValueKey('offline-subscriber-detail-85')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: debt, matching: find.text(previousMonth)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: debt, matching: find.text(ledger.activeMonth)),
+        findsNothing,
+      );
+      expect(find.text('المتبقي: 38,000 د.ع'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

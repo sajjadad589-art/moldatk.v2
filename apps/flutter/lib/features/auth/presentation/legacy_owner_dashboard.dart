@@ -16,6 +16,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
     this.discount,
     this.onPaidSubscribers,
     this.onOutstandingSubscribers,
+    this.onPreviousDebts,
     super.key,
   });
 
@@ -29,6 +30,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
   final VoidCallback? onPricing;
   final VoidCallback? onPaidSubscribers;
   final VoidCallback? onOutstandingSubscribers;
+  final VoidCallback? onPreviousDebts;
 
   static const navy = MoldatkTheme.navy;
   static const gold = MoldatkTheme.gold;
@@ -136,9 +138,10 @@ class LegacyOwnerDashboard extends StatelessWidget {
           children: [
             Expanded(
               child: _Metric(
-                label: 'الديون المحمولة',
+                label: 'الديون السابقة',
                 value: money(data?.carriedDebt),
                 color: red,
+                onTap: onPreviousDebts,
               ),
             ),
             const SizedBox(width: 6),
@@ -300,11 +303,13 @@ class _Metric extends StatelessWidget {
     required this.label,
     required this.value,
     required this.color,
+    this.onTap,
   });
 
   final String label;
   final String value;
   final Color color;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -313,24 +318,34 @@ class _Metric extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       side: BorderSide(color: color.withValues(alpha: 0.30)),
     ),
-    child: Padding(
-      padding: const EdgeInsets.all(8),
-      child: Column(
-        children: [
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 6),
-          FittedBox(
-            child: Text(
-              value,
-              style: TextStyle(color: color, fontWeight: FontWeight.w900),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          children: [
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
             ),
-          ),
-        ],
+            const SizedBox(height: 6),
+            FittedBox(
+              child: Row(
+                children: [
+                  Text(
+                    value,
+                    style: TextStyle(color: color, fontWeight: FontWeight.w900),
+                  ),
+                  if (onTap != null)
+                    Icon(Icons.chevron_right, color: color, size: 17),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );

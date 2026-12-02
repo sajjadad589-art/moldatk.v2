@@ -271,6 +271,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     DemoPaymentFilter.unpaid => 'غير مسدد',
     DemoPaymentFilter.outstanding => 'عليه دين',
     DemoPaymentFilter.free => 'معفى',
+    DemoPaymentFilter.previousDebt => 'ديون سابقة',
   };
 
   DemoPaymentFilter _statusOf(DemoSubscriber subscriber, int outstanding) {
@@ -816,6 +817,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
 
   Widget _subscriberDetail(DemoSubscriber s) {
     final receipts = _ledger.receipts.where((r) => r.subscriberId == s.id);
+    final previousInvoices = _ledger.previousDebtInvoices(s.id).toList();
     final outstanding = _ledger.outstandingFor(s);
     final status = _statusOf(s, outstanding);
     final seeReceipt = _can(DemoCollectorPermission.receipts, s.cabinId);
@@ -974,11 +976,25 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
           title: const Text('المسدد'),
           trailing: Text(LegacyOwnerDashboard.money(s.paid)),
         ),
-        ListTile(
-          title: const Text('الدين السابق'),
-          trailing: Text(
+        ExpansionTile(
+          key: ValueKey('offline-previous-debt-${s.id}'),
+          leading: const Icon(Icons.history),
+          title: const Text('الديون السابقة'),
+          subtitle: Text(
             LegacyOwnerDashboard.money(_ledger.previousDebt(s.id)),
           ),
+          initiallyExpanded: _payment == DemoPaymentFilter.previousDebt,
+          children: [
+            if (previousInvoices.isEmpty)
+              const ListTile(title: Text('لا توجد ديون متبقية من أشهر سابقة')),
+            for (final invoice in previousInvoices)
+              ListTile(
+                title: Text(invoice.month),
+                subtitle: Text(
+                  'المتبقي: ${LegacyOwnerDashboard.money(invoice.remaining)}',
+                ),
+              ),
+          ],
         ),
         ExpansionTile(
           title: const Text('سجل الفواتير'),
@@ -1022,7 +1038,18 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
   Widget _subscriberTile(DemoSubscriber s) {
     final outstanding = _ledger.outstandingFor(s);
     final status = _statusOf(s, outstanding);
-    final paid = status == DemoPaymentFilter.paid;
+    final (amount, amountLabel) = switch ((_payment, status)) {
+      (DemoPaymentFilter.previousDebt, _) => (
+        LegacyOwnerDashboard.money(_ledger.previousDebt(s.id)),
+        'الدين السابق',
+      ),
+      (_, DemoPaymentFilter.free) => ('إعفاء', 'المبلغ'),
+      (_, DemoPaymentFilter.paid) => (
+        LegacyOwnerDashboard.money(s.paid),
+        'المسدد',
+      ),
+      _ => (LegacyOwnerDashboard.money(outstanding), 'المتبقي'),
+    };
     final (background, foreground) = switch (status) {
       DemoPaymentFilter.paid => (const Color(0xFF146447), Colors.white),
       DemoPaymentFilter.unpaid => (const Color(0xFF9E2942), Colors.white),
@@ -1064,16 +1091,8 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                 Expanded(
                   flex: 4,
                   child: _subscriberColumn(
-                    status == DemoPaymentFilter.free
-                        ? 'إعفاء'
-                        : LegacyOwnerDashboard.money(
-                            paid ? s.paid : outstanding,
-                          ),
-                    status == DemoPaymentFilter.free
-                        ? 'المبلغ'
-                        : paid
-                        ? 'المسدد'
-                        : 'المتبقي',
+                    amount,
+                    amountLabel,
                     fitValue: true,
                     foreground: foreground,
                   ),
@@ -1177,6 +1196,13 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
         )
         .where((subscriber) => _canRead(subscriber.cabinId))
         .toList();
+    final previousDebts = _payment == DemoPaymentFilter.previousDebt;
+    final previousTotal = previousDebts
+        ? rows.fold<int>(
+            0,
+            (total, subscriber) => total + _ledger.previousDebt(subscriber.id),
+          )
+        : null;
     return Column(
       children: [
         Padding(
@@ -1232,11 +1258,25 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Text('النتائج: ${rows.length}'),
+          child: Column(
+            children: [
+              Text('النتائج: ${rows.length}'),
+              if (previousTotal != null)
+                Text(
+                  'إجمالي الديون السابقة: ${LegacyOwnerDashboard.money(previousTotal)}',
+                ),
+            ],
+          ),
         ),
         Expanded(
           child: rows.isEmpty
-              ? const Center(child: Text('لا يوجد مشترك مطابق للبحث.'))
+              ? Center(
+                  child: Text(
+                    previousDebts
+                        ? 'لا توجد ديون سابقة ضمن هذه النتائج.'
+                        : 'لا يوجد مشترك مطابق للبحث.',
+                  ),
+                )
               : rows.length <= 20
               ? SingleChildScrollView(
                   key: ValueKey('offline-results-$_query'),
@@ -1444,6 +1484,8 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                 onPaidSubscribers: () => _openFiltered(DemoPaymentFilter.paid),
                 onOutstandingSubscribers: () =>
                     _openFiltered(DemoPaymentFilter.outstanding),
+                onPreviousDebts: () =>
+                    _openFiltered(DemoPaymentFilter.previousDebt),
                 onRefresh: () => setState(() {}),
                 onCashbox: () =>
                     _select(LegacyOwnerTab.settings, cashbox: true),

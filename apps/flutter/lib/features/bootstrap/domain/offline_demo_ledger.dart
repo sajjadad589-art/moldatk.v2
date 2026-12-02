@@ -6,7 +6,15 @@ import '../../reports/domain/monthly_report.dart';
 import '../../settings/domain/month_activation_command.dart';
 import 'offline_demo_preferences.dart';
 
-enum DemoPaymentFilter { all, paid, partial, unpaid, outstanding, free }
+enum DemoPaymentFilter {
+  all,
+  paid,
+  partial,
+  unpaid,
+  outstanding,
+  free,
+  previousDebt,
+}
 
 typedef DemoTariff = ({int rate, int fixedFee});
 
@@ -575,6 +583,11 @@ class OfflineDemoLedger {
   int previousDebt(int id) =>
       (_history[id] ?? []).fold(0, (sum, i) => sum + i.remaining);
 
+  Iterable<PayableInvoice> previousDebtInvoices(int id) =>
+      (_history[id] ?? const <PayableInvoice>[]).reversed.where(
+        (invoice) => invoice.remaining > 0,
+      );
+
   int outstandingFor(DemoSubscriber s) => previousDebt(s.id) + s.remaining;
 
   bool isFree(DemoSubscriber s) =>
@@ -876,6 +889,7 @@ class OfflineDemoLedger {
           DemoPaymentFilter.unpaid => subscriberPaymentStatus(s) == 'unpaid',
           DemoPaymentFilter.outstanding => outstandingFor(s) > 0,
           DemoPaymentFilter.free => isFree(s),
+          DemoPaymentFilter.previousDebt => previousDebt(s.id) > 0,
         };
       }),
     );
