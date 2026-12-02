@@ -8,6 +8,7 @@ on:
       - 'apps/flutter/tool/ios_simulator_log_ready.patch'
       - 'apps/flutter/integration_test/ios_smoke_test.dart'
       - 'apps/flutter/lib/**'
+      - 'apps/flutter/test/**'
       - 'apps/flutter/pubspec.yaml'
   workflow_dispatch:
 permissions:
