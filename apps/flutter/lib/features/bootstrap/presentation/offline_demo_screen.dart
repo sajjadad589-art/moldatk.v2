@@ -10,6 +10,7 @@ import '../../auth/presentation/legacy_owner_navigation.dart';
 import '../../settings/domain/tariff_amount_input.dart';
 import '../data/offline_demo_store.dart';
 import '../domain/offline_demo_ledger.dart';
+import 'offline_add_subscriber_dialog.dart';
 import 'offline_connection_button.dart';
 import 'offline_demo_receipt.dart';
 import 'offline_demo_settings.dart';
@@ -296,112 +297,24 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
   Future<void> _add() async {
     if (!_can(DemoCollectorPermission.add)) return;
     final allowedCabins = _visibleCabins;
-    if (allowedCabins.isEmpty) return;
-    var name = '';
-    var amps = '';
-    var cabinId = allowedCabins.first.id;
-    var tier = 'normal';
     final tariffs = _ledger.invoiceTariffs;
-    final form = GlobalKey<FormState>();
-    final result = await showDialog<(String, int, int, String)>(
+    if (allowedCabins.isEmpty || tariffs.isEmpty) return;
+    final result = await showDialog<OfflineSubscriberDraft>(
       context: context,
-      builder: (context) => MoldatkDialog(
-        title: const Text('إضافة مشترك تجريبي'),
-        content: Form(
-          key: form,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  decoration: const InputDecoration(labelText: 'اسم المشترك'),
-                  onChanged: (v) => name = v,
-                  validator: (v) => name.trim().isEmpty || name.length > 100
-                      ? 'أدخل اسماً صحيحاً'
-                      : null,
-                ),
-                TextFormField(
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'الأمبيرات'),
-                  onChanged: (v) => amps = v,
-                  validator: (v) {
-                    final n = parseTariffAmount(amps);
-                    return n == null || n < 1 || n > 100
-                        ? 'أدخل عدداً من 1 إلى 100'
-                        : null;
-                  },
-                ),
-                DropdownButtonFormField<int>(
-                  borderRadius: MoldatkTheme.menuRadius,
-                  initialValue: cabinId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'الكابينة'),
-                  items: [
-                    for (final c in allowedCabins)
-                      DropdownMenuItem(
-                        value: c.id,
-                        child: Text(
-                          c.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: (v) => cabinId = v ?? cabinId,
-                ),
-                DropdownButtonFormField<String>(
-                  borderRadius: MoldatkTheme.menuRadius,
-                  initialValue: tier,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'نوع الاشتراك'),
-                  items: [
-                    for (final entry in tariffs.entries)
-                      DropdownMenuItem(
-                        value: entry.key,
-                        child: Text(
-                          '${_ledger.tierLabels[entry.key]} — '
-                          '${entry.value.rate} د.ع',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
-                  onChanged: (v) => tier = v ?? tier,
-                ),
-                const Text('يمكن ضبط أسعار الأنواع من الإعدادات.'),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (form.currentState!.validate()) {
-                Navigator.pop(context, (
-                  name,
-                  parseTariffAmount(amps)!,
-                  cabinId,
-                  tier,
-                ));
-              }
-            },
-            child: const Text('حفظ تجريبي'),
-          ),
-        ],
+      builder: (context) => OfflineAddSubscriberDialog(
+        cabins: allowedCabins,
+        tariffs: tariffs,
+        tierLabels: _ledger.tierLabels,
       ),
     );
     if (!mounted || result == null) return;
     try {
       setState(() {
         _ledger.add(
-          result.$1,
-          result.$2,
-          cabinId: result.$3,
-          tier: result.$4,
+          result.name,
+          result.amperes,
+          cabinId: result.cabinId,
+          tier: result.tier,
           collectorId: _collectorId,
         );
         _query = '';

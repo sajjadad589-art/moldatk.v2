@@ -41,6 +41,63 @@ void expectInitialDashboard(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('owner adds a subscriber from the grouped form on a phone', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final ledger = OfflineDemoLedger();
+    ledger.saveSubscriptionType(
+      tier: 'commercial',
+      name: 'محلات',
+      rate: 18000,
+      fixedFee: 5000,
+    );
+    await tester.pumpWidget(demoApp(() async => ledger));
+    await tester.pumpAndSettle();
+
+    final add = find.text('إضافة مشترك جديد');
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    expect(find.text('تفاصيل الاشتراك'), findsOneWidget);
+
+    final save = find.text('حفظ المشترك');
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('أدخل اسماً صحيحاً'), findsOneWidget);
+
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.first, 'مشترك جديد للاختبار');
+    await tester.enterText(fields.last, '٥');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+
+    final tier = find.byType(DropdownButtonFormField<String>);
+    await tester.ensureVisible(tier);
+    await tester.tap(tier);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('محلات').last);
+    await tester.pumpAndSettle();
+    final rate = ledger.invoiceTariffs['commercial']!.rate;
+    expect(
+      find.textContaining(LegacyOwnerDashboard.money(rate)),
+      findsOneWidget,
+    );
+
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('تفاصيل الاشتراك'), findsNothing);
+    final subscriber = ledger.subscribers.singleWhere(
+      (subscriber) => subscriber.name == 'مشترك جديد للاختبار',
+    );
+    expect(subscriber.amperes, 5);
+    expect(subscriber.tier, 'commercial');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('saved subscription prices can update an already active month', (
     tester,
   ) async {
