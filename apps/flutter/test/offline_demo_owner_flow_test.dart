@@ -41,6 +41,45 @@ void expectInitialDashboard(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('owner sees persistent free and lump collection notices', (
+    tester,
+  ) async {
+    final ledger = OfflineDemoLedger();
+    ledger.saveCollector(
+      name: 'جابي الاختبار',
+      cabins: {ledger.subscriber(85).cabinId, ledger.subscriber(86).cabinId},
+      permissions: {
+        DemoCollectorPermission.collect,
+        DemoCollectorPermission.exempt,
+      },
+      active: true,
+    );
+    final collector = ledger.collectors.single.id;
+    ledger.collect(
+      85,
+      0,
+      collectorId: collector,
+      method: DemoPaymentMethod.free,
+    );
+    ledger.collect(
+      86,
+      25000,
+      collectorId: collector,
+      method: DemoPaymentMethod.lump,
+    );
+    await tester.pumpWidget(
+      demoApp(() async => OfflineDemoLedger.restore(ledger.journal)),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('تنبيهات الجباية'));
+    await tester.pumpAndSettle();
+    expect(find.text('مجاني · مشترك تجريبي 85'), findsOneWidget);
+    await tester.tap(find.text('تسديد مقطوع · مشترك تجريبي 86'));
+    await tester.pumpAndSettle();
+    expect(find.text('تسديد مقطوع'), findsOneWidget);
+    expect(find.text('المبلغ المعفى'), findsOneWidget);
+  });
+
   testWidgets('preview account selection scopes collector receipt history', (
     tester,
   ) async {
@@ -302,6 +341,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(collect.hitTestable(), findsOneWidget);
     await tester.tap(collect);
+    await tester.pumpAndSettle();
+    expect(find.text('تسديد كامل'), findsOneWidget);
+    expect(find.text('مبلغ التسديد'), findsNothing);
+    await tester.tap(find.text('تسديد كامل'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تسديد جزئي').last);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField), '15000');
     await tester.pumpAndSettle();

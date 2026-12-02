@@ -10,6 +10,16 @@ enum DemoPaymentFilter { all, paid, partial, unpaid, outstanding, free }
 
 typedef DemoTariff = ({int rate, int fixedFee});
 
+enum DemoPaymentMethod {
+  full('تسديد كامل'),
+  free('مجاني'),
+  lump('تسديد مقطوع'),
+  partial('تسديد جزئي');
+
+  const DemoPaymentMethod(this.label);
+  final String label;
+}
+
 enum DemoCollectorPermission {
   collect,
   cancel,
@@ -312,7 +322,19 @@ class OfflineDemoLedger {
         case 'month':
           ledger.activateMonth(string('month'));
         case 'collect':
-          ledger.collect(number('id'), number('amount'), collectorId: actor);
+          final code = event['method'];
+          final method = DemoPaymentMethod.values
+              .where((method) => method.name == code)
+              .firstOrNull;
+          if (code != null && method == null) {
+            throw const FormatException('Unknown payment method');
+          }
+          ledger.collect(
+            number('id'),
+            number('amount'),
+            collectorId: actor,
+            method: method,
+          );
         case 'reverse':
           ledger.reverse(number('id'), collectorId: actor);
         default:
@@ -520,14 +542,28 @@ class OfflineDemoLedger {
 
   int outstandingFor(DemoSubscriber s) => previousDebt(s.id) + s.remaining;
 
-  String billingStatus(DemoSubscriber s) => s.exempted
+  bool isFree(DemoSubscriber s) =>
+      s.exempted || (s.freeThisMonth && previousDebt(s.id) == 0);
+
+  String billingStatus(DemoSubscriber s) => isFree(s)
       ? 'free'
       : outstandingFor(s) == 0
       ? 'paid'
       : s.paid > 0
       ? 'partial'
       : 'unpaid';
+
+  String subscriberPaymentStatus(DemoSubscriber subscriber) {
+    final status = billingStatus(subscriber);
+    return status == 'unpaid' &&
+            _activePartialPayments.containsKey(subscriber.id)
+        ? 'partial'
+        : status;
+  }
+
+  final _activePartialPayments = <int, int>{};
   final _receipts = <DemoReceipt>[];
+  final _beforeSpecial = <int, List<PayableInvoice>>{};
   final _collectors = <int, DemoCollector>{};
   List<DemoCollector> get collectors => List.unmodifiable(_collectors.values);
 
@@ -745,7 +781,17 @@ class OfflineDemoLedger {
   bool canReverse(DemoReceipt receipt) =>
       !receipt.reversed &&
       receipt.id > _lastResetReceiptId &&
-      receipt.amount <= cashBalance;
+      receipt.amount <= cashBalance &&
+      (!_beforeSpecial.containsKey(receipt.id) ||
+          receipt.issuedMonth == _activeMonth) &&
+      !_receipts.any(
+        (later) =>
+            later.id > receipt.id &&
+            later.subscriberId == receipt.subscriberId &&
+            !later.reversed &&
+            (_beforeSpecial.containsKey(later.id) ||
+                _beforeSpecial.containsKey(receipt.id)),
+      );
 
   List<DemoReceipt> get receipts => List.unmodifiable(_receipts);
 
@@ -790,11 +836,11 @@ class OfflineDemoLedger {
         }
         return switch (payment) {
           DemoPaymentFilter.all => true,
-          DemoPaymentFilter.paid => billingStatus(s) == 'paid',
-          DemoPaymentFilter.partial => billingStatus(s) == 'partial',
-          DemoPaymentFilter.unpaid => billingStatus(s) == 'unpaid',
+          DemoPaymentFilter.paid => subscriberPaymentStatus(s) == 'paid',
+          DemoPaymentFilter.partial => subscriberPaymentStatus(s) == 'partial',
+          DemoPaymentFilter.unpaid => subscriberPaymentStatus(s) == 'unpaid',
           DemoPaymentFilter.outstanding => outstandingFor(s) > 0,
-          DemoPaymentFilter.free => s.exempted,
+          DemoPaymentFilter.free => isFree(s),
         };
       }),
     );
@@ -828,7 +874,7 @@ class OfflineDemoLedger {
               'subscriber_id': 'subscriber-${s.id}',
               'generator_id': 'fixture-generator',
               'month_id': _activeMonth,
-              'is_exempted': s.exempted,
+              'is_exempted': isFree(s),
               'amperes': s.amperes,
               'month_charge': s.charge,
               'carried_debt': previousDebt(s.id),
@@ -1004,6 +1050,8 @@ class OfflineDemoLedger {
       for (final s in _rows)
         s.copyWith(
           paid: 0,
+          waived: 0,
+          freeThisMonth: false,
           invoiceRate: prices[s.tier]?.rate ?? s.invoiceRate,
           fixedFee: prices[s.tier]?.fixedFee ?? s.fixedFee,
         ),
@@ -1026,6 +1074,7 @@ class OfflineDemoLedger {
       ..clear()
       ..addAll(next);
     _activeMonth = target;
+    _activePartialPayments.clear();
     _appliedTariffs = hasMonthlyTariff(target) ? prices : null;
     _closedMonths++;
   }
@@ -1093,8 +1142,11 @@ class OfflineDemoLedger {
   void _applyInvoices(int row, List<PayableInvoice> invoices) {
     final s = _rows[row];
     _history[s.id] = invoices.where((i) => i.month != _activeMonth).toList();
+    final current = invoices.singleWhere((i) => i.month == _activeMonth);
     _rows[row] = s.copyWith(
-      paid: invoices.singleWhere((i) => i.month == _activeMonth).paid,
+      paid: current.paid,
+      waived: s.exempted ? 0 : s.grossCharge - current.total,
+      freeThisMonth: !s.exempted && current.status == 'free',
     );
   }
 
@@ -1111,8 +1163,12 @@ class OfflineDemoLedger {
     );
     final row = _rows.indexWhere((s) => s.id == receipt.subscriberId);
     if (row < 0) throw const FormatException('Unknown demo subscriber');
-    final invoices = invoicesFor(receipt.subscriberId).toList();
-    for (final allocation in receipt.allocations) {
+    final original = _beforeSpecial[receipt.id];
+    final invoices = original ?? invoicesFor(receipt.subscriberId).toList();
+    for (final allocation
+        in original == null
+            ? receipt.allocations
+            : const <PaymentAllocation>[]) {
       final i = invoices.indexWhere((v) => v.id == allocation.invoiceId);
       if (i < 0) throw const FormatException('Missing receipt invoice');
       invoices[i] = _withPayment(
@@ -1123,51 +1179,115 @@ class OfflineDemoLedger {
     _record({'op': 'reverse', 'id': receiptId, 'collector': ?collectorId});
     _applyInvoices(row, invoices);
     _receipts[index] = receipt.markReversed();
+    if (receipt.method == DemoPaymentMethod.partial &&
+        receipt.issuedMonth == _activeMonth) {
+      _activePartialPayments.update(receipt.subscriberId, (count) => count - 1);
+      if (_activePartialPayments[receipt.subscriberId] == 0) {
+        _activePartialPayments.remove(receipt.subscriberId);
+      }
+    }
   }
 
-  DemoReceipt collect(int id, int amount, {int? collectorId}) {
+  DemoReceipt collect(
+    int id,
+    int amount, {
+    int? collectorId,
+    DemoPaymentMethod? method,
+  }) {
     final index = _rows.indexWhere((s) => s.id == id);
     if (index < 0) throw const FormatException('Unknown demo subscriber');
     final s = _rows[index];
     _requireCollector(collectorId, DemoCollectorPermission.collect, s.cabinId);
-    final invoices = invoicesFor(id).toList();
-    final plan = PaymentPlan.calculate(
-      activeMonth: _activeMonth,
-      amount: amount,
-      recordedOutstanding: outstandingFor(s),
-      completeHistory: true,
-      hasActiveTariff: true,
-      invoices: invoices,
-    );
-    for (final allocation in plan.allocations) {
+    final debt = outstandingFor(s);
+    final type =
+        method ??
+        (amount == debt ? DemoPaymentMethod.full : DemoPaymentMethod.partial);
+    if (debt <= 0 ||
+        (type == DemoPaymentMethod.full && amount != debt) ||
+        (type == DemoPaymentMethod.partial &&
+            (amount <= 0 || amount >= debt)) ||
+        (type == DemoPaymentMethod.lump && (amount <= 0 || amount > debt))) {
+      throw const FormatException('Invalid payment method amount');
+    }
+    final original = invoicesFor(id);
+    final invoices = original.toList();
+    if (type == DemoPaymentMethod.free) {
+      _requireCollector(collectorId, DemoCollectorPermission.exempt, s.cabinId);
+      if (amount != 0 || s.paid != 0 || s.charge == 0) {
+        throw const FormatException('Cannot exempt the current invoice');
+      }
+    }
+    final plan = amount == 0
+        ? null
+        : PaymentPlan.calculate(
+            activeMonth: _activeMonth,
+            amount: amount,
+            recordedOutstanding: debt,
+            completeHistory: true,
+            hasActiveTariff: true,
+            invoices: invoices,
+          );
+    for (final allocation in plan?.allocations ?? const <PaymentAllocation>[]) {
       final i = invoices.indexWhere((v) => v.id == allocation.invoiceId);
       invoices[i] = _withPayment(invoices[i], allocation.paidAfter);
     }
+    if (type == DemoPaymentMethod.free || type == DemoPaymentMethod.lump) {
+      for (var i = 0; i < invoices.length; i++) {
+        final invoice = invoices[i];
+        if (invoice.remaining == 0 ||
+            (type == DemoPaymentMethod.free && invoice.month != _activeMonth))
+          continue;
+        invoices[i] = PayableInvoice(
+          id: invoice.id,
+          month: invoice.month,
+          status: type == DemoPaymentMethod.free ? 'free' : 'paid',
+          total: invoice.paid,
+          paid: invoice.paid,
+          remaining: 0,
+        );
+      }
+    }
+    final after = invoices.fold<int>(
+      0,
+      (sum, invoice) => sum + invoice.remaining,
+    );
     final receipt = DemoReceipt(
       id: _receipts.length + 1,
       subscriberId: id,
-      amount: plan.received,
+      amount: amount,
       subscriberName: s.name,
       cabinName: cabin(s.cabinId).name,
       amperes: s.amperes,
       invoiceRate: s.invoiceRate,
       fixedFee: s.fixedFee,
       charge: s.charge,
-      debtBefore: plan.debtBefore,
-      debtAfter: plan.debtAfter,
+      debtBefore: debt,
+      debtAfter: after,
       issuedMonth: _activeMonth,
       collectorName: _collectors[collectorId]?.name,
       collectorId: collectorId,
-      allocations: plan.allocations,
+      allocations: plan?.allocations ?? const [],
+      method: type,
     );
     _record({
       'op': 'collect',
       'id': id,
       'amount': amount,
+      if (method != null) 'method': method.name,
       'collector': ?collectorId,
     });
     _applyInvoices(index, invoices);
+    if (type == DemoPaymentMethod.free || type == DemoPaymentMethod.lump) {
+      _beforeSpecial[receipt.id] = original;
+    }
     _receipts.add(receipt);
+    if (type == DemoPaymentMethod.partial) {
+      _activePartialPayments.update(
+        id,
+        (count) => count + 1,
+        ifAbsent: () => 1,
+      );
+    }
     return receipt;
   }
 }
@@ -1181,6 +1301,8 @@ class DemoSubscriber {
     this.phone = '',
     this.discountHalfAmperes = 0,
     this.exempted = false,
+    this.waived = 0,
+    this.freeThisMonth = false,
     this.tier = 'normal',
     this.cabinId = 1,
     this.invoiceRate = OfflineDemoLedger.rate,
@@ -1194,6 +1316,8 @@ class DemoSubscriber {
   final String phone;
   final int discountHalfAmperes;
   final bool exempted;
+  final int waived;
+  final bool freeThisMonth;
   final String tier;
 
   final int cabinId;
@@ -1207,6 +1331,8 @@ class DemoSubscriber {
     int? amperes,
     int? discountHalfAmperes,
     bool? exempted,
+    int? waived,
+    bool? freeThisMonth,
     int? cabinId,
     int? invoiceRate,
     int? fixedFee,
@@ -1218,6 +1344,8 @@ class DemoSubscriber {
     phone: phone ?? this.phone,
     discountHalfAmperes: discountHalfAmperes ?? this.discountHalfAmperes,
     exempted: exempted ?? this.exempted,
+    waived: waived ?? this.waived,
+    freeThisMonth: freeThisMonth ?? this.freeThisMonth,
     tier: tier,
     cabinId: cabinId ?? this.cabinId,
     invoiceRate: invoiceRate ?? this.invoiceRate,
@@ -1225,9 +1353,10 @@ class DemoSubscriber {
   );
 
   int get discount => discountHalfAmperes * invoiceRate ~/ 2;
-  int get charge => exempted ? 0 : amperes * invoiceRate + fixedFee - discount;
+  int get grossCharge => amperes * invoiceRate + fixedFee - discount;
+  int get charge => exempted ? 0 : grossCharge - waived;
   int get remaining => charge - paid;
-  String get status => exempted
+  String get status => exempted || freeThisMonth
       ? 'free'
       : remaining == 0
       ? 'paid'
@@ -1252,6 +1381,7 @@ class DemoReceipt {
     this.fixedFee = 0,
     this.collectorName,
     this.collectorId,
+    this.method = DemoPaymentMethod.full,
     this.allocations = const [],
     this.reversed = false,
   });
@@ -1270,6 +1400,8 @@ class DemoReceipt {
   final String issuedMonth;
   final String? collectorName;
   final int? collectorId;
+  final DemoPaymentMethod method;
+  int get waivedAmount => debtBefore - debtAfter - amount;
   final List<PaymentAllocation> allocations;
   final bool reversed;
 
@@ -1288,6 +1420,7 @@ class DemoReceipt {
     issuedMonth: issuedMonth,
     collectorName: collectorName,
     collectorId: collectorId,
+    method: method,
     allocations: allocations,
     reversed: true,
   );

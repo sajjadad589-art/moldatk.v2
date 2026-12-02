@@ -264,11 +264,11 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
   };
 
   DemoPaymentFilter _statusOf(DemoSubscriber subscriber, int outstanding) {
-    if (subscriber.exempted) return DemoPaymentFilter.free;
+    if (_ledger.isFree(subscriber)) return DemoPaymentFilter.free;
     if (outstanding == 0) return DemoPaymentFilter.paid;
-    return subscriber.paid == 0
-        ? DemoPaymentFilter.unpaid
-        : DemoPaymentFilter.partial;
+    return _ledger.subscriberPaymentStatus(subscriber) == 'partial'
+        ? DemoPaymentFilter.partial
+        : DemoPaymentFilter.unpaid;
   }
 
   static Color _statusColor(DemoPaymentFilter status) => switch (status) {
@@ -411,70 +411,135 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     if (!_can(DemoCollectorPermission.collect, s.cabinId)) return;
     var amount = '';
     final outstanding = _ledger.outstandingFor(s);
+    var method = DemoPaymentMethod.full;
     final form = GlobalKey<FormState>();
-    final result = await showDialog<int>(
+    final result = await showDialog<(DemoPaymentMethod, int)>(
       context: context,
-      builder: (context) => MoldatkDialog(
-        icon: Icons.payments_outlined,
-        title: const Text('تسجيل تسديد'),
-        content: Form(
-          key: form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Text(
-                  s.name,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.account_balance_wallet_outlined),
-                  title: const Text('المبلغ المتبقي'),
-                  subtitle: Text(
-                    LegacyOwnerDashboard.money(outstanding),
-                    style: Theme.of(context).textTheme.titleLarge,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => MoldatkDialog(
+          icon: Icons.payments_outlined,
+          title: const Text('تسجيل تسديد'),
+          content: Form(
+            key: form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(
+                    s.name,
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'مبلغ التسديد'),
-                onChanged: (v) => amount = v,
-                validator: (v) {
-                  final n = parseTariffAmount(amount);
-                  return n == null || n < 1 || n > outstanding
-                      ? 'المبلغ يجب أن يكون موجباً ولا يتجاوز الدين'
-                      : null;
-                },
-              ),
-              const Text('الأقدم أولاً. محاكاة فقط، لا تُسجل دفعة حقيقية.'),
-            ],
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.account_balance_wallet_outlined),
+                    title: const Text('المبلغ المتبقي'),
+                    subtitle: Text(
+                      LegacyOwnerDashboard.money(outstanding),
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<DemoPaymentMethod>(
+                  initialValue: method,
+                  isExpanded: true,
+                  borderRadius: MoldatkTheme.menuRadius,
+                  decoration: const InputDecoration(labelText: 'طريقة التسديد'),
+                  items: [
+                    for (final option in DemoPaymentMethod.values)
+                      DropdownMenuItem(
+                        value: option,
+                        enabled:
+                            option != DemoPaymentMethod.free ||
+                            (_can(DemoCollectorPermission.exempt, s.cabinId) &&
+                                s.paid == 0 &&
+                                s.charge > 0),
+                        child: Text(option.label),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null)
+                      update(() {
+                        method = value;
+                        amount = '';
+                      });
+                  },
+                ),
+                const SizedBox(height: 10),
+                if (method == DemoPaymentMethod.partial ||
+                    method == DemoPaymentMethod.lump)
+                  TextFormField(
+                    key: ValueKey(method),
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'مبلغ التسديد',
+                    ),
+                    onChanged: (v) => amount = v,
+                    validator: (v) {
+                      final n = parseTariffAmount(amount);
+                      return n == null ||
+                              n < 1 ||
+                              n > outstanding ||
+                              (method == DemoPaymentMethod.partial &&
+                                  n == outstanding)
+                          ? (method == DemoPaymentMethod.partial
+                                ? 'أدخل مبلغاً موجباً أقل من المتبقي'
+                                : 'أدخل مبلغاً موجباً لا يتجاوز المتبقي')
+                          : null;
+                    },
+                  ),
+                Text(switch (method) {
+                  DemoPaymentMethod.full =>
+                    'المبلغ المستلم ${LegacyOwnerDashboard.money(outstanding)}',
+                  DemoPaymentMethod.free =>
+                    'المبلغ المستلم 0 د.ع. إعفاء فاتورة هذا الشهر وإشعار صاحب المولدة.',
+                  DemoPaymentMethod.lump =>
+                    'تصفية كامل الدين بالمبلغ المدخل وإشعار صاحب المولدة.',
+                  DemoPaymentMethod.partial =>
+                    'يُخصم المبلغ ويبقى الفرق ديناً.',
+                }),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (form.currentState!.validate()) {
+                  Navigator.pop(context, (
+                    method,
+                    switch (method) {
+                      DemoPaymentMethod.full => outstanding,
+                      DemoPaymentMethod.free => 0,
+                      _ => parseTariffAmount(amount)!,
+                    },
+                  ));
+                }
+              },
+              child: const Text('تأكيد التسديد التجريبي'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (form.currentState!.validate()) {
-                Navigator.pop(context, parseTariffAmount(amount)!);
-              }
-            },
-            child: const Text('تأكيد التسديد التجريبي'),
-          ),
-        ],
       ),
     );
     if (!mounted || result == null) return;
     try {
-      final receipt = _ledger.collect(s.id, result, collectorId: _collectorId);
+      if (_ledger.outstandingFor(_ledger.subscriber(s.id)) != outstanding) {
+        _notice('تغيّر المبلغ المتبقي. افتح شاشة التسديد مرة ثانية.');
+        return;
+      }
+      final receipt = _ledger.collect(
+        s.id,
+        result.$2,
+        collectorId: _collectorId,
+        method: result.$1,
+      );
       setState(() {});
       if (_can(DemoCollectorPermission.receipts, s.cabinId)) {
         await _openReceipt(receipt);
@@ -1318,6 +1383,45 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     );
   }
 
+  List<DemoReceipt> get _ownerNotices => _ledger.receipts.reversed
+      .where(
+        (receipt) =>
+            receipt.collectorId != null &&
+            (receipt.method == DemoPaymentMethod.free ||
+                receipt.method == DemoPaymentMethod.lump),
+      )
+      .toList();
+
+  void _openOwnerNotices() {
+    if (!_isOwner) return;
+    final notices = _ownerNotices;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => Scaffold(
+          appBar: AppBar(title: const Text('تنبيهات الجباية')),
+          body: notices.isEmpty
+              ? const Center(child: Text('ماكو تنبيهات جباية حالياً.'))
+              : ListView.builder(
+                  padding: const EdgeInsets.all(14),
+                  itemCount: notices.length,
+                  itemBuilder: (context, index) {
+                    final receipt = notices[index];
+                    return MoldatkChoiceTile(
+                      title:
+                          '${receipt.method.label} · ${receipt.subscriberName}',
+                      subtitle:
+                          '${receipt.collectorName} · ${LegacyOwnerDashboard.money(receipt.amount)}'
+                          '${receipt.reversed ? ' · ملغى' : ''}',
+                      icon: Icons.notifications_outlined,
+                      onTap: () => _openReceipt(receipt),
+                    );
+                  },
+                ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final report = _isOwner ? _ledger.report : null;
@@ -1328,6 +1432,15 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
         titleSpacing: 14,
         toolbarHeight: 64,
         actions: [
+          if (_isOwner)
+            IconButton(
+              tooltip: 'تنبيهات الجباية',
+              onPressed: _openOwnerNotices,
+              icon: Badge(
+                isLabelVisible: _ownerNotices.isNotEmpty,
+                child: const Icon(Icons.notifications_outlined),
+              ),
+            ),
           if (!_isOwner && _can(DemoCollectorPermission.receipts))
             IconButton(
               tooltip: 'سجل تسديداتي',

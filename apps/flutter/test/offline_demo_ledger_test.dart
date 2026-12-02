@@ -3,6 +3,61 @@ import 'package:moldatk_flutter/features/bootstrap/domain/offline_demo_ledger.da
 import 'package:moldatk_flutter/features/bootstrap/domain/offline_demo_preferences.dart';
 
 void main() {
+  test('free waives only the current month and lump records only cash', () {
+    final ledger = OfflineDemoLedger();
+    final initialCash = ledger.cashBalance;
+    ledger.activateNextMonth(ledger.nextMonth);
+    ledger.saveCollector(
+      name: 'جابي اختبار',
+      cabins: {ledger.subscriber(85).cabinId},
+      permissions: {
+        DemoCollectorPermission.collect,
+        DemoCollectorPermission.exempt,
+      },
+      active: true,
+    );
+    final collector = ledger.collectors.single.id;
+    final free = ledger.collect(
+      85,
+      0,
+      collectorId: collector,
+      method: DemoPaymentMethod.free,
+    );
+    expect(free.waivedAmount, 50000);
+    expect(ledger.previousDebt(85), 50000);
+    expect(ledger.cashBalance, initialCash);
+    final partial = ledger.collect(
+      85,
+      12000,
+      collectorId: collector,
+      method: DemoPaymentMethod.partial,
+    );
+    expect(ledger.subscriberPaymentStatus(ledger.subscriber(85)), 'partial');
+    final lump = ledger.collect(
+      85,
+      20000,
+      collectorId: collector,
+      method: DemoPaymentMethod.lump,
+    );
+    expect(lump.debtAfter, 0);
+    expect(lump.waivedAmount, 18000);
+    expect(ledger.cashBalance, initialCash + 32000);
+    final replayed = OfflineDemoLedger.restore(ledger.journal);
+    expect(replayed.receipts.map((receipt) => receipt.method), [
+      DemoPaymentMethod.free,
+      DemoPaymentMethod.partial,
+      DemoPaymentMethod.lump,
+    ]);
+    expect(replayed.report.outstanding, ledger.report.outstanding);
+    expect(replayed.canReverse(partial), isFalse);
+    replayed.reverse(lump.id);
+    expect(replayed.outstandingFor(replayed.subscriber(85)), 38000);
+    replayed.reverse(partial.id);
+    replayed.reverse(free.id);
+    expect(replayed.outstandingFor(replayed.subscriber(85)), 100000);
+    expect(replayed.cashBalance, initialCash);
+  });
+
   test(
     'next month copies pricing and preserves prior invoices and allocations',
     () {

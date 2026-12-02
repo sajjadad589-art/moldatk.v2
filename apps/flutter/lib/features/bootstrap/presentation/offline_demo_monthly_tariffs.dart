@@ -65,8 +65,12 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
     final invoices = widget.ledger.invoicesForMonth(month).toList();
     final payments = [
       for (final receipt in widget.ledger.receipts.reversed)
-        for (final allocation in receipt.allocations)
-          if (allocation.month == month) (receipt, allocation.amount),
+        if (receipt.method == DemoPaymentMethod.free &&
+            receipt.issuedMonth == month)
+          (receipt, 0)
+        else
+          for (final allocation in receipt.allocations)
+            if (allocation.month == month) (receipt, allocation.amount),
     ];
     Navigator.of(context).push(
       MaterialPageRoute<void>(

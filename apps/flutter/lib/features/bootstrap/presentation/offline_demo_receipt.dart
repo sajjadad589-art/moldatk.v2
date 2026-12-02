@@ -21,6 +21,7 @@ class OfflineDemoReceipt extends StatelessWidget {
   String get _heading => template.heading.isEmpty ? 'مولدتك' : template.heading;
 
   List<(String, String)> get _rows => [
+    ('طريقة التسديد', receipt.method.label),
     ('رقم الإيصال', 'DEMO-${receipt.id}'),
     ('اسم المشترك وقت التسديد', receipt.subscriberName),
     ('رقم المشترك', '${receipt.subscriberId}'),
@@ -37,6 +38,8 @@ class OfflineDemoReceipt extends StatelessWidget {
     ('قيمة الفاتورة', LegacyOwnerDashboard.money(receipt.charge)),
     ('الدين قبل التسديد', LegacyOwnerDashboard.money(receipt.debtBefore)),
     ('المبلغ المدفوع', LegacyOwnerDashboard.money(receipt.amount)),
+    if (receipt.waivedAmount > 0)
+      ('المبلغ المعفى', LegacyOwnerDashboard.money(receipt.waivedAmount)),
     (
       'الدين بعد التسديد وقت الإصدار',
       LegacyOwnerDashboard.money(receipt.debtAfter),
