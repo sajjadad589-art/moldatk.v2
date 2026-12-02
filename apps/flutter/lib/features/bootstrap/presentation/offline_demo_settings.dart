@@ -6,6 +6,7 @@ import '../../printing/presentation/sunmi_diagnostic_panel.dart';
 import '../../settings/domain/tariff_amount_input.dart';
 import '../domain/offline_demo_ledger.dart';
 import 'offline_demo_collectors.dart';
+import 'offline_demo_settings_details.dart';
 
 Future<void> editDemoRate(
   BuildContext context,
@@ -57,11 +58,47 @@ Future<void> editDemoRate(
   if (value != null) ledger.setNewInvoiceRate(value);
 }
 
-class OfflineDemoSettings extends StatelessWidget {
+enum _SettingsSection {
+  reports('التقارير', Icons.analytics_outlined, MoldatkTheme.blue),
+  tariffs(
+    'تسعيرة الأمبير والاشتراكات',
+    Icons.price_change_outlined,
+    Colors.teal,
+  ),
+  cashbox('الصندوق المالي', Icons.account_balance_wallet_outlined, Colors.teal),
+  activity('سجل الحركات والعمليات', Icons.history, MoldatkTheme.blue),
+  generator('مواصفات المولد', Icons.bolt_outlined, Colors.orange),
+  cabins(
+    'الخطوط والكابينات',
+    Icons.electrical_services_outlined,
+    MoldatkTheme.cyan,
+  ),
+  collectors(
+    'حسابات الجباة وصلاحياتهم',
+    Icons.badge_outlined,
+    Colors.deepPurple,
+  ),
+  printing('الطباعة والإيصالات', Icons.print_outlined, MoldatkTheme.blue),
+  security('الأمان والبصمة', Icons.fingerprint, MoldatkTheme.blue),
+  backup(
+    'النسخ الاحتياطي والبيانات',
+    Icons.storage_outlined,
+    MoldatkTheme.cyan,
+  );
+
+  const _SettingsSection(this.label, this.icon, this.color);
+
+  final String label;
+  final IconData icon;
+  final Color color;
+}
+
+class OfflineDemoSettings extends StatefulWidget {
   const OfflineDemoSettings({
     required this.ledger,
     required this.onChanged,
     required this.onOpenCollector,
+    required this.onRestore,
     this.startInCashbox = false,
     this.biometricEnabled = false,
     this.onConfigureBiometrics,
@@ -72,10 +109,23 @@ class OfflineDemoSettings extends StatelessWidget {
   final OfflineDemoLedger ledger;
   final VoidCallback onChanged;
   final ValueChanged<DemoCollector> onOpenCollector;
+  final ValueChanged<OfflineDemoLedger> onRestore;
   final bool startInCashbox;
   final bool biometricEnabled;
   final ValueChanged<bool>? onConfigureBiometrics;
   final VoidCallback? onLock;
+
+  @override
+  State<OfflineDemoSettings> createState() => _OfflineDemoSettingsState();
+}
+
+class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
+  late _SettingsSection? _section = widget.startInCashbox
+      ? _SettingsSection.cashbox
+      : null;
+  OfflineDemoLedger get ledger => widget.ledger;
+
+  void onChanged() => widget.onChanged();
 
   Future<void> _editCabin(BuildContext context, DemoCabin? cabin) async {
     var name = cabin?.name ?? '';
@@ -352,36 +402,78 @@ class OfflineDemoSettings extends StatelessWidget {
     child: Icon(icon, color: color, size: 19),
   );
 
-  @override
-  Widget build(BuildContext context) {
-    final report = ledger.report;
-    final years = ledger.invoiceYears;
-    final months = ledger.invoiceMonths;
-    final cashbox = Card(
-      child: ExpansionTile(
-        initiallyExpanded: startInCashbox,
-        leading: _icon(Icons.account_balance_wallet_outlined, Colors.teal),
-        title: const Text('الصندوق المالي'),
-        subtitle: Text(LegacyOwnerDashboard.money(ledger.cashBalance)),
+  Widget _sectionLink(_SettingsSection section, String subtitle) => ListTile(
+    leading: _icon(section.icon, section.color),
+    title: Text(
+      section.label,
+      style: const TextStyle(fontWeight: FontWeight.w800),
+    ),
+    subtitle: Text(subtitle),
+    trailing: const Icon(Icons.chevron_left),
+    onTap: () => setState(() => _section = section),
+  );
+
+  List<Widget> _menu() => [
+    _heading('المالية والتقارير'),
+    Card(
+      child: Column(
         children: [
-          _moneyRow('رصيد القاصة', ledger.cashBalance),
-          _moneyRow('إجمالي السحوبات', ledger.withdrawn),
-          for (var i = 0; i < ledger.withdrawals.length; i++)
-            _moneyRow('تصفير ${i + 1}', ledger.withdrawals[i]),
-          OutlinedButton(
-            onPressed: ledger.cashBalance > 0
-                ? () => _resetCashbox(context)
-                : null,
-            child: const Text('تصفير الصندوق'),
+          _sectionLink(_SettingsSection.reports, 'التقارير الشهرية والسنوية'),
+          _sectionLink(
+            _SettingsSection.tariffs,
+            'أنواع الاشتراك ومعاينة الشهر الجديد',
+          ),
+          _sectionLink(_SettingsSection.cashbox, 'رصيد القاصة والسحوبات'),
+          _sectionLink(
+            _SettingsSection.activity,
+            'التسديدات والإلغاءات والتعديلات',
           ),
         ],
       ),
-    );
-    return ListView(
-      padding: const EdgeInsets.all(14),
+    ),
+    _heading('المولد والشبكة'),
+    Card(
+      child: Column(
+        children: [
+          _sectionLink(_SettingsSection.generator, 'المحرك والقدرة والوقود'),
+          _sectionLink(
+            _SettingsSection.cabins,
+            'السعات والحمل وتوزيع المشتركين',
+          ),
+        ],
+      ),
+    ),
+    _heading('الإدارة والطباعة'),
+    Card(
+      child: Column(
+        children: [
+          _sectionLink(
+            _SettingsSection.collectors,
+            'إدارة الحسابات وتوزيع الكابينات',
+          ),
+          _sectionLink(
+            _SettingsSection.printing,
+            'قالب الوصل وفحص طابعة SUNMI',
+          ),
+          if (widget.onConfigureBiometrics != null)
+            _sectionLink(_SettingsSection.security, 'قفل التجربة بهوية الجهاز'),
+        ],
+      ),
+    ),
+    _heading('النسخ والبيانات'),
+    Card(
+      child: _sectionLink(
+        _SettingsSection.backup,
+        'تصدير نسخة محلية أو استعادتها',
+      ),
+    ),
+  ];
+
+  Widget _reports() {
+    final report = ledger.report;
+    final months = ledger.invoiceMonths;
+    return Column(
       children: [
-        if (startInCashbox) cashbox,
-        _heading('التقارير'),
         Card(
           child: ExpansionTile(
             leading: _icon(Icons.analytics_outlined, MoldatkTheme.blue),
@@ -416,175 +508,218 @@ class OfflineDemoSettings extends StatelessWidget {
             children: [
               const ListTile(
                 subtitle: Text(
-                  'حسب شهر إصدار الفاتورة، وليس تاريخ القبض النقدي.',
+                  'تُحسب المجاميع السنوية حسب شهر إصدار الفاتورة.',
                 ),
               ),
-              for (final y in years.reversed) ...[
+              for (final year in ledger.invoiceYears.reversed) ...[
                 ListTile(
-                  title: Text('سنة ${y.period}'),
-                  subtitle: Text('عدد الفواتير: ${y.count}'),
+                  title: Text('سنة ${year.period}'),
+                  subtitle: Text('عدد الفواتير: ${year.count}'),
                 ),
-                _moneyRow('إجمالي الاستحقاق', y.charges),
-                _moneyRow('المخصص للتسديد', y.paid),
-                _moneyRow('الدين المتبقي', y.outstanding),
-                for (final m in months.reversed)
-                  if (m.period.startsWith(y.period))
+                _moneyRow('إجمالي الاستحقاق', year.charges),
+                _moneyRow('المخصص للتسديد', year.paid),
+                _moneyRow('الدين المتبقي', year.outstanding),
+                for (final month in months.reversed)
+                  if (month.period.startsWith(year.period))
                     ExpansionTile(
-                      title: Text(m.period),
-                      subtitle: Text(LegacyOwnerDashboard.money(m.outstanding)),
+                      title: Text(month.period),
+                      subtitle: Text(
+                        LegacyOwnerDashboard.money(month.outstanding),
+                      ),
                       children: [
-                        _moneyRow('استحقاق الفواتير', m.charges),
-                        _moneyRow('المخصص للتسديد', m.paid),
-                        _moneyRow('المتبقي', m.outstanding),
+                        _moneyRow('استحقاق الفواتير', month.charges),
+                        _moneyRow('المخصص للتسديد', month.paid),
+                        _moneyRow('المتبقي', month.outstanding),
                       ],
                     ),
               ],
             ],
           ),
         ),
-        if (!startInCashbox) cashbox,
-        _heading('فروع وإعدادات المنظومة'),
-        OfflineDemoCollectors(
-          ledger: ledger,
-          onChanged: onChanged,
-          onOpen: onOpenCollector,
+      ],
+    );
+  }
+
+  List<Widget> _tariffs(BuildContext context) => [
+    Card(
+      child: ListTile(
+        leading: _icon(Icons.calendar_month_outlined, MoldatkTheme.blue),
+        title: const Text('معاينة الشهر الجديد'),
+        subtitle: const Text('معاينة الفواتير قبل اعتماد الشهر'),
+        trailing: const Icon(Icons.chevron_left),
+        onTap: () => _previewNextMonth(context),
+      ),
+    ),
+    _heading('أنواع الاشتراكات'),
+    Card(
+      child: Column(
+        children: [
+          for (final tier in ledger.tierLabels.entries)
+            ListTile(
+              title: Text(tier.value),
+              subtitle: Text(
+                ledger.newInvoiceRates[tier.key] == null
+                    ? 'السعر غير محدد'
+                    : '${LegacyOwnerDashboard.money(ledger.newInvoiceRates[tier.key])} للأمبير'
+                          '${ledger.fixedFeeFor(tier.key) == 0 ? "" : " · رسم ثابت ${LegacyOwnerDashboard.money(ledger.fixedFeeFor(tier.key))}"}',
+              ),
+              trailing: const Icon(Icons.edit_outlined),
+              onTap: () => _editTier(context, tier.key),
+            ),
+          const ListTile(
+            title: Text('مجاني'),
+            subtitle: Text('من خلال الإعفاء التجريبي للمشترك'),
+          ),
+        ],
+      ),
+    ),
+    FilledButton.icon(
+      onPressed: () => _editTier(context, null),
+      icon: const Icon(Icons.add),
+      label: const Text('إضافة نوع اشتراك'),
+    ),
+    const Padding(
+      padding: EdgeInsets.all(8),
+      child: Text('التسعيرة الجديدة تُطبّق على الفواتير الجديدة.'),
+    ),
+  ];
+
+  Widget _cashbox(BuildContext context) => Card(
+    child: Column(
+      children: [
+        _moneyRow('رصيد القاصة', ledger.cashBalance),
+        _moneyRow('إجمالي السحوبات', ledger.withdrawn),
+        for (var i = 0; i < ledger.withdrawals.length; i++)
+          _moneyRow('تصفير ${i + 1}', ledger.withdrawals[i]),
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: OutlinedButton(
+            onPressed: ledger.cashBalance > 0
+                ? () => _resetCashbox(context)
+                : null,
+            child: const Text('تصفير الصندوق'),
+          ),
         ),
-        if (onConfigureBiometrics != null)
+      ],
+    ),
+  );
+
+  List<Widget> _cabins(BuildContext context) => [
+    Card(
+      child: Column(
+        children: [
+          for (final cabin in ledger.cabins)
+            ListTile(
+              leading: _icon(
+                Icons.electrical_services_outlined,
+                MoldatkTheme.cyan,
+              ),
+              title: Text(cabin.name),
+              subtitle: Text(
+                'الحمل: ${ledger.cabinLoad(cabin.id)} / ${cabin.capacity} أمبير',
+              ),
+              trailing: const Icon(Icons.edit_outlined),
+              onTap: () => _editCabin(context, cabin),
+            ),
+        ],
+      ),
+    ),
+    FilledButton.icon(
+      onPressed: () => _editCabin(context, null),
+      icon: const Icon(Icons.add),
+      label: const Text('إضافة كابينة'),
+    ),
+  ];
+
+  List<Widget> _contents(BuildContext context, _SettingsSection section) =>
+      switch (section) {
+        _SettingsSection.reports => [_reports()],
+        _SettingsSection.tariffs => _tariffs(context),
+        _SettingsSection.cashbox => [_cashbox(context)],
+        _SettingsSection.activity => [OfflineDemoActivity(ledger: ledger)],
+        _SettingsSection.generator => [
+          OfflineDemoGeneratorForm(ledger: ledger, onSaved: onChanged),
+        ],
+        _SettingsSection.cabins => _cabins(context),
+        _SettingsSection.collectors => [
+          OfflineDemoCollectors(
+            ledger: ledger,
+            onChanged: onChanged,
+            onOpen: widget.onOpenCollector,
+          ),
+        ],
+        _SettingsSection.printing => [
+          _heading('قالب الوصل التجريبي'),
+          OfflineDemoReceiptTemplateForm(ledger: ledger),
+          _heading('فحص الطابعة'),
+          const SunmiDiagnosticPanel(),
+        ],
+        _SettingsSection.security => [
           Card(
             child: Column(
               children: [
                 SwitchListTile(
                   secondary: _icon(Icons.fingerprint, MoldatkTheme.blue),
                   title: const Text('فتح التجربة المحلية بالبصمة'),
-                  value: biometricEnabled,
-                  onChanged: onConfigureBiometrics,
+                  value: widget.biometricEnabled,
+                  onChanged: widget.onConfigureBiometrics,
                 ),
-                if (biometricEnabled)
+                if (widget.biometricEnabled)
                   OutlinedButton(
-                    onPressed: onLock,
+                    onPressed: widget.onLock,
                     child: const Text('قفل التجربة الآن'),
                   ),
               ],
             ),
           ),
-        Card(
-          child: ListTile(
-            leading: _icon(Icons.price_change_outlined, Colors.teal),
-            title: const Text('تسعيرة الفواتير الجديدة'),
-            subtitle: Text(
-              '${LegacyOwnerDashboard.money(ledger.newInvoiceRate)} للأمبير',
+        ],
+        _SettingsSection.backup => [
+          OfflineDemoBackupControls(
+            ledger: ledger,
+            onRestore: widget.onRestore,
+          ),
+        ],
+      };
+
+  void _returnToMenu() => setState(() => _section = null);
+
+  @override
+  Widget build(BuildContext context) {
+    final section = _section;
+    return PopScope(
+      canPop: section == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _section != null) _returnToMenu();
+      },
+      child: ListView(
+        key: ValueKey(section),
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 16),
+        children: [
+          if (section == null)
+            ..._menu()
+          else ...[
+            Padding(
+              padding: const EdgeInsetsDirectional.only(bottom: 12),
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: 'رجوع إلى الإعدادات',
+                    icon: const BackButtonIcon(),
+                    onPressed: _returnToMenu,
+                  ),
+                  Expanded(
+                    child: Text(
+                      section.label,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            trailing: const Icon(Icons.edit_outlined),
-            onTap: () async {
-              try {
-                await editDemoRate(context, ledger);
-                if (context.mounted) onChanged();
-              } on FormatException {
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('تعذر حفظ التسعيرة محلياً.')),
-                );
-              }
-            },
-          ),
-        ),
-        Card(
-          child: ListTile(
-            leading: _icon(Icons.calendar_month_outlined, MoldatkTheme.blue),
-            title: const Text('معاينة الشهر الجديد'),
-            subtitle: const Text('معاينة ثم اعتماد محلي تجريبي'),
-            onTap: () => _previewNextMonth(context),
-          ),
-        ),
-        Card(
-          child: ExpansionTile(
-            leading: _icon(Icons.category_outlined, Colors.deepPurple),
-            title: const Text('أنواع الاشتراكات'),
-            children: [
-              for (final tier in ledger.tierLabels.entries)
-                ListTile(
-                  title: Text(tier.value),
-                  subtitle: Text(
-                    ledger.newInvoiceRates[tier.key] == null
-                        ? 'السعر غير محدد'
-                        : '${LegacyOwnerDashboard.money(ledger.newInvoiceRates[tier.key])} للأمبير'
-                              '${ledger.fixedFeeFor(tier.key) == 0 ? "" : " · رسم ثابت ${LegacyOwnerDashboard.money(ledger.fixedFeeFor(tier.key))}"}',
-                  ),
-                  trailing: IconButton(
-                    tooltip: 'تعديل نوع الاشتراك',
-                    onPressed: () => _editTier(context, tier.key),
-                    icon: const Icon(Icons.edit_outlined),
-                  ),
-                ),
-              OutlinedButton.icon(
-                onPressed: () => _editTier(context, null),
-                icon: const Icon(Icons.add),
-                label: const Text('إضافة نوع اشتراك'),
-              ),
-              const ListTile(
-                title: Text('مجاني'),
-                subtitle: Text('من خلال الإعفاء التجريبي للمشترك'),
-              ),
-              const Text('التسعيرات الجديدة لا تعدل الفواتير السابقة.'),
-            ],
-          ),
-        ),
-        Card(
-          child: ExpansionTile(
-            leading: _icon(
-              Icons.electrical_services_outlined,
-              MoldatkTheme.cyan,
-            ),
-            title: const Text('إدارة الكابينات'),
-            subtitle: Text('${ledger.cabins.length} كابينة'),
-            children: [
-              for (final c in ledger.cabins)
-                ListTile(
-                  title: Text(c.name),
-                  subtitle: Text(
-                    'الحمل: ${ledger.cabinLoad(c.id)} / ${c.capacity} أمبير',
-                  ),
-                  trailing: IconButton(
-                    tooltip: 'تعديل الكابينة',
-                    onPressed: () => _editCabin(context, c),
-                    icon: const Icon(Icons.edit_outlined),
-                  ),
-                ),
-              OutlinedButton.icon(
-                onPressed: () => _editCabin(context, null),
-                icon: const Icon(Icons.add),
-                label: const Text('إضافة كابينة'),
-              ),
-            ],
-          ),
-        ),
-        Card(
-          child: ExpansionTile(
-            leading: _icon(Icons.storage_outlined, MoldatkTheme.cyan),
-            title: const Text('التخزين والمزامنة'),
-            subtitle: const Text('محلي فقط — المزامنة معطلة'),
-            children: [
-              ListTile(
-                title: const Text('العمليات المحلية المحفوظة'),
-                trailing: Text('${ledger.savedOperations}'),
-              ),
-              const ListTile(
-                title: Text('المزامنة مع السيرفر'),
-                subtitle: Text('لا تُرسل البيانات الوهمية إلى أي سيرفر.'),
-                trailing: Icon(Icons.cloud_off_outlined),
-              ),
-            ],
-          ),
-        ),
-        Card(
-          child: ExpansionTile(
-            leading: _icon(Icons.print_outlined, MoldatkTheme.blue),
-            title: const Text('الطباعة والإيصالات'),
-            children: const [SunmiDiagnosticPanel()],
-          ),
-        ),
-        const Text('البيانات التجريبية محفوظة على هذا الجهاز فقط.'),
-      ],
+            ..._contents(context, section),
+          ],
+        ],
+      ),
     );
   }
 }

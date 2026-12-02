@@ -84,6 +84,8 @@ void main() {
 
     await tester.tap(find.text('الإعدادات').hitTestable());
     await tester.pumpAndSettle();
+    await tester.tap(find.text('التقارير').hitTestable());
+    await tester.pumpAndSettle();
     expect(find.text('التقارير الشهرية').hitTestable(), findsOneWidget);
     final annual = find.text('التقارير السنوية').hitTestable();
     await tester.scrollUntilVisible(

@@ -4,6 +4,7 @@ import '../../auth/domain/operator_account.dart';
 import '../../payments/domain/payment_plan.dart';
 import '../../reports/domain/monthly_report.dart';
 import '../../settings/domain/month_activation_command.dart';
+import 'offline_demo_preferences.dart';
 
 enum DemoPaymentFilter { all, paid, partial, unpaid, outstanding, free }
 
@@ -46,6 +47,94 @@ class OfflineDemoLedger {
   int get savedOperations => _events.length;
 
   String get journal => jsonEncode({'version': 1, 'events': _events});
+
+  Iterable<(int, String)> get activity sync* {
+    for (var i = _events.length - 1; i >= 0; i--) {
+      yield (i + 1, _events[i]['op'] as String);
+    }
+  }
+
+  OfflineDemoLedger restoreBackup(String source) {
+    final next = OfflineDemoLedger.restore(OfflineDemoBackup.decode(source));
+    final journal = next.journal;
+    try {
+      _persist?.call(journal);
+    } on Exception {
+      throw const FormatException('Demo backup could not be saved');
+    }
+    next._persist = _persist;
+    _persist = (_) => throw const FormatException('Demo ledger was replaced');
+    return next;
+  }
+
+  var _generator = const DemoGeneratorDetails();
+  var _receiptTemplate = const DemoReceiptTemplate();
+
+  DemoGeneratorDetails get generator => _generator;
+  DemoReceiptTemplate get receiptTemplate => _receiptTemplate;
+
+  void saveGenerator(DemoGeneratorDetails details) {
+    final name = details.name.trim();
+    final engine = details.engine.trim();
+    final manager = details.manager.trim();
+    final phone = details.phone.trim();
+    if ([name, engine, manager].any((value) => value.length > 100) ||
+        phone.length > 25 ||
+        [
+          details.kva,
+          details.amperes,
+          details.tankLiters,
+        ].any((value) => value < 0 || value > 1000000) ||
+        !details.litersPerHour.isFinite ||
+        details.litersPerHour < 0 ||
+        details.litersPerHour > 1000000) {
+      throw const FormatException('Invalid generator settings');
+    }
+    _record({
+      'op': 'generator',
+      'name': name,
+      'engine': engine,
+      'kva': details.kva,
+      'amperes': details.amperes,
+      'tankLiters': details.tankLiters,
+      'litersPerHour': details.litersPerHour,
+      'manager': manager,
+      'phone': phone,
+    });
+    _generator = DemoGeneratorDetails(
+      name: name,
+      engine: engine,
+      kva: details.kva,
+      amperes: details.amperes,
+      tankLiters: details.tankLiters,
+      litersPerHour: details.litersPerHour,
+      manager: manager,
+      phone: phone,
+    );
+  }
+
+  void saveReceiptTemplate(DemoReceiptTemplate template) {
+    final heading = template.heading.trim();
+    final footer = template.footer.trim();
+    if (heading.length > 80 || footer.length > 160) {
+      throw const FormatException('Invalid receipt template');
+    }
+    _record({
+      'op': 'receiptTemplate',
+      'heading': heading,
+      'footer': footer,
+      'showCollector': template.showCollector,
+      'showCabin': template.showCabin,
+      'showTariff': template.showTariff,
+    });
+    _receiptTemplate = DemoReceiptTemplate(
+      heading: heading,
+      footer: footer,
+      showCollector: template.showCollector,
+      showCabin: template.showCabin,
+      showTariff: template.showTariff,
+    );
+  }
 
   void _record(Map<String, Object?> event) {
     if (_events.length >= maxEvents) {
@@ -96,9 +185,40 @@ class OfflineDemoLedger {
         return value;
       }
 
+      bool flag(String key) {
+        final value = event[key];
+        if (value is! bool) throw const FormatException('Invalid demo flag');
+        return value;
+      }
+
       final actor = event['collector'] == null ? null : number('collector');
 
       switch (event['op']) {
+        case 'generator':
+          final usage = event['litersPerHour'];
+          if (usage is! num) throw const FormatException('Invalid fuel usage');
+          ledger.saveGenerator(
+            DemoGeneratorDetails(
+              name: string('name'),
+              engine: string('engine'),
+              kva: number('kva'),
+              amperes: number('amperes'),
+              tankLiters: number('tankLiters'),
+              litersPerHour: usage.toDouble(),
+              manager: string('manager'),
+              phone: string('phone'),
+            ),
+          );
+        case 'receiptTemplate':
+          ledger.saveReceiptTemplate(
+            DemoReceiptTemplate(
+              heading: string('heading'),
+              footer: string('footer'),
+              showCollector: flag('showCollector'),
+              showCabin: flag('showCabin'),
+              showTariff: flag('showTariff'),
+            ),
+          );
         case 'rate':
           ledger.setNewInvoiceRate(number('value'));
         case 'tierRate':

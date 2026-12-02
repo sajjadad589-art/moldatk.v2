@@ -35,6 +35,43 @@ void expectInitialDashboard(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('settings folders open reports, pricing and filtered activity', (
+    tester,
+  ) async {
+    final ledger = OfflineDemoLedger()
+      ..collect(85, 15000)
+      ..setNewInvoiceRate(16000);
+    await tester.pumpWidget(demoApp(() async => ledger));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الإعدادات'));
+    await tester.pumpAndSettle();
+    expect(find.text('التقارير الشهرية'), findsNothing);
+    await tester.tap(find.text('التقارير'));
+    await tester.pumpAndSettle();
+    expect(find.text('التقارير الشهرية'), findsOneWidget);
+    expect(find.text('التقارير السنوية'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تسعيرة الأمبير والاشتراكات'));
+    await tester.pumpAndSettle();
+    expect(find.text('أنواع الاشتراكات'), findsOneWidget);
+    expect(find.text('إضافة نوع اشتراك'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('رجوع إلى الإعدادات'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('سجل الحركات والعمليات'));
+    await tester.pumpAndSettle();
+    expect(find.text('استلام تسديد'), findsOneWidget);
+    expect(find.text('تعديل تسعيرة'), findsOneWidget);
+    await tester.tap(find.text('كافة الحركات'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('التسديدات').last);
+    await tester.pumpAndSettle();
+    expect(find.text('استلام تسديد'), findsOneWidget);
+    expect(find.text('تعديل تسعيرة'), findsNothing);
+  });
+
   testWidgets('owner can collect, inspect receipt and reverse offline', (
     tester,
   ) async {

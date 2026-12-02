@@ -1,7 +1,49 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moldatk_flutter/features/bootstrap/domain/offline_demo_ledger.dart';
+import 'package:moldatk_flutter/features/bootstrap/domain/offline_demo_preferences.dart';
 
 void main() {
+  test('portable backup restores financial data and settings atomically', () {
+    final source = OfflineDemoLedger()
+      ..collect(85, 15000)
+      ..saveGenerator(
+        const DemoGeneratorDetails(name: 'مولدة السلام', litersPerHour: 21.5),
+      )
+      ..saveReceiptTemplate(
+        const DemoReceiptTemplate(heading: 'وصل محطة السلام', showCabin: false),
+      );
+    final backup = OfflineDemoBackup.encode(source.journal);
+    String? persisted;
+    var failWrite = true;
+    final current = OfflineDemoLedger(
+      persist: (journal) {
+        if (failWrite) throw const FormatException('Disk unavailable');
+        persisted = journal;
+      },
+    );
+    expect(() => current.restoreBackup(source.journal), throwsFormatException);
+    expect(() => current.restoreBackup(backup), throwsFormatException);
+    expect(current.savedOperations, 0);
+    expect(persisted, isNull);
+
+    failWrite = false;
+    final restored = current.restoreBackup(backup);
+    expect(restored.generator.name, 'مولدة السلام');
+    expect(restored.generator.litersPerHour, 21.5);
+    expect(restored.receiptTemplate.heading, 'وصل محطة السلام');
+    expect(restored.receiptTemplate.showCabin, isFalse);
+    expect(restored.cashBalance, source.cashBalance);
+    expect(restored.activity.toList(), [
+      (3, 'receiptTemplate'),
+      (2, 'generator'),
+      (1, 'collect'),
+    ]);
+    expect(persisted, restored.journal);
+    expect(() => current.setNewInvoiceRate(14000), throwsFormatException);
+    restored.setNewInvoiceRate(14000);
+    expect(OfflineDemoLedger.restore(persisted!).newInvoiceRate, 14000);
+  });
+
   test('demo collection updates the shared report and outstanding', () {
     final ledger = OfflineDemoLedger();
     expect(ledger.report.paid, 4200000);

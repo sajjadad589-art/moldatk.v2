@@ -75,6 +75,7 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
     if (ledger != null) {
       return _OfflineDemoOwnerScreen(
         ledger: ledger,
+        onRestore: (restored) => setState(() => _ledger = restored),
         biometricEnabled: widget.biometricEnabled,
         onConfigureBiometrics: widget.onConfigureBiometrics,
         onLock: widget.onLock,
@@ -104,6 +105,7 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
 class _OfflineDemoOwnerScreen extends StatefulWidget {
   const _OfflineDemoOwnerScreen({
     required this.ledger,
+    this.onRestore,
     this.collector,
     this.biometricEnabled = false,
     this.onConfigureBiometrics,
@@ -111,6 +113,7 @@ class _OfflineDemoOwnerScreen extends StatefulWidget {
   });
 
   final OfflineDemoLedger ledger;
+  final ValueChanged<OfflineDemoLedger>? onRestore;
   final DemoCollector? collector;
   final bool biometricEnabled;
   final ValueChanged<bool>? onConfigureBiometrics;
@@ -399,7 +402,10 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
     if (!_can(DemoCollectorPermission.receipts, cabin)) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => OfflineDemoReceipt(receipt: receipt),
+        builder: (_) => OfflineDemoReceipt(
+          receipt: receipt,
+          template: _ledger.receiptTemplate,
+        ),
       ),
     );
   }
@@ -1187,6 +1193,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
   @override
   Widget build(BuildContext context) {
     final report = _isOwner ? _ledger.report : null;
+    final generatorName = _ledger.generator.name;
     return Scaffold(
       key: const ValueKey('offline-owner-ready'),
       appBar: AppBar(
@@ -1206,7 +1213,9 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                   ),
                   Text(
                     widget.collector == null
-                        ? 'مولدة تجريبية'
+                        ? (generatorName.isEmpty
+                              ? 'مولدة تجريبية'
+                              : generatorName)
                         : 'الجابي التجريبي · ${widget.collector!.name}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -1259,6 +1268,10 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                     ledger: _ledger,
                     startInCashbox: _settingsCashbox,
                     onOpenCollector: _openCollector,
+                    onRestore: (ledger) {
+                      _cabinFilter = null;
+                      widget.onRestore!(ledger);
+                    },
                     biometricEnabled: widget.biometricEnabled,
                     onConfigureBiometrics: widget.onConfigureBiometrics,
                     onLock: widget.onLock,

@@ -127,14 +127,17 @@ class OfflineDemoCollectors extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: ExpansionTile(
-      leading: const Icon(Icons.badge_outlined),
-      title: const Text('حسابات الجباة وصلاحياتهم'),
-      subtitle: const Text('حسابات تجريبية محفوظة على الجهاز'),
-      children: [
-        for (final collector in ledger.collectors)
-          ListTile(
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (ledger.collectors.isEmpty)
+        const ListTile(
+          leading: Icon(Icons.badge_outlined),
+          title: Text('ماكو جباة مضافين لحد الآن.'),
+        ),
+      for (final collector in ledger.collectors)
+        Card(
+          child: ListTile(
             title: Text(collector.name),
             subtitle: Text(
               collector.active
@@ -150,12 +153,12 @@ class OfflineDemoCollectors extends StatelessWidget {
               onPressed: () => _edit(context, collector),
             ),
           ),
-        OutlinedButton.icon(
-          icon: const Icon(Icons.person_add_alt),
-          onPressed: () => _edit(context, null),
-          label: const Text('إضافة جابي'),
         ),
-      ],
-    ),
+      FilledButton.icon(
+        icon: const Icon(Icons.person_add_alt),
+        onPressed: () => _edit(context, null),
+        label: const Text('إضافة جابي'),
+      ),
+    ],
   );
 }

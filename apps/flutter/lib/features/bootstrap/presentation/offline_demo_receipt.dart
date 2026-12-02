@@ -5,24 +5,35 @@ import '../../../app/moldatk_theme.dart';
 import '../../auth/presentation/legacy_login_screen.dart' show MoldatkMark;
 import '../../auth/presentation/legacy_owner_dashboard.dart';
 import '../domain/offline_demo_ledger.dart';
+import '../domain/offline_demo_preferences.dart';
 
 /// Synthetic receipt only. Never submitted to the financial printer endpoint.
 class OfflineDemoReceipt extends StatelessWidget {
-  const OfflineDemoReceipt({required this.receipt, super.key});
+  const OfflineDemoReceipt({
+    required this.receipt,
+    this.template = const DemoReceiptTemplate(),
+    super.key,
+  });
 
   final DemoReceipt receipt;
+  final DemoReceiptTemplate template;
+
+  String get _heading => template.heading.isEmpty ? 'مولدتك' : template.heading;
 
   List<(String, String)> get _rows => [
     ('رقم الإيصال', 'DEMO-${receipt.id}'),
     ('اسم المشترك وقت التسديد', receipt.subscriberName),
     ('رقم المشترك', '${receipt.subscriberId}'),
-    if (receipt.collectorName != null) ('الجابي', receipt.collectorName!),
-    ('الكابينة وقت التسديد', receipt.cabinName),
+    if (template.showCollector && receipt.collectorName != null)
+      ('الجابي', receipt.collectorName!),
+    if (template.showCabin) ('الكابينة وقت التسديد', receipt.cabinName),
     ('شهر الإصدار', receipt.issuedMonth),
     ('الأمبيرات', '${receipt.amperes}'),
-    ('سعر الأمبير', LegacyOwnerDashboard.money(receipt.invoiceRate)),
-    if (receipt.fixedFee != 0)
-      ('الرسم الثابت', LegacyOwnerDashboard.money(receipt.fixedFee)),
+    if (template.showTariff) ...[
+      ('سعر الأمبير', LegacyOwnerDashboard.money(receipt.invoiceRate)),
+      if (receipt.fixedFee != 0)
+        ('الرسم الثابت', LegacyOwnerDashboard.money(receipt.fixedFee)),
+    ],
     ('قيمة الفاتورة', LegacyOwnerDashboard.money(receipt.charge)),
     ('الدين قبل التسديد', LegacyOwnerDashboard.money(receipt.debtBefore)),
     ('المبلغ المدفوع', LegacyOwnerDashboard.money(receipt.amount)),
@@ -50,20 +61,20 @@ class OfflineDemoReceipt extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Row(
+                  Row(
                     children: [
-                      MoldatkMark(size: 34),
-                      SizedBox(width: 10),
+                      const MoldatkMark(size: 34),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'مولدتك',
-                          style: TextStyle(
+                          _heading,
+                          style: const TextStyle(
                             fontSize: 20,
                             fontWeight: FontWeight.w900,
                           ),
                         ),
                       ),
-                      Icon(
+                      const Icon(
                         Icons.receipt_long_outlined,
                         color: MoldatkTheme.blue,
                       ),
@@ -111,6 +122,11 @@ class OfflineDemoReceipt extends StatelessWidget {
                         ],
                       ),
                     ),
+                  if (template.footer.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Text(template.footer, textAlign: TextAlign.center),
+                    ),
                 ],
               ),
             ),
@@ -121,7 +137,9 @@ class OfflineDemoReceipt extends StatelessWidget {
                 ClipboardData(
                   text: [
                     warning,
+                    _heading,
                     for (final (label, value) in _rows) '$label: $value',
+                    if (template.footer.isNotEmpty) template.footer,
                   ].join('\n'),
                 ),
               );
