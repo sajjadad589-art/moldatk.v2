@@ -81,8 +81,9 @@ class _OfflineDemoScreenState extends State<OfflineDemoScreen> {
   Widget build(BuildContext context) {
     final ledger = _ledger;
     if (ledger != null) {
-      if (widget.showAccountChooser && !_entered)
+      if (widget.showAccountChooser && !_entered) {
         return _accountChooser(ledger);
+      }
       return _OfflineDemoOwnerScreen(
         ledger: ledger,
         collector: _collector,
@@ -469,11 +470,12 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
                       ),
                   ],
                   onChanged: (value) {
-                    if (value != null)
+                    if (value != null) {
                       update(() {
                         method = value;
                         amount = '';
                       });
+                    }
                   },
                 ),
                 const SizedBox(height: 10),

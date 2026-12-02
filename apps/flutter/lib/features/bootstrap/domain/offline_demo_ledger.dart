@@ -504,8 +504,9 @@ class OfflineDemoLedger {
     }
     final prices = useSavedRates ? _defaultTariffs() : _monthlyTariffs[target];
     final changes = _activeTariffChanges(target, prices);
-    if (!useSavedRates && changes.isEmpty && isMonthlyTariffApplied(target))
+    if (!useSavedRates && changes.isEmpty && isMonthlyTariffApplied(target)) {
       return;
+    }
     _record({
       'op': 'applyActiveTariff',
       'month': target,
@@ -1269,8 +1270,9 @@ class OfflineDemoLedger {
       for (var i = 0; i < invoices.length; i++) {
         final invoice = invoices[i];
         if (invoice.remaining == 0 ||
-            (type == DemoPaymentMethod.free && invoice.month != _activeMonth))
+            (type == DemoPaymentMethod.free && invoice.month != _activeMonth)) {
           continue;
+        }
         invoices[i] = PayableInvoice(
           id: invoice.id,
           month: invoice.month,
