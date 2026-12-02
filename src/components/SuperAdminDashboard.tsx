@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import type * as XLSXTypes from 'xlsx';
 import {
   Bell, Building2, CalendarClock, CircleDollarSign, LogOut, Megaphone,
@@ -289,10 +290,9 @@ export const SuperAdminDashboard: React.FC<Props> = ({ onLogout }) => {
   });
 
   // WORKMODE_SUPER_ADMIN_AD_FIELDS
-  const [notificationMediaFile, setNotificationMediaFile] = useState<File | null>(null);
+  const [sendingNotification, setSendingNotification] = useState(false);
   const [notificationForm, setNotificationForm] = useState({
     title: '', body: '', category: 'maintenance', target_type: 'all_generators', generator_id: '',
-    media_url: '', media_type: 'image', action_url: '', priority: '0', starts_at: '', ends_at: ''
   });
 
   const load = async () => {
@@ -919,52 +919,47 @@ export const SuperAdminDashboard: React.FC<Props> = ({ onLogout }) => {
 
   const sendNotification = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!notificationForm.title.trim() || !notificationForm.body.trim()) return setMessage('اكتب عنوان ونص الإعلان');
+    if (sendingNotification) return;
+    if (!notificationForm.title.trim() || !notificationForm.body.trim()) return setMessage('اكتب عنوان ونص الإشعار');
     if (notificationForm.target_type === 'single_generator' && !notificationForm.generator_id) return setMessage('اختر المولدة المستهدفة');
 
+    setSendingNotification(true);
+    setMessage(null);
     try {
-      let mediaUrl = notificationForm.media_url.trim() || null;
-      let mediaType = (notificationForm.media_type || null) as 'image' | 'video' | null;
-
-      if (notificationMediaFile) {
-        const isVideo = notificationMediaFile.type.startsWith('video/');
-        const ext = notificationMediaFile.name.split('.').pop()?.toLowerCase() || (isVideo ? 'mp4' : 'jpg');
-        const safeName = notificationMediaFile.name.replace(/[^a-zA-Z0-9._-]/g, '-').slice(-80);
-        const storagePath = `ads/${Date.now()}-${Math.random().toString(16).slice(2)}-${safeName || 'ad.' + ext}`;
-        const { error: uploadError } = await supabase.storage
-          .from('app-ad-media')
-          .upload(storagePath, notificationMediaFile, { contentType: notificationMediaFile.type || undefined, upsert: false });
-        if (uploadError) throw uploadError;
-        const { data: publicFile } = supabase.storage.from('app-ad-media').getPublicUrl(storagePath);
-        mediaUrl = publicFile.publicUrl;
-        mediaType = isVideo ? 'video' : 'image';
+      const { data: publication, error } = await supabase.functions.invoke('publish-notification', {
+        body: {
+          title: notificationForm.title.trim(),
+          body: notificationForm.body.trim(),
+          category: notificationForm.category || 'offer',
+          target_type: notificationForm.target_type,
+          generator_id: notificationForm.target_type === 'single_generator' ? notificationForm.generator_id : null,
+        },
+      });
+      if (error instanceof FunctionsHttpError) {
+        const details = await error.context.json().catch(() => null);
+        throw new Error(details?.error || error.message);
+      }
+      if (error) throw error;
+      if (publication?.ok !== true || !publication.notification_id) {
+        throw new Error(publication?.error || 'خدمة الإشعارات لم تؤكد حفظ الإشعار');
       }
 
-      const startsAt = notificationForm.starts_at ? new Date(notificationForm.starts_at).toISOString() : new Date().toISOString();
-      const endsAt = notificationForm.ends_at ? new Date(notificationForm.ends_at).toISOString() : null;
-      const { error } = await supabase.from('app_notifications').insert({
-        title: notificationForm.title.trim(),
-        body: notificationForm.body.trim(),
-        category: notificationForm.category || 'offer',
-        target_type: notificationForm.target_type,
-        generator_id: notificationForm.target_type === 'single_generator' ? notificationForm.generator_id : null,
-        is_active: true,
-        starts_at: startsAt,
-        ends_at: endsAt,
-        expires_at: endsAt,
-        media_url: mediaUrl,
-        media_type: mediaUrl ? mediaType : null,
-        action_url: notificationForm.action_url.trim() || null,
-        priority: Number(notificationForm.priority || 0),
-      } as any);
-      if (error) throw error;
-
-      setNotificationMediaFile(null);
-      setNotificationForm({ title: '', body: '', category: 'offer', target_type: 'all_generators', generator_id: '', media_url: '', media_type: '', action_url: '', priority: '0', starts_at: localDateTimeValue(), ends_at: '' });
-      setMessage('تم ربط الإعلان وحفظه في Supabase وسيظهر داخل إعدادات التطبيق حسب الاستهداف');
+      setNotificationForm({ title: '', body: '', category: 'offer', target_type: 'all_generators', generator_id: '' });
+      const android = publication.android;
+      const web = publication.web;
+      const androidResult = android?.configured
+        ? `أندرويد ${android.sent} من ${android.total}`
+        : 'خدمة إرسال أندرويد غير مهيأة';
+      const webResult = web?.configured
+        ? `المتصفح ${web.sent} من ${web.total}`
+        : 'خدمة إرسال المتصفح غير مهيأة';
+      const needsAttention = publication.delivery_errors?.length || android?.failed || web?.failed;
+      setMessage(`تم حفظ الإشعار. طلبات الإرسال المقبولة – ${androidResult}، ${webResult}.${needsAttention ? ' حدثت أخطاء أثناء الإرسال.' : ''}`);
       await load();
-    } catch (err: any) {
-      setMessage(`تعذر حفظ الإعلان في Supabase: ${err?.message || 'خطأ غير معروف'}`);
+    } catch (err: unknown) {
+      setMessage(`تعذر إكمال طلب الإشعار. ${err instanceof Error ? err.message : 'خطأ غير معروف'}`);
+    } finally {
+      setSendingNotification(false);
     }
   };
 
@@ -1216,7 +1211,7 @@ export const SuperAdminDashboard: React.FC<Props> = ({ onLogout }) => {
             <SeasonalCampaignsPanel />
             <form onSubmit={sendNotification} className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5 h-fit text-slate-900">
               <h2 className="text-lg font-black flex items-center gap-2 text-slate-900"><Megaphone className="w-5 h-5" />اشعارات التطبيق</h2>
-              <p className="text-xs text-slate-500 mt-1 mb-5">أرسل إشعار منبثق لأصحاب المولدات</p>
+              <p className="text-xs text-slate-500 mt-1 mb-5">أرسل إشعاراً إلى قائمة إشعارات الهواتف والمتصفحات المسجّلة</p>
               <label className="text-xs font-black text-slate-700">نوع الإشعار</label>
               <select value={notificationForm.category} onChange={e => setNotificationForm(f => ({...f, category:e.target.value}))} className="w-full border border-slate-300 rounded-xl px-3 py-3 mt-1 mb-3 bg-white text-slate-900"><option value="maintenance">صيانة</option><option value="offer">عرض</option><option value="update">تحديث</option><option value="general">عام</option></select>
               <label className="text-xs font-black text-slate-700">المستلمين</label>
@@ -1224,7 +1219,7 @@ export const SuperAdminDashboard: React.FC<Props> = ({ onLogout }) => {
               {notificationForm.target_type === 'single_generator' && <select value={notificationForm.generator_id} onChange={e => setNotificationForm(f => ({...f, generator_id:e.target.value}))} className="w-full border border-slate-300 rounded-xl px-3 py-3 mb-3 bg-white text-slate-900"><option value="">اختر المولدة</option>{generators.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select>}
               <input placeholder="عنوان الإشعار" value={notificationForm.title} onChange={e => setNotificationForm(f => ({...f, title:e.target.value}))} className="w-full border border-slate-300 rounded-xl px-3 py-3 mb-3 bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500" />
               <textarea rows={5} placeholder="نص الإشعار" value={notificationForm.body} onChange={e => setNotificationForm(f => ({...f, body:e.target.value}))} className="w-full border border-slate-300 rounded-xl px-3 py-3 mb-3 bg-white text-slate-900 placeholder:text-slate-400 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500" />
-              <button className="w-full bg-[#0B1F3B] hover:bg-[#142A45] text-white rounded-xl py-3 font-black flex items-center justify-center gap-2"><Bell className="w-4 h-4" />إرسال اشعار منبثق</button>
+              <button disabled={sendingNotification} className="w-full bg-[#0B1F3B] hover:bg-[#142A45] text-white rounded-xl py-3 font-black flex items-center justify-center gap-2 disabled:opacity-50"><Bell className="w-4 h-4" />{sendingNotification ? 'جاري الإرسال…' : 'إرسال إشعار'}</button>
             </form>
 
             <section className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden text-slate-900">

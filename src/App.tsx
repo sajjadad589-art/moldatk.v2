@@ -62,6 +62,9 @@ import type { SecureResetResult } from './components/SecureSystemReset';
 import { normalizeInvoiceTemplate } from './lib/invoiceTemplate';
 
 const BackNavigation = registerPlugin<{ exitApp(): Promise<void> }>('BackNavigation');
+const NotificationTray = registerPlugin<{
+  show(options: { id: string; title: string; body: string }): Promise<void>;
+}>('NotificationTray');
 
 const ENABLE_NATIVE_PUSH = import.meta.env.VITE_ENABLE_NATIVE_PUSH === 'true';
 
@@ -615,8 +618,17 @@ export default function App({ forceSuperAdmin = false }: AppProps) {
         }));
 
         listenerHandles.push(await PushNotifications.addListener('pushNotificationReceived', (notification) => {
+          if (disposed) return;
           const title = notification.title || 'إشعار جديد من مولدتك';
-          showToast(title);
+          if (Capacitor.getPlatform() === 'android') {
+            void NotificationTray.show({
+              id: notification.id,
+              title,
+              body: notification.body || '',
+            }).catch(() => { if (!disposed) showToast(title); });
+          } else {
+            showToast(title);
+          }
         }));
 
         listenerHandles.push(await PushNotifications.addListener('pushNotificationActionPerformed', () => {

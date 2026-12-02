@@ -13,6 +13,7 @@ import '../domain/offline_demo_ledger.dart';
 import 'offline_connection_button.dart';
 import 'offline_demo_receipt.dart';
 import 'offline_demo_settings.dart';
+import 'preview_advertising.dart';
 
 /// Local interactive demo only; never receives a server gateway.
 class OfflineDemoScreen extends StatefulWidget {
@@ -1511,48 +1512,57 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
         onGenerator: _isOwner ? () => _select(LegacyOwnerTab.generator) : null,
       ),
       body: SafeArea(
-        child: switch (_tab) {
-          LegacyOwnerTab.home => SingleChildScrollView(
-            padding: const EdgeInsets.all(14),
-            child: LegacyOwnerDashboard(
-              report: report,
-              balance: _ledger.cashBalance,
-              discount: _ledger.totalDiscount,
-              onSubscribers: () => _select(LegacyOwnerTab.subscribers),
-              onPaidSubscribers: () => _openFiltered(DemoPaymentFilter.paid),
-              onOutstandingSubscribers: () =>
-                  _openFiltered(DemoPaymentFilter.outstanding),
-              onRefresh: () => setState(() {}),
-              onCashbox: () => _select(LegacyOwnerTab.settings, cashbox: true),
-              onAdd: _add,
-              onPricing: () => _select(LegacyOwnerTab.settings, pricing: true),
+        child: PreviewAdvertising(
+          showBanner:
+              _tab == LegacyOwnerTab.home ||
+              (!_isOwner &&
+                  _tab == LegacyOwnerTab.subscribers &&
+                  _selectedId == null),
+          child: switch (_tab) {
+            LegacyOwnerTab.home => SingleChildScrollView(
+              padding: const EdgeInsets.all(14),
+              child: LegacyOwnerDashboard(
+                report: report,
+                balance: _ledger.cashBalance,
+                discount: _ledger.totalDiscount,
+                onSubscribers: () => _select(LegacyOwnerTab.subscribers),
+                onPaidSubscribers: () => _openFiltered(DemoPaymentFilter.paid),
+                onOutstandingSubscribers: () =>
+                    _openFiltered(DemoPaymentFilter.outstanding),
+                onRefresh: () => setState(() {}),
+                onCashbox: () =>
+                    _select(LegacyOwnerTab.settings, cashbox: true),
+                onAdd: _add,
+                onPricing: () =>
+                    _select(LegacyOwnerTab.settings, pricing: true),
+              ),
             ),
-          ),
-          LegacyOwnerTab.subscribers => _subscribers(),
-          LegacyOwnerTab.settings =>
-            !_isOwner
-                ? _collectorReports(_collectorId!)
-                : OfflineDemoSettings(
-                    key: ValueKey((_settingsCashbox, _settingsPricing)),
-                    ledger: _ledger,
-                    startInCashbox: _settingsCashbox,
-                    startInPricing: _settingsPricing,
-                    onOpenCollector: _openCollector,
-                    onRestore: (ledger) {
-                      _cabinFilter = null;
-                      widget.onRestore!(ledger);
-                    },
-                    biometricEnabled: widget.biometricEnabled,
-                    onConfigureBiometrics: widget.onConfigureBiometrics,
-                    onLock: widget.onLock,
-                    onChanged: () => setState(() {}),
-                  ),
-          LegacyOwnerTab.generator => ListView(
-            padding: const EdgeInsets.all(14),
-            children: const [LegacyGeneratorMonitor()],
-          ),
-          LegacyOwnerTab.add => const SizedBox.shrink(),
-        },
+            LegacyOwnerTab.subscribers => _subscribers(),
+            LegacyOwnerTab.settings =>
+              !_isOwner
+                  ? _collectorReports(_collectorId!)
+                  : OfflineDemoSettings(
+                      key: ValueKey((_settingsCashbox, _settingsPricing)),
+                      ledger: _ledger,
+                      startInCashbox: _settingsCashbox,
+                      startInPricing: _settingsPricing,
+                      onOpenCollector: _openCollector,
+                      onRestore: (ledger) {
+                        _cabinFilter = null;
+                        widget.onRestore!(ledger);
+                      },
+                      biometricEnabled: widget.biometricEnabled,
+                      onConfigureBiometrics: widget.onConfigureBiometrics,
+                      onLock: widget.onLock,
+                      onChanged: () => setState(() {}),
+                    ),
+            LegacyOwnerTab.generator => ListView(
+              padding: const EdgeInsets.all(14),
+              children: const [LegacyGeneratorMonitor()],
+            ),
+            LegacyOwnerTab.add => const SizedBox.shrink(),
+          },
+        ),
       ),
     );
   }

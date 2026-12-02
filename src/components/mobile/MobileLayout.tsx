@@ -2,6 +2,7 @@ import { useCashboxBalance } from '../../lib/useCashboxBalance';
 import React from 'react';
 import { ChevronRight } from 'lucide-react';
 import { MobileHeader } from './MobileHeader';
+import { EntryAdvertisement } from './EntryAdvertisement';
 import { MobileDashboard } from './MobileDashboard';
 import { MobileSubscribers } from './MobileSubscribers';
 import { MobileMonthlyReports } from './MobileMonthlyReports';
@@ -123,6 +124,7 @@ export const MobileLayout: React.FC<MobileLayoutProps> = ({
         {subscriptionInfo && <SubscriptionWarningBanner info={subscriptionInfo} />}
       </div>
 
+      <EntryAdvertisement />
       <main className="flex-1 w-full max-w-lg mx-auto min-w-0">
         {activeTab === 'dashboard' && (
           <MobileDashboard

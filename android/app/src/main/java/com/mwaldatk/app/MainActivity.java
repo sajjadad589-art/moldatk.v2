@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SunmiPrinterPlugin.class);
         registerPlugin(AppUpdaterPlugin.class);
         registerPlugin(BackNavigationPlugin.class);
+        registerPlugin(NotificationTrayPlugin.class);
         super.onCreate(savedInstanceState);
     }
 
