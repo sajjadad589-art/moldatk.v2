@@ -13,12 +13,14 @@ class OfflineDemoMonthlyTariffs extends StatefulWidget {
   const OfflineDemoMonthlyTariffs({
     required this.ledger,
     required this.onPreview,
+    required this.onPreviewSavedRates,
     this.initialMonth,
     super.key,
   });
 
   final OfflineDemoLedger ledger;
   final ValueChanged<String> onPreview;
+  final VoidCallback onPreviewSavedRates;
   final String? initialMonth;
 
   @override
@@ -317,6 +319,11 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (difference == 0 && ledger.hasUnappliedSavedRates)
+          FilledButton(
+            onPressed: widget.onPreviewSavedRates,
+            child: const Text('تطبيق الأسعار المحفوظة على الشهر النشط'),
+          ),
         if (ledger.nextMonth.length == 7)
           FilledButton.icon(
             onPressed: _prepareNextMonth,

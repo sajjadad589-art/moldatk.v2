@@ -245,7 +245,10 @@ class OfflineDemoLedger {
         case 'prepareMonthlyTariff':
           ledger.prepareMonthlyTariff(string('month'));
         case 'applyActiveTariff':
-          ledger.applyActiveTariff(string('month'));
+          ledger.applyActiveTariff(
+            string('month'),
+            useSavedRates: event['useSavedRates'] == true,
+          );
         case 'subscriptionType':
           ledger.saveSubscriptionType(
             tier: event['tier'] == null ? null : string('tier'),
@@ -424,8 +427,24 @@ class OfflineDemoLedger {
     _monthlyTariffs[month] = Map.unmodifiable(updated);
   }
 
-  Map<int, DemoSubscriber> _activeTariffChanges(String target) {
-    final prices = _monthlyTariffs[target];
+  bool get hasUnappliedSavedRates {
+    final saved = _defaultTariffs();
+    final applied = _appliedTariffs;
+    if (applied != null) {
+      return saved.length != applied.length ||
+          saved.entries.any((entry) => applied[entry.key] != entry.value);
+    }
+    return _rows.any(
+      (subscriber) =>
+          saved[subscriber.tier] !=
+          (rate: subscriber.invoiceRate, fixedFee: subscriber.fixedFee),
+    );
+  }
+
+  Map<int, DemoSubscriber> _activeTariffChanges(
+    String target,
+    Map<String, DemoTariff>? prices,
+  ) {
     if (target != _activeMonth || prices == null) {
       throw const FormatException('No saved active tariff');
     }
@@ -457,8 +476,12 @@ class OfflineDemoLedger {
     return result;
   }
 
-  ({int count, int before, int after}) previewActiveTariff(String target) {
-    final changes = _activeTariffChanges(target);
+  ({int count, int before, int after}) previewActiveTariff(
+    String target, {
+    bool useSavedRates = false,
+  }) {
+    final prices = useSavedRates ? _defaultTariffs() : _monthlyTariffs[target];
+    final changes = _activeTariffChanges(target, prices);
     final before = report.charges;
     final difference = changes.entries.fold<int>(
       0,
@@ -471,17 +494,28 @@ class OfflineDemoLedger {
     );
   }
 
-  void applyActiveTariff(String target, {int? expectedOperations}) {
+  void applyActiveTariff(
+    String target, {
+    int? expectedOperations,
+    bool useSavedRates = false,
+  }) {
     if (expectedOperations != null && expectedOperations != savedOperations) {
       throw const FormatException('Active tariff preview is stale');
     }
-    final changes = _activeTariffChanges(target);
-    if (changes.isEmpty && isMonthlyTariffApplied(target)) return;
-    _record({'op': 'applyActiveTariff', 'month': target});
+    final prices = useSavedRates ? _defaultTariffs() : _monthlyTariffs[target];
+    final changes = _activeTariffChanges(target, prices);
+    if (!useSavedRates && changes.isEmpty && isMonthlyTariffApplied(target))
+      return;
+    _record({
+      'op': 'applyActiveTariff',
+      'month': target,
+      if (useSavedRates) 'useSavedRates': true,
+    });
     for (final change in changes.entries) {
       _rows[change.key] = change.value;
     }
-    _appliedTariffs = tariffsFor(target);
+    if (useSavedRates) _monthlyTariffs[target] = prices!;
+    _appliedTariffs = prices;
   }
 
   PayableInvoice _currentInvoice(DemoSubscriber s) => PayableInvoice(

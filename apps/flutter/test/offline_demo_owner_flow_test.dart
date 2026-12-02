@@ -41,6 +41,35 @@ void expectInitialDashboard(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('saved subscription prices can update an already active month', (
+    tester,
+  ) async {
+    final ledger = OfflineDemoLedger();
+    ledger.activateNextMonth(ledger.nextMonth);
+    ledger.saveSubscriptionType(
+      tier: 'normal',
+      name: 'نهاري',
+      rate: 9000,
+      fixedFee: 0,
+    );
+    expect(ledger.report.charges, 6000000);
+    await tester.pumpWidget(demoApp(() async => ledger));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تسعيرة الأمبير'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تطبيق الأسعار المحفوظة على الشهر النشط'));
+    await tester.pumpAndSettle();
+    expect(find.text(LegacyOwnerDashboard.money(5400000)), findsOneWidget);
+    await tester.tap(find.text('اعتماد التسعيرة وتحديث الإجمالي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الرئيسية'));
+    await tester.pumpAndSettle();
+    expect(find.text(LegacyOwnerDashboard.money(5400000)), findsOneWidget);
+    final restored = OfflineDemoLedger.restore(ledger.journal);
+    expect(restored.report.charges, 5400000);
+    expect(restored.tariffsFor('2026-11')['normal']!.rate, 10000);
+  });
+
   testWidgets(
     'connection badge shows the preview sync status on small screens',
     (tester) async {

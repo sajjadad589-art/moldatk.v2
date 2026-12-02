@@ -171,7 +171,9 @@ class LegacyOwnerDashboard extends StatelessWidget {
         const SizedBox(height: 10),
         _BalanceTile(
           label: 'المبلغ الكلي لهذا الشهر',
-          detail: 'بدون الديون السابقة',
+          detail: data == null
+              ? 'بدون الديون السابقة'
+              : '${data.month} · بدون الديون السابقة',
           value: money(data?.charges),
           icon: Icons.monetization_on_outlined,
           colors: MoldatkTheme.monthlyGradient,

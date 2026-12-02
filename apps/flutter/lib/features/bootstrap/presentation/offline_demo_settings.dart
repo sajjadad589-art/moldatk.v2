@@ -257,10 +257,18 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
     }
   }
 
-  Future<void> _previewMonth(BuildContext context, String target) async {
+  Future<void> _previewMonth(
+    BuildContext context,
+    String target, {
+    bool useSavedRates = false,
+  }) async {
     try {
       if (target == ledger.activeMonth) {
-        await _previewActiveTariff(context, target);
+        await _previewActiveTariff(
+          context,
+          target,
+          useSavedRates: useSavedRates,
+        );
         return;
       }
       final p = ledger.previewMonth(target);
@@ -311,8 +319,15 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
     }
   }
 
-  Future<void> _previewActiveTariff(BuildContext context, String target) async {
-    final preview = ledger.previewActiveTariff(target);
+  Future<void> _previewActiveTariff(
+    BuildContext context,
+    String target, {
+    required bool useSavedRates,
+  }) async {
+    final preview = ledger.previewActiveTariff(
+      target,
+      useSavedRates: useSavedRates,
+    );
     final expected = ledger.savedOperations;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -324,6 +339,8 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
           children: [
             _moneyRow('المبلغ الكلي قبل الاعتماد', preview.before),
             _moneyRow('المبلغ الكلي بعد الاعتماد', preview.after),
+            if (useSavedRates)
+              Text('تطبيق أسعار أنواع الاشتراكات المحفوظة على شهر $target.'),
             ListTile(
               title: const Text('الفواتير التي ستتحدّث'),
               trailing: Text('${preview.count}'),
@@ -346,7 +363,11 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
       ),
     );
     if (!context.mounted || confirmed != true) return;
-    ledger.applyActiveTariff(target, expectedOperations: expected);
+    ledger.applyActiveTariff(
+      target,
+      expectedOperations: expected,
+      useSavedRates: useSavedRates,
+    );
     onChanged();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('تم اعتماد التسعيرة وتحديث المبلغ الكلي.')),
@@ -554,6 +575,12 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
   }
 
   List<Widget> _tariffs(BuildContext context) => [
+    if (ledger.hasUnappliedSavedRates)
+      FilledButton(
+        onPressed: () =>
+            _previewMonth(context, ledger.activeMonth, useSavedRates: true),
+        child: const Text('تطبيق الأسعار المحفوظة على الشهر النشط'),
+      ),
     Card(
       child: _sectionLink(
         _SettingsSection.monthlyTariffs,
@@ -659,6 +686,8 @@ class _OfflineDemoSettingsState extends State<OfflineDemoSettings> {
             ledger: ledger,
             initialMonth: widget.startInPricing ? ledger.activeMonth : null,
             onPreview: (month) => _previewMonth(context, month),
+            onPreviewSavedRates: () =>
+                _previewMonth(context, ledger.activeMonth, useSavedRates: true),
           ),
         ],
         _SettingsSection.cashbox => [_cashbox(context)],
