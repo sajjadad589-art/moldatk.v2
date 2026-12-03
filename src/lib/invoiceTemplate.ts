@@ -6,6 +6,7 @@ export const DEFAULT_INVOICE_TEMPLATE: InvoiceTemplateSettings = {
   ownerPhone: '',
   locationAddress: '',
   footerNotes: '',
+  portalQrUrl: '',
   paperSize: 'thermal_58',
 
   showLogo: true,
@@ -61,6 +62,17 @@ export const DEFAULT_INVOICE_TEMPLATE: InvoiceTemplateSettings = {
   footerSystemText: 'نظام إدارة المولدات والجباية',
 };
 
+export function receiptPortalUrl(value: string | undefined): string {
+  const input = String(value ?? '').trim();
+  if (!input || input.length > 512 || /\s/.test(input)) return '';
+  try {
+    const url = new URL(input);
+    return url.protocol === 'https:' && !url.username && !url.password && url.href.length <= 512 ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
 export function normalizeInvoiceTemplate(value?: Partial<InvoiceTemplateSettings> | null): InvoiceTemplateSettings {
   const raw = value || {};
   const legacy: any = raw;
@@ -71,6 +83,7 @@ export function normalizeInvoiceTemplate(value?: Partial<InvoiceTemplateSettings
     paperSize: (paper || DEFAULT_INVOICE_TEMPLATE.paperSize) as InvoiceTemplateSettings['paperSize'],
     headerTitle: String(raw.headerTitle || legacy.generatorName || DEFAULT_INVOICE_TEMPLATE.headerTitle),
     footerNotes: String(raw.footerNotes ?? legacy.customNoteText ?? legacy.footerNote ?? ''),
+    portalQrUrl: receiptPortalUrl(raw.portalQrUrl),
     showGeneratorName: raw.showGeneratorName ?? legacy.showGeneratorName ?? true,
     showPhone: raw.showPhone ?? legacy.showPhoneOnReceipt ?? true,
     showLineName: raw.showLineName ?? legacy.showPhaseName ?? true,

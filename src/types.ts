@@ -225,6 +225,7 @@ export interface InvoiceTemplateSettings {
   ownerPhone: string;
   locationAddress: string;
   footerNotes: string;
+  portalQrUrl?: string;
   paperSize: 'thermal' | 'thermal_58' | 'thermal_80' | 'a5' | 'a4';
 
   // Receipt visibility. These switches are authoritative for preview, browser print and SUNMI print.

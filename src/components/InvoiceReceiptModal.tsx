@@ -3,7 +3,7 @@ import { X, Printer, Share2 } from 'lucide-react';
 import { Subscriber, GeneratorSpecs, SubscriptionTierPricing, SubscriberInvoice, InvoiceTemplateSettings } from '../types';
 import { formatCurrency, formatNumberArabic } from '../utils/formatters';
 import { isNativeAndroid, printSunmiReceipt } from '../utils/sunmiPrinter';
-import { ensureSubscriberPortalLink, recordSubscriberReceiptPayment } from '../lib/subscriberPortal';
+import { ensureSubscriberPortalLink, makeSubscriberPortalQr, recordSubscriberReceiptPayment } from '../lib/subscriberPortal';
 import { normalizeInvoiceTemplate } from '../lib/invoiceTemplate';
 
 interface InvoiceReceiptModalProps {
@@ -35,9 +35,16 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
   const lastAutoPrintedReceiptRef = useRef('');
   const lastRecordedReceiptRef = useRef('');
   const [printAnimationKey, setPrintAnimationKey] = useState(0);
-  const [portalUrl, setPortalUrl] = useState('');
-  const [portalQrDataUrl, setPortalQrDataUrl] = useState('');
+  const [qr, setQr] = useState<{ key: string; url: string; qrDataUrl: string }>();
   const template = normalizeInvoiceTemplate(invoiceTemplate);
+  const customQrUrl = template.portalQrUrl;
+  const subscriberId = subscriber?.id;
+  const qrKey = template.showQr && isOpen
+    ? customQrUrl || (generatorId && subscriberId ? JSON.stringify([generatorId, subscriberId]) : '')
+    : '';
+  const receiptQr = qrKey && qr?.key === qrKey ? qr : undefined;
+  const portalUrl = receiptQr?.url ?? '';
+  const portalQrDataUrl = receiptQr?.qrDataUrl ?? '';
 
   const currentTierType = invoice ? invoice.tier : subscriber?.tier;
   const currentTier = pricingTiers.find(p => p.type === currentTierType || p.id === currentTierType);
@@ -90,25 +97,23 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
 
   // MOLDATK_SUBSCRIBER_PORTAL_QR_V1
   useEffect(() => {
-    if (!isOpen || !subscriber?.id || !generatorId) {
-      setPortalUrl('');
-      setPortalQrDataUrl('');
-      return;
-    }
-
+    if (!qrKey) return;
     let cancelled = false;
-    void ensureSubscriberPortalLink(generatorId, subscriber.id)
+    const link = customQrUrl
+      ? makeSubscriberPortalQr(customQrUrl).then(qrDataUrl => ({ url: customQrUrl, qrDataUrl }))
+      : generatorId && subscriberId ? ensureSubscriberPortalLink(generatorId, subscriberId) : undefined;
+    if (!link) return;
+    void link
       .then(link => {
         if (cancelled) return;
-        setPortalUrl(link.url);
-        setPortalQrDataUrl(link.qrDataUrl);
+        setQr({ key: qrKey, url: link.url, qrDataUrl: link.qrDataUrl });
       })
       .catch(error => {
         if (!cancelled) console.warn('تعذر تجهيز رابط حساب المشترك للوصول:', error);
       });
 
     return () => { cancelled = true; };
-  }, [isOpen, generatorId, subscriber?.id]);
+  }, [qrKey, customQrUrl, generatorId, subscriberId]);
 
   // MOLDATK_PORTAL_RECEIPT_LEDGER_V1
   // Persist the finalized receipt itself, not only the subscriber/invoice summary.
@@ -194,13 +199,17 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
 
     let printPortalUrl = portalUrl;
     let printPortalQrDataUrl = portalQrDataUrl;
-    if (generatorId && subscriber?.id && (!printPortalUrl || !printPortalQrDataUrl)) {
+    if (qrKey && !printPortalQrDataUrl) {
       try {
-        const link = await ensureSubscriberPortalLink(generatorId, subscriber.id);
-        printPortalUrl = link.url;
-        printPortalQrDataUrl = link.qrDataUrl;
-        setPortalUrl(link.url);
-        setPortalQrDataUrl(link.qrDataUrl);
+        if (customQrUrl) {
+          printPortalUrl = customQrUrl;
+          printPortalQrDataUrl = await makeSubscriberPortalQr(customQrUrl);
+        } else if (generatorId && subscriberId) {
+          const link = await ensureSubscriberPortalLink(generatorId, subscriberId);
+          printPortalUrl = link.url;
+          printPortalQrDataUrl = link.qrDataUrl;
+        }
+        setQr({ key: qrKey, url: printPortalUrl, qrDataUrl: printPortalQrDataUrl });
       } catch (error) {
         console.warn('سيتم طباعة الوصل بدون QR لأن رابط المشترك غير متوفر حالياً:', error);
       }

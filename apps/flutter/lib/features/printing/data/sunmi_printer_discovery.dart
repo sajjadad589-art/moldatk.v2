@@ -23,10 +23,16 @@ class SunmiPrinterDiscovery {
   Future<SunmiDiagnosticResult> printSampleLumpReceipt() =>
       _printTest('printSampleLumpReceipt');
 
-  Future<SunmiDiagnosticResult> _printTest(String method) async {
+  Future<SunmiDiagnosticResult> printDemoReceipt(Map<String, Object?> fields) =>
+      _printTest('printDemoReceipt', fields);
+
+  Future<SunmiDiagnosticResult> _printTest(
+    String method, [
+    Map<String, Object?>? fields,
+  ]) async {
     try {
       final response = await channel
-          .invokeMethod<Object?>(method)
+          .invokeMethod<Object?>(method, fields)
           .timeout(timeout);
       return switch (response) {
         'unavailable' => SunmiDiagnosticResult.unavailable,

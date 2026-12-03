@@ -3,6 +3,41 @@ import 'package:moldatk_flutter/features/bootstrap/domain/offline_demo_ledger.da
 import 'package:moldatk_flutter/features/bootstrap/domain/offline_demo_preferences.dart';
 
 void main() {
+  test(
+    'receipt template keeps visibility, custom portal and original date',
+    () {
+      const template = DemoReceiptTemplate(
+        heading: 'مولدة السلام',
+        footer: 'يرجى الاحتفاظ بالوصل',
+        qrUrl: 'https://example.com/customers',
+        qrCaption: 'واجهة الزبون',
+        hidden: {DemoReceiptField.phone, DemoReceiptField.paid},
+      );
+      final issuedAt = DateTime.utc(2026, 12, 3, 12);
+      final ledger = OfflineDemoLedger()..saveReceiptTemplate(template);
+      ledger.activateNextMonth(ledger.nextMonth);
+      ledger.collect(85, 15000);
+      ledger.collect(85, 10000, issuedAt: issuedAt);
+      final restored = OfflineDemoLedger.restore(ledger.journal);
+      expect(restored.receipts.last.issuedAt, issuedAt);
+      expect(restored.receipts.last.previousDebtBefore, 35000);
+      expect(restored.receiptTemplate.heading, template.heading);
+      expect(restored.receiptTemplate.footer, template.footer);
+      expect(restored.receiptTemplate.qrUrl, template.qrUrl);
+      expect(restored.receiptTemplate.qrCaption, template.qrCaption);
+      expect(restored.receiptTemplate.shows(DemoReceiptField.phone), isFalse);
+      expect(restored.receiptTemplate.shows(DemoReceiptField.paid), isFalse);
+      expect(restored.receiptTemplate.shows(DemoReceiptField.qr), isTrue);
+      expect(
+        () => restored.saveReceiptTemplate(
+          const DemoReceiptTemplate(qrUrl: 'http://example.com/customers'),
+        ),
+        throwsFormatException,
+      );
+      expect(restored.savedOperations, 4);
+    },
+  );
+
   test('free waives only the current month and lump records only cash', () {
     final ledger = OfflineDemoLedger();
     final initialCash = ledger.cashBalance;

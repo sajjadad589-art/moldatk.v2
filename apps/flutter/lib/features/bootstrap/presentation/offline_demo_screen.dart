@@ -474,6 +474,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
         result.$2,
         collectorId: _collectorId,
         method: result.$1,
+        issuedAt: DateTime.now().toUtc(),
       );
       setState(() {});
       if (_can(DemoCollectorPermission.receipts, s.cabinId)) {
@@ -494,6 +495,7 @@ class _OfflineDemoOwnerScreenState extends State<_OfflineDemoOwnerScreen> {
         builder: (_) => OfflineDemoReceipt(
           receipt: receipt,
           template: _ledger.receiptTemplate,
+          generator: _ledger.generator,
         ),
       ),
     );

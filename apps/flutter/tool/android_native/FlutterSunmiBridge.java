@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import android.content.Context;
 import android.os.Build;
 import org.json.JSONObject;
+import org.json.JSONArray;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 
@@ -89,6 +90,10 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
         }
         if ("printStagingReceipt".equals(call.method)) {
             printStagingReceipt(call, result);
+            return;
+        }
+        if ("printDemoReceipt".equals(call.method)) {
+            printDemoReceipt(call, result);
             return;
         }
         // Print is deliberately disabled until an authenticated verified
@@ -248,6 +253,53 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
             return;
         }
         submitReceipt(ticket, result);
+    }
+
+    private void printDemoReceipt(MethodCall call, MethodChannel.Result result) {
+        if (!"com.mwaldatk.app.dev".equals(context.getPackageName())) {
+            result.error("disabled", "Demo receipt requires preview installation", null);
+            return;
+        }
+        final JSONObject ticket = new JSONObject();
+        try {
+            for (String key : new String[]{"headers", "rows", "footers"}) {
+                Object raw = call.argument(key);
+                if (!(raw instanceof List)) throw new IllegalArgumentException("Invalid receipt section");
+                List<?> list = (List<?>) raw;
+                int maximum = key.equals("rows") ? 60 : 3;
+                if (list.size() > maximum) throw new IllegalArgumentException("Receipt section is too long");
+                JSONArray section = new JSONArray();
+                for (Object item : list) {
+                    if (key.equals("rows")) {
+                        if (!(item instanceof List) || ((List<?>) item).size() != 2) {
+                            throw new IllegalArgumentException("Invalid receipt row");
+                        }
+                        List<?> pair = (List<?>) item;
+                        section.put(new JSONArray().put(receiptText(pair.get(0), 160))
+                                .put(receiptText(pair.get(1), 240)));
+                    } else {
+                        section.put(receiptText(item, 160));
+                    }
+                }
+                ticket.put(key.equals("rows") ? "demoRows" : key, section);
+            }
+            ticket.put("showLogo", Boolean.TRUE.equals(call.argument("showLogo")));
+            for (String key : new String[]{"qrCaption", "footerSystemText", "qrDataUrl"}) {
+                Object raw = call.argument(key);
+                if (raw != null) ticket.put(key, receiptText(raw, key.equals("qrDataUrl") ? 60000 : 160));
+            }
+        } catch (Exception e) {
+            result.error("invalid", "Invalid demo receipt", null);
+            return;
+        }
+        submitReceipt(ticket, result);
+    }
+
+    private String receiptText(Object value, int maximum) {
+        if (!(value instanceof String) || ((String) value).length() > maximum) {
+            throw new IllegalArgumentException("Invalid receipt text");
+        }
+        return ((String) value).trim();
     }
 
     private void submitReceipt(JSONObject ticket, MethodChannel.Result result) {
@@ -459,6 +511,25 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
         String note = raw(r, "note");
         if (showFooterNotes && !note.isEmpty()) {
             lines.add(new DrawLine(note, 17f, true, Layout.Alignment.ALIGN_CENTER, 8));
+        }
+
+        JSONArray demoRows = r.optJSONArray("demoRows");
+        if (demoRows != null) {
+            lines.clear();
+            lines.add(new DrawLine("إيصال تجريبي — غير صالح للتحصيل الفعلي",
+                    22f, true, Layout.Alignment.ALIGN_CENTER, 8, true));
+            JSONArray headers = r.optJSONArray("headers");
+            for (int i = 0; i < headers.length(); i++) {
+                lines.add(new DrawLine(headers.optString(i), 24f, true, Layout.Alignment.ALIGN_CENTER, 7));
+            }
+            for (int i = 0; i < demoRows.length(); i++) {
+                JSONArray row = demoRows.optJSONArray(i);
+                addField(lines, row.optString(0), row.optString(1), true);
+            }
+            JSONArray footers = r.optJSONArray("footers");
+            for (int i = 0; i < footers.length(); i++) {
+                lines.add(new DrawLine(footers.optString(i), 17f, true, Layout.Alignment.ALIGN_CENTER, 8));
+            }
         }
 
         // MOLDATK_NATIVE_SUBSCRIBER_QR_V2

@@ -133,6 +133,7 @@ class _OfflineDemoMonthlyTariffsState extends State<OfflineDemoMonthlyTariffs> {
                                 builder: (_) => OfflineDemoReceipt(
                                   receipt: receipt,
                                   template: widget.ledger.receiptTemplate,
+                                  generator: widget.ledger.generator,
                                 ),
                               ),
                             ),

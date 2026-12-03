@@ -1,13 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:moldatk_flutter/app/moldatk_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moldatk_flutter/features/auth/presentation/legacy_owner_dashboard.dart';
 import 'package:moldatk_flutter/features/bootstrap/domain/offline_demo_ledger.dart';
+import 'package:moldatk_flutter/features/bootstrap/domain/offline_demo_preferences.dart';
 import 'package:moldatk_flutter/features/bootstrap/presentation/offline_demo_receipt.dart';
 import 'package:moldatk_flutter/features/bootstrap/presentation/offline_demo_screen.dart';
+import 'package:moldatk_flutter/features/printing/data/sunmi_printer_discovery.dart';
 
 Widget demoApp(
   Future<OfflineDemoLedger> Function() open, {
@@ -41,6 +44,74 @@ void expectInitialDashboard(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('printer receives only visible receipt fields', (tester) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final pending = Completer<String>();
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(SunmiPrinterDiscovery.channel, (call) {
+      calls.add(call);
+      return pending.future;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(SunmiPrinterDiscovery.channel, null);
+    });
+    final receipt = OfflineDemoLedger().collect(85, 15000);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OfflineDemoReceipt(
+          receipt: receipt,
+          template: const DemoReceiptTemplate(
+            heading: 'مولدة السلام',
+            qrUrl: 'https://example.com/customers',
+            hidden: {DemoReceiptField.subscriber, DemoReceiptField.qr},
+          ),
+        ),
+      ),
+    );
+    final printButton = find.text('طباعة الوصل التجريبي');
+    await tester.scrollUntilVisible(printButton, 250);
+    await tester.tap(printButton);
+    await tester.pump();
+    expect(calls.single.method, 'printDemoReceipt');
+    final payload = calls.single.arguments as Map;
+    expect(payload['headers'], contains('مولدة السلام'));
+    expect(payload['rows'].toString(), isNot(contains(receipt.subscriberName)));
+    expect(payload.containsKey('qrDataUrl'), isFalse);
+    await tester.tap(printButton);
+    expect(calls.length, 1);
+    pending.complete('submitted');
+    await tester.pumpAndSettle();
+    expect(find.text('أُرسل الوصل للطابعة. تحقق من الورقة.'), findsOneWidget);
+  });
+
+  testWidgets('receipt uses selected fields and shows the configured QR', (
+    tester,
+  ) async {
+    final receipt = OfflineDemoLedger().collect(85, 15000);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OfflineDemoReceipt(
+          receipt: receipt,
+          template: const DemoReceiptTemplate(
+            heading: 'مولدة السلام',
+            footer: 'احتفظ بالوصل',
+            qrUrl: 'https://example.com/customers',
+            qrCaption: 'واجهة الزبون',
+            hidden: {DemoReceiptField.subscriber, DemoReceiptField.paid},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('مولدة السلام'), findsOneWidget);
+    expect(find.text(receipt.subscriberName), findsNothing);
+    expect(find.text('المبلغ المستلم'), findsNothing);
+    expect(find.text('احتفظ بالوصل'), findsOneWidget);
+    expect(find.text('واجهة الزبون'), findsOneWidget);
+    expect(find.text(OfflineDemoReceipt.warning), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('owner previews and saves a half-amp discount in one dialog', (
     tester,
   ) async {

@@ -1,56 +1,196 @@
+import 'dart:convert';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr/qr.dart';
 
 import '../../../app/moldatk_theme.dart';
 import '../../auth/presentation/legacy_login_screen.dart' show MoldatkMark;
 import '../../auth/presentation/legacy_owner_dashboard.dart';
+import '../../printing/data/sunmi_printer_discovery.dart';
 import '../domain/offline_demo_ledger.dart';
 import '../domain/offline_demo_preferences.dart';
 import 'offline_connection_button.dart';
 
 /// Synthetic receipt only. Never submitted to the financial printer endpoint.
-class OfflineDemoReceipt extends StatelessWidget {
+class OfflineDemoReceipt extends StatefulWidget {
   const OfflineDemoReceipt({
     required this.receipt,
     this.template = const DemoReceiptTemplate(),
+    this.generator = const DemoGeneratorDetails(),
+    this.sample = false,
     super.key,
   });
 
   final DemoReceipt receipt;
   final DemoReceiptTemplate template;
-
-  String get _heading => template.heading.isEmpty ? 'مولدتك' : template.heading;
-
-  List<(String, String)> get _rows => [
-    ('طريقة التسديد', receipt.method.label),
-    ('رقم الإيصال', 'DEMO-${receipt.id}'),
-    ('اسم المشترك وقت التسديد', receipt.subscriberName),
-    ('رقم المشترك', '${receipt.subscriberId}'),
-    if (template.showCollector && receipt.collectorName != null)
-      ('الجابي', receipt.collectorName!),
-    if (template.showCabin) ('الكابينة وقت التسديد', receipt.cabinName),
-    ('شهر الإصدار', receipt.issuedMonth),
-    ('الأمبيرات', '${receipt.amperes}'),
-    if (template.showTariff) ...[
-      ('سعر الأمبير', LegacyOwnerDashboard.money(receipt.invoiceRate)),
-      if (receipt.fixedFee != 0)
-        ('الرسم الثابت', LegacyOwnerDashboard.money(receipt.fixedFee)),
-    ],
-    ('قيمة الفاتورة', LegacyOwnerDashboard.money(receipt.charge)),
-    ('الدين قبل التسديد', LegacyOwnerDashboard.money(receipt.debtBefore)),
-    ('المبلغ المدفوع', LegacyOwnerDashboard.money(receipt.amount)),
-    if (receipt.waivedAmount > 0)
-      ('المبلغ المعفى', LegacyOwnerDashboard.money(receipt.waivedAmount)),
-    (
-      'الدين بعد التسديد وقت الإصدار',
-      LegacyOwnerDashboard.money(receipt.debtAfter),
-    ),
-    for (final a in receipt.allocations)
-      ('تسديد شهر ${a.month}', LegacyOwnerDashboard.money(a.amount)),
-    ('الحالة', receipt.reversed ? 'ملغى' : 'تجريبي'),
-  ];
+  final DemoGeneratorDetails generator;
+  final bool sample;
 
   static const warning = 'إيصال تجريبي — غير صالح للتحصيل الفعلي';
+
+  @override
+  State<OfflineDemoReceipt> createState() => _OfflineDemoReceiptState();
+}
+
+class _OfflineDemoReceiptState extends State<OfflineDemoReceipt> {
+  DemoReceipt get receipt => widget.receipt;
+  DemoReceiptTemplate get template => widget.template;
+  DemoGeneratorDetails get generator => widget.generator;
+  var _printing = false;
+
+  String get _heading => template.heading.isNotEmpty
+      ? template.heading
+      : generator.name.isNotEmpty
+      ? generator.name
+      : 'المولدة';
+
+  String get _ownerPhone =>
+      template.ownerPhone.isNotEmpty ? template.ownerPhone : generator.phone;
+
+  String _money(int amount) => LegacyOwnerDashboard.money(amount);
+
+  String get _issueDate {
+    final date = receipt.issuedAt?.toUtc().add(const Duration(hours: 3));
+    if (date == null) return '';
+    final timestamp = date.toIso8601String();
+    return '${timestamp.substring(0, 10)} ${timestamp.substring(11, 16)}';
+  }
+
+  List<(String, String)> get _rows {
+    const f = DemoReceiptField.values;
+    final currentPayment = receipt.allocations
+        .where((allocation) => allocation.month == receipt.issuedMonth)
+        .fold<int>(0, (sum, allocation) => sum + allocation.amount);
+    final previousPayment = receipt.allocations
+        .where((allocation) => allocation.month != receipt.issuedMonth)
+        .fold<int>(0, (sum, allocation) => sum + allocation.amount);
+    final previousDebt =
+        receipt.previousDebtBefore ?? receipt.debtBefore - receipt.charge;
+    final values = <DemoReceiptField, String>{
+      DemoReceiptField.number: 'DEMO-${receipt.id}',
+      DemoReceiptField.date: _issueDate,
+      DemoReceiptField.ownerPhone: _ownerPhone,
+      DemoReceiptField.address: template.address,
+      DemoReceiptField.subscriber: receipt.subscriberName,
+      DemoReceiptField.subscriberNumber: '${receipt.subscriberId}',
+      DemoReceiptField.phone: receipt.subscriberPhone,
+      DemoReceiptField.cabin: receipt.cabinName,
+      DemoReceiptField.amperes: '${receipt.amperes} أمبير',
+      DemoReceiptField.tariff: _money(receipt.invoiceRate),
+      DemoReceiptField.month: receipt.issuedMonth,
+      DemoReceiptField.status: receipt.reversed
+          ? 'ملغى'
+          : receipt.method == DemoPaymentMethod.free
+          ? 'مجاني'
+          : receipt.debtAfter == 0
+          ? 'مسدد'
+          : 'تسديد جزئي',
+      DemoReceiptField.method: receipt.method.label,
+      DemoReceiptField.collector: receipt.collectorName ?? '',
+      DemoReceiptField.previousDebt: previousDebt > 0
+          ? _money(previousDebt)
+          : '',
+      DemoReceiptField.charge: _money(receipt.charge),
+      DemoReceiptField.debtBefore: _money(receipt.debtBefore),
+      DemoReceiptField.previousPayment: previousPayment > 0
+          ? _money(previousPayment)
+          : '',
+      DemoReceiptField.currentPayment: currentPayment > 0
+          ? _money(currentPayment)
+          : '',
+      DemoReceiptField.waived: receipt.waivedAmount > 0
+          ? _money(receipt.waivedAmount)
+          : '',
+      DemoReceiptField.debtAfter: _money(receipt.debtAfter),
+      DemoReceiptField.paid: _money(receipt.amount),
+    };
+    return [
+      for (final field in f)
+        if (template.shows(field) && (values[field]?.isNotEmpty ?? false)) ...[
+          (
+            field == DemoReceiptField.tariff ? 'سعر الأمبير' : field.label,
+            values[field]!,
+          ),
+          if (field == DemoReceiptField.tariff && receipt.fixedFee != 0)
+            ('الرسم الثابت', _money(receipt.fixedFee)),
+        ],
+      if (template.shows(DemoReceiptField.allocations))
+        for (final allocation in receipt.allocations)
+          ('تسديد شهر ${allocation.month}', _money(allocation.amount)),
+    ];
+  }
+
+  QrImage? get _qr {
+    if (!template.shows(DemoReceiptField.qr)) return null;
+    final uri = receiptPortalUri(template.qrUrl);
+    if (uri == null) return null;
+    return QrImage(
+      QrCode.fromData(
+        data: uri.toString(),
+        errorCorrectLevel: QrErrorCorrectLevel.M,
+      ),
+    );
+  }
+
+  List<String> get _headers => [
+    if (template.shows(DemoReceiptField.brand)) 'مولدتك',
+    if (template.shows(DemoReceiptField.generator)) _heading,
+    if (template.shows(DemoReceiptField.subtitle) &&
+        template.subtitle.isNotEmpty)
+      template.subtitle,
+  ];
+
+  List<String> get _footers => [
+    if (template.shows(DemoReceiptField.thanks) && template.thanks.isNotEmpty)
+      template.thanks,
+    if (template.shows(DemoReceiptField.footer) && template.footer.isNotEmpty)
+      template.footer,
+  ];
+
+  String get _systemFooter => template.shows(DemoReceiptField.systemFooter)
+      ? template.systemFooter
+      : '';
+
+  Future<void> _print(BuildContext context) async {
+    if (_printing) return;
+    setState(() => _printing = true);
+    try {
+      final qr = _qr;
+      final qrDataUrl = qr == null ? null : await _qrDataUrl(qr);
+      if (!context.mounted) return;
+      final outcome = await const SunmiPrinterDiscovery().printDemoReceipt({
+        'headers': _headers,
+        'rows': [
+          for (final (label, value) in _rows) [label, value],
+        ],
+        'footers': _footers,
+        'showLogo': template.shows(DemoReceiptField.logo),
+        'qrCaption': template.qrCaption,
+        'footerSystemText': _systemFooter,
+        'qrDataUrl': ?qrDataUrl,
+      });
+      if (!context.mounted) return;
+      _printNotice(switch (outcome) {
+        SunmiDiagnosticResult.unavailable =>
+          'طابعة SUNMI غير متاحة على هذا الجهاز.',
+        SunmiDiagnosticResult.busy => 'الطابعة مشغولة.',
+        SunmiDiagnosticResult.submitted =>
+          'أُرسل الوصل للطابعة. تحقق من الورقة.',
+        SunmiDiagnosticResult.unknown =>
+          'تعذر تأكيد نتيجة الطباعة. تحقق من الطابعة.',
+      });
+    } on Exception {
+      if (context.mounted) _printNotice('تعذر تجهيز الوصل للطباعة.');
+    } finally {
+      if (mounted) setState(() => _printing = false);
+    }
+  }
+
+  void _printNotice(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -68,25 +208,17 @@ class OfflineDemoReceipt extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      const MoldatkMark(size: 34),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          _heading,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
+                  if (template.shows(DemoReceiptField.logo))
+                    const Center(child: MoldatkMark(size: 42)),
+                  for (final header in _headers)
+                    Text(
+                      header,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
                       ),
-                      const Icon(
-                        Icons.receipt_long_outlined,
-                        color: MoldatkTheme.blue,
-                      ),
-                    ],
-                  ),
+                    ),
                   const SizedBox(height: 10),
                   Container(
                     padding: const EdgeInsets.symmetric(
@@ -98,7 +230,7 @@ class OfflineDemoReceipt extends StatelessWidget {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Text(
-                      warning,
+                      OfflineDemoReceipt.warning,
                       textAlign: TextAlign.center,
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
@@ -129,11 +261,30 @@ class OfflineDemoReceipt extends StatelessWidget {
                         ],
                       ),
                     ),
-                  if (template.footer.isNotEmpty)
+                  for (final footer in _footers)
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
-                      child: Text(template.footer, textAlign: TextAlign.center),
+                      child: Text(footer, textAlign: TextAlign.center),
                     ),
+                  if (_qr case final qr?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Column(
+                        children: [
+                          Text(template.qrCaption, textAlign: TextAlign.center),
+                          Semantics(
+                            label: 'باركود واجهة الزبون',
+                            image: true,
+                            child: CustomPaint(
+                              size: const Size.square(145),
+                              painter: _ReceiptQr(qr),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (_systemFooter.isNotEmpty)
+                    Text(_systemFooter, textAlign: TextAlign.center),
                 ],
               ),
             ),
@@ -143,10 +294,12 @@ class OfflineDemoReceipt extends StatelessWidget {
               await Clipboard.setData(
                 ClipboardData(
                   text: [
-                    warning,
-                    _heading,
+                    OfflineDemoReceipt.warning,
+                    ..._headers,
                     for (final (label, value) in _rows) '$label: $value',
-                    if (template.footer.isNotEmpty) template.footer,
+                    ..._footers,
+                    if (_qr != null) template.qrUrl,
+                    if (_systemFooter.isNotEmpty) _systemFooter,
                   ].join('\n'),
                 ),
               );
@@ -158,9 +311,62 @@ class OfflineDemoReceipt extends StatelessWidget {
             icon: const Icon(Icons.copy),
             label: const Text('نسخ الإيصال التجريبي'),
           ),
-          const Text('الطباعة الفعلية تحتاج فحص جهاز SUNMI من الإعدادات.'),
+          FilledButton.icon(
+            onPressed: _printing ? null : () => _print(context),
+            icon: const Icon(Icons.print_outlined),
+            label: Text(
+              widget.sample ? 'طباعة نموذج تجريبي' : 'طباعة الوصل التجريبي',
+            ),
+          ),
         ],
       ),
     ),
   );
+}
+
+class _ReceiptQr extends CustomPainter {
+  const _ReceiptQr(this.qr);
+
+  final QrImage qr;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
+    final side = (size.shortestSide / (qr.moduleCount + 8)).floorToDouble();
+    final offset = (size.shortestSide - qr.moduleCount * side) / 2;
+    final ink = Paint()..color = Colors.black;
+    for (var row = 0; row < qr.moduleCount; row++) {
+      for (var column = 0; column < qr.moduleCount; column++) {
+        if (qr.isDark(row, column)) {
+          canvas.drawRect(
+            Rect.fromLTWH(
+              offset + column * side,
+              offset + row * side,
+              side,
+              side,
+            ),
+            ink,
+          );
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ReceiptQr oldDelegate) => oldDelegate.qr != qr;
+}
+
+Future<String> _qrDataUrl(QrImage qr) async {
+  const side = 312;
+  final recorder = ui.PictureRecorder();
+  _ReceiptQr(qr).paint(Canvas(recorder), const Size.square(312));
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(side, side);
+  try {
+    final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+    return 'data:image/png;base64,${base64Encode(png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes))}';
+  } finally {
+    image.dispose();
+    picture.dispose();
+  }
 }

@@ -47,7 +47,7 @@ import {
 } from '../types';
 import { formatCurrency, formatNumberArabic } from '../utils/formatters';
 import { syncCloudCollectorRoster } from '../lib/collectorCloud';
-import { normalizeInvoiceTemplate, receiptVisibilityFields, receiptLabelFields, ReceiptVisibilityKey, ReceiptTextKey } from '../lib/invoiceTemplate';
+import { normalizeInvoiceTemplate, receiptPortalUrl, receiptVisibilityFields, receiptLabelFields, ReceiptVisibilityKey, ReceiptTextKey } from '../lib/invoiceTemplate';
 
 interface FolderDetailModalProps {
   isOpen: boolean;
@@ -353,7 +353,12 @@ export const FolderDetailModal: React.FC<FolderDetailModalProps> = ({
         return;
       }
     } else if (folderKey === 'invoices_templates') {
-      onUpdateInvoiceTemplate(currentTemplate);
+      const qrUrl = currentTemplate.portalQrUrl?.trim();
+      if (qrUrl && !receiptPortalUrl(qrUrl)) {
+        alert('أدخل رابط HTTPS صالحاً لواجهة الزبون.');
+        return;
+      }
+      onUpdateInvoiceTemplate(normalizeInvoiceTemplate(currentTemplate));
     }
 
     setSaved(true);
@@ -1115,6 +1120,20 @@ export const FolderDetailModal: React.FC<FolderDetailModalProps> = ({
                   })}
                 </div>
               </div>
+
+              <label className="block space-y-1">
+                <span className="font-bold text-slate-700 dark:text-slate-300">رابط واجهة الزبون للباركود</span>
+                <input
+                  type="url"
+                  maxLength={512}
+                  value={currentTemplate.portalQrUrl ?? ''}
+                  onChange={e => setCurrentTemplate(prev => ({ ...prev, portalQrUrl: e.target.value }))}
+                  placeholder="https://"
+                  dir="ltr"
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <span className="block text-xs text-slate-500">اتركه فارغاً حتى يستخدم كل وصل رابط المشترك الخاص به.</span>
+              </label>
 
               <div className="space-y-3">
                 <div>

@@ -136,7 +136,18 @@ class OfflineDemoLedger {
   void saveReceiptTemplate(DemoReceiptTemplate template) {
     final heading = template.heading.trim();
     final footer = template.footer.trim();
-    if (heading.length > 80 || footer.length > 160) {
+    final qrUrl = template.qrUrl.trim();
+    if (heading.length > 80 ||
+        footer.length > 160 ||
+        (qrUrl.isNotEmpty && receiptPortalUri(qrUrl) == null) ||
+        [
+          template.subtitle,
+          template.ownerPhone,
+          template.address,
+          template.qrCaption,
+          template.thanks,
+          template.systemFooter,
+        ].any((value) => value.length > 160)) {
       throw const FormatException('Invalid receipt template');
     }
     _record({
@@ -146,6 +157,17 @@ class OfflineDemoLedger {
       'showCollector': template.showCollector,
       'showCabin': template.showCabin,
       'showTariff': template.showTariff,
+      'subtitle': template.subtitle.trim(),
+      'ownerPhone': template.ownerPhone.trim(),
+      'address': template.address.trim(),
+      'qrUrl': qrUrl,
+      'qrCaption': template.qrCaption.trim(),
+      'thanks': template.thanks.trim(),
+      'systemFooter': template.systemFooter.trim(),
+      'hidden': [
+        for (final field in DemoReceiptField.values)
+          if (template.hidden.contains(field)) field.name,
+      ],
     });
     _receiptTemplate = DemoReceiptTemplate(
       heading: heading,
@@ -153,6 +175,14 @@ class OfflineDemoLedger {
       showCollector: template.showCollector,
       showCabin: template.showCabin,
       showTariff: template.showTariff,
+      subtitle: template.subtitle.trim(),
+      ownerPhone: template.ownerPhone.trim(),
+      address: template.address.trim(),
+      qrUrl: qrUrl,
+      qrCaption: template.qrCaption.trim(),
+      thanks: template.thanks.trim(),
+      systemFooter: template.systemFooter.trim(),
+      hidden: Set.unmodifiable(template.hidden),
     );
   }
 
@@ -230,6 +260,15 @@ class OfflineDemoLedger {
             ),
           );
         case 'receiptTemplate':
+          final hidden = event['hidden'] ?? const [];
+          if (hidden is! List ||
+              hidden.any(
+                (key) =>
+                    !DemoReceiptField.values.any((field) => field.name == key),
+              )) {
+            throw const FormatException('Invalid receipt template fields');
+          }
+          const defaults = DemoReceiptTemplate();
           ledger.saveReceiptTemplate(
             DemoReceiptTemplate(
               heading: string('heading'),
@@ -237,6 +276,24 @@ class OfflineDemoLedger {
               showCollector: flag('showCollector'),
               showCabin: flag('showCabin'),
               showTariff: flag('showTariff'),
+              subtitle: event.containsKey('subtitle') ? string('subtitle') : '',
+              ownerPhone: event.containsKey('ownerPhone')
+                  ? string('ownerPhone')
+                  : '',
+              address: event.containsKey('address') ? string('address') : '',
+              qrUrl: event.containsKey('qrUrl') ? string('qrUrl') : '',
+              qrCaption: event.containsKey('qrCaption')
+                  ? string('qrCaption')
+                  : defaults.qrCaption,
+              thanks: event.containsKey('thanks')
+                  ? string('thanks')
+                  : defaults.thanks,
+              systemFooter: event.containsKey('systemFooter')
+                  ? string('systemFooter')
+                  : defaults.systemFooter,
+              hidden: DemoReceiptField.values
+                  .where((field) => hidden.contains(field.name))
+                  .toSet(),
             ),
           );
         case 'rate':
@@ -345,6 +402,9 @@ class OfflineDemoLedger {
             number('amount'),
             collectorId: actor,
             method: method,
+            issuedAt: event.containsKey('issuedAt')
+                ? DateTime.parse(string('issuedAt'))
+                : null,
           );
         case 'reverse':
           ledger.reverse(number('id'), collectorId: actor);
@@ -1242,6 +1302,7 @@ class OfflineDemoLedger {
     int amount, {
     int? collectorId,
     DemoPaymentMethod? method,
+    DateTime? issuedAt,
   }) {
     final index = _rows.indexWhere((s) => s.id == id);
     if (index < 0) throw const FormatException('Unknown demo subscriber');
@@ -1306,14 +1367,17 @@ class OfflineDemoLedger {
       subscriberId: id,
       amount: amount,
       subscriberName: s.name,
+      subscriberPhone: s.phone,
       cabinName: cabin(s.cabinId).name,
       amperes: s.amperes,
       invoiceRate: s.invoiceRate,
       fixedFee: s.fixedFee,
       charge: s.charge,
+      previousDebtBefore: previousDebt(id),
       debtBefore: debt,
       debtAfter: after,
       issuedMonth: _activeMonth,
+      issuedAt: issuedAt,
       collectorName: _collectors[collectorId]?.name,
       collectorId: collectorId,
       allocations: plan?.allocations ?? const [],
@@ -1324,6 +1388,7 @@ class OfflineDemoLedger {
       'id': id,
       'amount': amount,
       if (method != null) 'method': method.name,
+      if (issuedAt != null) 'issuedAt': issuedAt.toUtc().toIso8601String(),
       'collector': ?collectorId,
     });
     _applyInvoices(index, invoices);
@@ -1421,6 +1486,7 @@ class DemoReceipt {
     required this.subscriberId,
     required this.amount,
     required this.subscriberName,
+    this.subscriberPhone = '',
     required this.cabinName,
     required this.amperes,
     required this.invoiceRate,
@@ -1428,6 +1494,8 @@ class DemoReceipt {
     required this.debtBefore,
     required this.debtAfter,
     this.issuedMonth = OfflineDemoLedger.month,
+    this.issuedAt,
+    this.previousDebtBefore,
     this.fixedFee = 0,
     this.collectorName,
     this.collectorId,
@@ -1440,14 +1508,17 @@ class DemoReceipt {
   final int subscriberId;
   final int amount;
   final String subscriberName;
+  final String subscriberPhone;
   final String cabinName;
   final int amperes;
   final int invoiceRate;
   final int fixedFee;
   final int charge;
+  final int? previousDebtBefore;
   final int debtBefore;
   final int debtAfter;
   final String issuedMonth;
+  final DateTime? issuedAt;
   final String? collectorName;
   final int? collectorId;
   final DemoPaymentMethod method;
@@ -1460,14 +1531,17 @@ class DemoReceipt {
     subscriberId: subscriberId,
     amount: amount,
     subscriberName: subscriberName,
+    subscriberPhone: subscriberPhone,
     cabinName: cabinName,
     amperes: amperes,
     invoiceRate: invoiceRate,
     fixedFee: fixedFee,
     charge: charge,
+    previousDebtBefore: previousDebtBefore,
     debtBefore: debtBefore,
     debtAfter: debtAfter,
     issuedMonth: issuedMonth,
+    issuedAt: issuedAt,
     collectorName: collectorName,
     collectorId: collectorId,
     method: method,

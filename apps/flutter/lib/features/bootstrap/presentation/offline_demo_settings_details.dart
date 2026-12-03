@@ -10,6 +10,8 @@ import '../../../app/moldatk_theme.dart';
 import '../../settings/domain/tariff_amount_input.dart';
 import '../domain/offline_demo_ledger.dart';
 import '../domain/offline_demo_preferences.dart';
+import '../../payments/domain/payment_plan.dart';
+import 'offline_demo_receipt.dart';
 
 class OfflineDemoGeneratorForm extends StatefulWidget {
   const OfflineDemoGeneratorForm({
@@ -156,63 +158,187 @@ class OfflineDemoReceiptTemplateForm extends StatefulWidget {
 
 class _OfflineDemoReceiptTemplateFormState
     extends State<OfflineDemoReceiptTemplateForm> {
-  late var _heading = widget.ledger.receiptTemplate.heading;
-  late var _footer = widget.ledger.receiptTemplate.footer;
-  late var _showCollector = widget.ledger.receiptTemplate.showCollector;
-  late var _showCabin = widget.ledger.receiptTemplate.showCabin;
-  late var _showTariff = widget.ledger.receiptTemplate.showTariff;
+  final _form = GlobalKey<FormState>();
+  late final _saved = widget.ledger.receiptTemplate;
+  late final _hidden = {
+    for (final field in DemoReceiptField.values)
+      if (!_saved.shows(field)) field,
+  };
+  late final _texts = <String, String>{
+    'heading': _saved.heading,
+    'subtitle': _saved.subtitle,
+    'ownerPhone': _saved.ownerPhone,
+    'address': _saved.address,
+    'footer': _saved.footer,
+    'thanks': _saved.thanks,
+    'systemFooter': _saved.systemFooter,
+    'qrUrl': _saved.qrUrl,
+    'qrCaption': _saved.qrCaption,
+  };
+
+  DemoReceiptTemplate? _draft() {
+    if (!_form.currentState!.validate()) return null;
+    return DemoReceiptTemplate(
+      heading: _texts['heading']!.trim(),
+      subtitle: _texts['subtitle']!.trim(),
+      ownerPhone: _texts['ownerPhone']!.trim(),
+      address: _texts['address']!.trim(),
+      footer: _texts['footer']!.trim(),
+      thanks: _texts['thanks']!.trim(),
+      systemFooter: _texts['systemFooter']!.trim(),
+      qrUrl: _texts['qrUrl']!.trim(),
+      qrCaption: _texts['qrCaption']!.trim(),
+      hidden: Set.unmodifiable(_hidden),
+    );
+  }
 
   void _save() {
+    final draft = _draft();
+    if (draft == null) return;
     try {
-      widget.ledger.saveReceiptTemplate(
-        DemoReceiptTemplate(
-          heading: _heading,
-          footer: _footer,
-          showCollector: _showCollector,
-          showCabin: _showCabin,
-          showTariff: _showTariff,
-        ),
-      );
-      _notice(context, 'تم حفظ قالب الإيصال التجريبي.');
+      widget.ledger.saveReceiptTemplate(draft);
+      _notice(context, 'تم حفظ قالب الوصل.');
     } on FormatException {
-      _notice(context, 'تعذر حفظ قالب الإيصال.');
+      _notice(context, 'تعذر حفظ قالب الوصل.');
     }
   }
 
+  void _preview() {
+    final draft = _draft();
+    if (draft == null) return;
+    final month = widget.ledger.activeMonth;
+    final receipt = DemoReceipt(
+      id: 1,
+      subscriberId: 85,
+      subscriberName: 'مشترك تجريبي',
+      subscriberPhone: '07700000000',
+      cabinName: 'كابينة 1',
+      collectorName: 'جابي تجريبي',
+      amount: 35000,
+      amperes: 5,
+      invoiceRate: 10000,
+      charge: 50000,
+      previousDebtBefore: 15000,
+      debtBefore: 65000,
+      debtAfter: 30000,
+      issuedMonth: month,
+      issuedAt: DateTime.now().toUtc(),
+      method: DemoPaymentMethod.partial,
+      allocations: [
+        PaymentAllocation(
+          invoiceId: 'sample-prior',
+          month: DateTime(
+            int.parse(month.substring(0, 4)),
+            int.parse(month.substring(5)) - 1,
+          ).toIso8601String().substring(0, 7),
+          amount: 15000,
+          paidAfter: 15000,
+          remainingAfter: 0,
+        ),
+        PaymentAllocation(
+          invoiceId: 'sample-current',
+          month: month,
+          amount: 20000,
+          paidAfter: 20000,
+          remainingAfter: 30000,
+        ),
+      ],
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OfflineDemoReceipt(
+          receipt: receipt,
+          template: draft,
+          generator: widget.ledger.generator,
+          sample: true,
+        ),
+      ),
+    );
+  }
+
+  Widget _textField(String key, String label, int limit, {int lines = 1}) =>
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+        child: TextFormField(
+          initialValue: _texts[key],
+          maxLength: limit,
+          maxLines: lines,
+          keyboardType: key == 'qrUrl' ? TextInputType.url : TextInputType.text,
+          decoration: InputDecoration(labelText: label, counterText: ''),
+          validator: key == 'qrUrl'
+              ? (value) =>
+                    value == null ||
+                        value.trim().isEmpty ||
+                        receiptPortalUri(value) != null
+                    ? null
+                    : 'أدخل رابط HTTPS صالحاً'
+              : null,
+          onChanged: (value) => _texts[key] = value,
+        ),
+      );
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      TextFormField(
-        initialValue: _heading,
-        maxLength: 80,
-        decoration: const InputDecoration(labelText: 'العنوان أعلى الوصل'),
-        onChanged: (value) => _heading = value,
-      ),
-      TextFormField(
-        initialValue: _footer,
-        maxLength: 160,
-        maxLines: 2,
-        decoration: const InputDecoration(labelText: 'ملاحظة أسفل الوصل'),
-        onChanged: (value) => _footer = value,
-      ),
-      SwitchListTile(
-        title: const Text('إظهار اسم الجابي'),
-        value: _showCollector,
-        onChanged: (value) => setState(() => _showCollector = value),
-      ),
-      SwitchListTile(
-        title: const Text('إظهار الكابينة'),
-        value: _showCabin,
-        onChanged: (value) => setState(() => _showCabin = value),
-      ),
-      SwitchListTile(
-        title: const Text('إظهار سعر الأمبير والرسم الثابت'),
-        value: _showTariff,
-        onChanged: (value) => setState(() => _showTariff = value),
-      ),
-      FilledButton(onPressed: _save, child: const Text('حفظ قالب الوصل')),
-    ],
+  Widget build(BuildContext context) => Form(
+    key: _form,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        MoldatkDialogGroup(
+          title: 'بيانات الوصل القابلة للتعديل',
+          icon: Icons.edit_note_outlined,
+          children: [
+            _textField('heading', 'اسم المولدة على الوصل', 80),
+            _textField('subtitle', 'العنوان الفرعي', 160),
+            _textField('ownerPhone', 'هاتف الإدارة', 80),
+            _textField('address', 'عنوان المولدة', 160),
+            _textField('footer', 'ملاحظات أسفل الوصل', 160, lines: 2),
+            _textField('thanks', 'عبارة الشكر', 160),
+            _textField('systemFooter', 'تذييل النظام', 160),
+            const SizedBox(height: 12),
+          ],
+        ),
+        MoldatkDialogGroup(
+          title: 'باركود واجهة الزبون',
+          icon: Icons.qr_code_rounded,
+          children: [
+            _textField('qrUrl', 'رابط واجهة الزبون (HTTPS)', 512),
+            _textField('qrCaption', 'العبارة فوق الرمز', 160),
+            const SizedBox(height: 12),
+          ],
+        ),
+        OutlinedButton.icon(
+          onPressed: _preview,
+          icon: const Icon(Icons.receipt_long_outlined),
+          label: const Text('معاينة الوصل'),
+        ),
+        Card(
+          child: ExpansionTile(
+            title: const Text('إظهار وإخفاء محتويات الوصل'),
+            leading: const Icon(Icons.checklist_rounded),
+            children: [
+              for (final field in DemoReceiptField.values)
+                CheckboxListTile(
+                  dense: true,
+                  title: Text(field.label),
+                  value: !_hidden.contains(field),
+                  onChanged: (show) => setState(() {
+                    if (show == true) {
+                      _hidden.remove(field);
+                    } else {
+                      _hidden.add(field);
+                    }
+                  }),
+                ),
+            ],
+          ),
+        ),
+        FilledButton.icon(
+          onPressed: _save,
+          icon: const Icon(Icons.check_rounded),
+          label: const Text('حفظ قالب الوصل'),
+        ),
+      ],
+    ),
   );
 }
 
