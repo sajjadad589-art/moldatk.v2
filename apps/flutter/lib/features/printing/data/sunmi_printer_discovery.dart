@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 
@@ -29,6 +30,16 @@ class SunmiPrinterDiscovery {
   Future<SunmiDiagnosticResult> openDemoPrintDialog(
     Map<String, Object?> fields,
   ) => _printTest('openDemoPrintDialog', fields);
+
+  Future<Uint8List?> createDemoReceiptPdf(Map<String, Object?> fields) async {
+    try {
+      return await channel
+          .invokeMethod<Uint8List>('createDemoReceiptPdf', fields)
+          .timeout(timeout);
+    } on MissingPluginException {
+      return null;
+    }
+  }
 
   Future<SunmiDiagnosticResult> _printTest(
     String method, [

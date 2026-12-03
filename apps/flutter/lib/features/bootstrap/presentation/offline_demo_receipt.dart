@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr/qr.dart';
@@ -12,6 +13,8 @@ import '../../printing/data/sunmi_printer_discovery.dart';
 import '../domain/offline_demo_ledger.dart';
 import '../domain/offline_demo_preferences.dart';
 import 'offline_connection_button.dart';
+
+enum _ReceiptOutput { system, pdf, sunmi }
 
 /// Synthetic receipt only. Never submitted to the financial printer endpoint.
 class OfflineDemoReceipt extends StatefulWidget {
@@ -153,7 +156,7 @@ class _OfflineDemoReceiptState extends State<OfflineDemoReceipt> {
       ? template.systemFooter
       : '';
 
-  Future<void> _print(BuildContext context, {required bool system}) async {
+  Future<void> _print(BuildContext context, _ReceiptOutput output) async {
     if (_printing) return;
     setState(() => _printing = true);
     try {
@@ -172,6 +175,23 @@ class _OfflineDemoReceiptState extends State<OfflineDemoReceipt> {
         'qrDataUrl': ?qrDataUrl,
       };
       const printer = SunmiPrinterDiscovery();
+      if (output == _ReceiptOutput.pdf) {
+        final pdf = await printer.createDemoReceiptPdf(fields);
+        if (!context.mounted) return;
+        if (pdf == null) {
+          _printNotice('حفظ PDF متاح في نسخة أندرويد.');
+          return;
+        }
+        final saved = await FilePicker.platform.saveFile(
+          fileName: 'Moldatk-DEMO-${receipt.id}.pdf',
+          type: FileType.custom,
+          allowedExtensions: const ['pdf'],
+          bytes: pdf,
+        );
+        if (mounted && saved != null) _printNotice('تم حفظ الوصل كملف PDF.');
+        return;
+      }
+      final system = output == _ReceiptOutput.system;
       final outcome = await (system
           ? printer.openDemoPrintDialog(fields)
           : printer.printDemoReceipt(fields));
@@ -320,12 +340,23 @@ class _OfflineDemoReceiptState extends State<OfflineDemoReceipt> {
             label: const Text('نسخ الإيصال التجريبي'),
           ),
           FilledButton.icon(
-            onPressed: _printing ? null : () => _print(context, system: true),
+            onPressed: _printing
+                ? null
+                : () => _print(context, _ReceiptOutput.system),
             icon: const Icon(Icons.print_outlined),
             label: const Text('طباعة من الجهاز'),
           ),
           OutlinedButton.icon(
-            onPressed: _printing ? null : () => _print(context, system: false),
+            onPressed: _printing
+                ? null
+                : () => _print(context, _ReceiptOutput.pdf),
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            label: const Text('حفظ PDF للطباعة'),
+          ),
+          OutlinedButton.icon(
+            onPressed: _printing
+                ? null
+                : () => _print(context, _ReceiptOutput.sunmi),
             icon: const Icon(Icons.print_outlined),
             label: const Text('طباعة SUNMI'),
           ),

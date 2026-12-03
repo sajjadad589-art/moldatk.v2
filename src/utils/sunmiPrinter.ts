@@ -109,13 +109,10 @@ export async function printSunmiReceipt(receipt: SunmiReceiptPayload): Promise<b
 
   const now = Date.now();
   const key = receipt.receiptNumber || `${receipt.subscriberCode}-${receipt.issueDate}-${receipt.paidAmount}`;
-  if (printInFlight || (lastPrintKey === key && now - lastPrintAt < 2500)) {
-    return true;
-  }
+  if (printInFlight) return false;
+  if (lastPrintKey === key && now - lastPrintAt < 2500) return true;
 
   printInFlight = true;
-  lastPrintKey = key;
-  lastPrintAt = now;
 
   try {
     const state = await SunmiPrinter.isAvailable();
@@ -124,7 +121,10 @@ export async function printSunmiReceipt(receipt: SunmiReceiptPayload): Promise<b
       await new Promise(resolve => window.setTimeout(resolve, 250));
     }
     const result = await SunmiPrinter.printReceipt({ receipt });
-    return Boolean(result?.printed);
+    if (!result?.printed) return false;
+    lastPrintKey = key;
+    lastPrintAt = Date.now();
+    return true;
   } finally {
     printInFlight = false;
   }

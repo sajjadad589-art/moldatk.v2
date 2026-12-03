@@ -9,6 +9,7 @@ import android.graphics.RectF;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.graphics.pdf.PdfDocument;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Bundle;
@@ -31,7 +32,7 @@ import com.sunmi.peripheral.printer.InnerPrinterManager;
 import com.sunmi.peripheral.printer.SunmiPrinterService;
 
 import java.util.ArrayList;
-import java.io.FileOutputStream;
+import java.io.ByteArrayOutputStream;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -106,12 +107,9 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
             printStagingReceipt(call, result);
             return;
         }
-        if ("printDemoReceipt".equals(call.method)) {
-            printDemoReceipt(call, result, false);
-            return;
-        }
-        if ("openDemoPrintDialog".equals(call.method)) {
-            printDemoReceipt(call, result, true);
+        if ("printDemoReceipt".equals(call.method) || "openDemoPrintDialog".equals(call.method)
+                || "createDemoReceiptPdf".equals(call.method)) {
+            printDemoReceipt(call, result);
             return;
         }
         // Print is deliberately disabled until an authenticated verified
@@ -273,7 +271,7 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
         submitReceipt(ticket, result);
     }
 
-    private void printDemoReceipt(MethodCall call, MethodChannel.Result result, boolean system) {
+    private void printDemoReceipt(MethodCall call, MethodChannel.Result result) {
         if (!"com.mwaldatk.app.dev".equals(context.getPackageName())) {
             result.error("disabled", "Demo receipt requires preview installation", null);
             return;
@@ -310,8 +308,35 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
             result.error("invalid", "Invalid demo receipt", null);
             return;
         }
-        if (system) openSystemPrint(ticket, result);
-        else submitReceipt(ticket, result);
+        switch (call.method) {
+            case "openDemoPrintDialog": openSystemPrint(ticket, result); break;
+            case "createDemoReceiptPdf": exportReceiptPdf(ticket, result); break;
+            default: submitReceipt(ticket, result);
+        }
+    }
+
+    private void exportReceiptPdf(JSONObject ticket, MethodChannel.Result result) {
+        new Thread(() -> {
+            Bitmap receipt = null;
+            PdfDocument document = null;
+            try (ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+                receipt = buildReceiptBitmap(ticket);
+                int width = 165; // 58 mm in PDF points, rounded up.
+                int height = (int) Math.ceil((double) receipt.getHeight() * width / receipt.getWidth());
+                document = new PdfDocument();
+                PdfDocument.Page page = document.startPage(new PdfDocument.PageInfo.Builder(width, height, 0).create());
+                page.getCanvas().drawBitmap(receipt, null, new Rect(0, 0, width, height), null);
+                document.finishPage(page);
+                document.writeTo(bytes);
+                byte[] pdf = bytes.toByteArray();
+                main.post(() -> result.success(pdf));
+            } catch (Exception error) {
+                main.post(() -> result.error("pdf", "Could not generate receipt PDF", null));
+            } finally {
+                if (document != null) document.close();
+                if (receipt != null) receipt.recycle();
+            }
+        }, "moldatk-receipt-pdf").start();
     }
 
     private void openSystemPrint(JSONObject ticket, MethodChannel.Result result) {
@@ -352,7 +377,7 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
     }
 
     private final class DemoReceiptDocument extends PrintDocumentAdapter {
-        private static final float ROLL_WIDTH_POINTS = 164.4f;
+        private static final float MAX_RECEIPT_WIDTH_POINTS = 226.8f; // 80 mm.
         private final Bitmap receipt;
         private PrintAttributes attributes;
         private int sourceRowsPerPage;
@@ -375,7 +400,7 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
                     callback.onLayoutFailed("Invalid print margins");
                     return;
                 }
-                float scale = Math.min(ROLL_WIDTH_POINTS, content.width()) / receipt.getWidth();
+                float scale = Math.min(MAX_RECEIPT_WIDTH_POINTS, content.width()) / receipt.getWidth();
                 sourceRowsPerPage = Math.max(1, (int) (content.height() / scale));
                 pageCount = (receipt.getHeight() + sourceRowsPerPage - 1) / sourceRowsPerPage;
                 attributes = newAttributes;
@@ -396,11 +421,13 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
                 CancellationSignal cancellation, WriteResultCallback callback) {
             List<PageRange> written = new ArrayList<>();
             PrintedPdfDocument document = null;
-            try (FileOutputStream stream = new FileOutputStream(destination.getFileDescriptor())) {
+            try (ParcelFileDescriptor.AutoCloseOutputStream stream =
+                    new ParcelFileDescriptor.AutoCloseOutputStream(destination)) {
                 document = new PrintedPdfDocument(activity, attributes);
                 Rect content = document.getPageContentRect();
-                float width = Math.min(ROLL_WIDTH_POINTS, content.width());
+                float width = Math.min(MAX_RECEIPT_WIDTH_POINTS, content.width());
                 float scale = width / receipt.getWidth();
+                float left = (content.width() - width) / 2;
                 for (int index = 0; index < pageCount; index++) {
                     if (cancellation.isCanceled()) {
                         callback.onWriteCancelled();
@@ -415,17 +442,18 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
                     int bottom = Math.min(top + sourceRowsPerPage, receipt.getHeight());
                     android.graphics.pdf.PdfDocument.Page page = document.startPage(index);
                     page.getCanvas().drawBitmap(receipt, new Rect(0, top, receipt.getWidth(), bottom),
-                            new RectF(0, 0, width, (bottom - top) * scale), null);
+                            new RectF(left, 0, left + width, (bottom - top) * scale), null);
                     document.finishPage(page);
                     written.add(new PageRange(index, index));
                 }
                 document.writeTo(stream);
-                callback.onWriteFinished(written.toArray(new PageRange[0]));
             } catch (Exception error) {
                 callback.onWriteFailed("Could not prepare receipt PDF");
+                return;
             } finally {
                 if (document != null) document.close();
             }
+            callback.onWriteFinished(written.toArray(new PageRange[0]));
         }
 
         @Override

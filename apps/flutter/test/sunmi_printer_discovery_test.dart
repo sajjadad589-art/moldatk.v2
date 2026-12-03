@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +23,30 @@ void main() {
     });
     expect(await const SunmiPrinterDiscovery().isAvailable(), isTrue);
   });
+
+  test(
+    'receipt PDF is returned independently of the printer service',
+    () async {
+      final pdf = Uint8List.fromList('%PDF'.codeUnits);
+      messenger.setMockMethodCallHandler(SunmiPrinterDiscovery.channel, (
+        call,
+      ) async {
+        expect(call.method, 'createDemoReceiptPdf');
+        expect(call.arguments, {
+          'rows': [
+            ['رقم الوصل', 'DEMO-1'],
+          ],
+        });
+        return pdf;
+      });
+      final result = await const SunmiPrinterDiscovery().createDemoReceiptPdf({
+        'rows': [
+          ['رقم الوصل', 'DEMO-1'],
+        ],
+      });
+      expect(result, orderedEquals(pdf));
+    },
+  );
 
   test('diagnostic submission is not proof of paper output', () async {
     messenger.setMockMethodCallHandler(SunmiPrinterDiscovery.channel, (
