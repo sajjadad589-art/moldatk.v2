@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { ExternalLink, Image as ImageIcon, ToggleLeft, ToggleRight, Trash2, UploadCloud } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { safeAdUrl, type AdSlot } from '../lib/advertising';
 
 type AdminAdSlide = {
   id: string;
+  slot_key: AdSlot;
   title: string | null;
   image_url: string;
   link_url: string | null;
@@ -19,13 +21,14 @@ export const AdminAdSlidesPanel: React.FC = () => {
   const [title, setTitle] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
   const [sortOrder, setSortOrder] = useState('0');
+  const [slot, setSlot] = useState<AdSlot>('settings_top');
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const loadSlides = async () => {
     const { data, error } = await supabase
       .from('app_ad_slides')
-      .select('id,title,image_url,link_url,sort_order,is_active,created_at,updated_at')
+      .select('id,slot_key,title,image_url,link_url,sort_order,is_active,created_at,updated_at')
       .order('sort_order', { ascending: true })
       .order('updated_at', { ascending: false });
 
@@ -47,6 +50,10 @@ export const AdminAdSlidesPanel: React.FC = () => {
       return;
     }
 
+    if (linkUrl.trim() && !safeAdUrl(linkUrl)) { setMessage('رابط الإعلان يجب أن يكون HTTP أو HTTPS صالحاً'); return; }
+    if (files.some(file => !['image/jpeg','image/png','image/webp','image/gif'].includes(file.type) || file.size > 5 * 1024 * 1024)) {
+      setMessage('استخدم صور JPG أو PNG أو WebP أو GIF بحجم لا يتجاوز 5MB'); return;
+    }
     setUploading(true);
     setMessage(null);
 
@@ -68,10 +75,10 @@ export const AdminAdSlidesPanel: React.FC = () => {
 
         const { data: publicData } = supabase.storage.from('app-ad-slides').getPublicUrl(filePath);
         rows.push({
-          slot_key: 'settings_top',
+          slot_key: slot,
           title: title.trim() || null,
           image_url: publicData.publicUrl,
-          link_url: linkUrl.trim() || null,
+          link_url: safeAdUrl(linkUrl),
           sort_order: Number(sortOrder || 0) + index,
           is_active: true,
         });
@@ -132,11 +139,16 @@ export const AdminAdSlidesPanel: React.FC = () => {
         <label className="text-xs font-black text-slate-500">صور الإعلان</label>
         <input
           multiple
-          accept="image/*"
+          accept="image/jpeg,image/png,image/webp,image/gif"
           type="file"
           onChange={event => setFiles(Array.from(event.target.files || []))}
           className="w-full border rounded-xl px-3 py-3 mt-1 mb-3 bg-white"
         />
+        <label className="text-xs font-black text-slate-500" htmlFor="ad-placement">مكان الإعلان</label>
+        <select id="ad-placement" value={slot} onChange={e => setSlot(e.target.value as AdSlot)} className="w-full border rounded-xl px-3 py-3 mb-3">
+          <option value="settings_top">شريط متحرك في الرئيسية</option>
+          <option value="app_entry">إعلان عند الدخول</option>
+        </select>
         <input
           placeholder="عنوان داخلي اختياري"
           value={title}
@@ -171,11 +183,11 @@ export const AdminAdSlidesPanel: React.FC = () => {
               <div className="p-3 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs font-black truncate">{slide.title || 'إعلان بدون عنوان'}</p>
-                  <p className="text-[10px] text-slate-500">ترتيب: {slide.sort_order || 0} — {slide.is_active ? 'فعال' : 'متوقف'}</p>
+                  <p className="text-[10px] text-slate-500">{slide.slot_key === 'app_entry' ? 'إعلان الدخول' : 'الشريط'} — ترتيب: {slide.sort_order || 0} — {slide.is_active ? 'فعال' : 'متوقف'}</p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  {slide.link_url && (
-                    <a href={slide.link_url} target="_blank" rel="noreferrer" className="p-2 rounded-lg bg-blue-50 text-blue-700">
+                  {safeAdUrl(slide.link_url) && (
+                    <a href={safeAdUrl(slide.link_url) || undefined} target="_blank" rel="noopener noreferrer" className="p-2 rounded-lg bg-blue-50 text-blue-700">
                       <ExternalLink className="w-4 h-4" />
                     </a>
                   )}

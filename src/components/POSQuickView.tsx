@@ -1,6 +1,8 @@
+import { MobileAdSlider } from './mobile/MobileAdSlider';
+import { EntryAdvertisement } from './mobile/EntryAdvertisement';
 import { hasMonthlyPricing, NO_TARIFF_LABEL } from '../utils/pricingAvailability';
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, LogOut, UserPlus, Zap, MapPin, Wifi, WifiOff, Smartphone, Monitor, CheckCircle2, CreditCard } from 'lucide-react';
+import { Search, LogOut, UserPlus, Zap, MapPin, Wifi, WifiOff, Smartphone, Monitor, CheckCircle2, CreditCard, Home, Users, ReceiptText, Settings } from 'lucide-react';
 import { PaymentMethodModal, PaymentExecutionData } from './PaymentMethodModal';
 import { Subscriber, SubscriptionTierPricing, GeneratorSpecs, Collector, CollectorPermissions, SubscriberInvoice } from '../types';
 import { calculateSubscriberBill } from '../utils/formatters';
@@ -51,8 +53,16 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
   onChangeViewMode,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [selectedLineFilter, setSelectedLineFilter] = useState<string>('all');
-  const [showPaidList, setShowPaidList] = useState(false);
+  const [collectorTab, setCollectorTab] = useState<'home' | 'subscribers' | 'paid' | 'settings'>('home');
+  const showPaidList = collectorTab === 'paid';
+  const navigateCollector = (tab: typeof collectorTab) => {
+    setSearchTerm('');
+    setSelectedLineFilter('all');
+    setCollectorTab(tab);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
   const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
   const [paymentSubscriber, setPaymentSubscriber] = useState<Subscriber | null>(null);
   const [paymentSuccess, setPaymentSuccess] = useState<{ name: string; amount: number; method: string } | null>(null);
@@ -84,7 +94,8 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
 
   const handleConfirmPayment = (data: PaymentExecutionData) => {
     if (!hasMonthlyPricing(pricingTiers)) return;
-    const sub = subscribers.find(s => s.id === data.subscriberId);
+    if (data.method === 'free' ? !permissions.canApplyFreeExemption : data.method === 'unpaid' ? !permissions.canCancelPayments : !permissions.canCollectPayments) return;
+    const sub = collectibleSubscribers.find(s => s.id === data.subscriberId);
     if (!sub) return;
 
     const now = new Date();
@@ -186,7 +197,7 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
         onAddAuditLog({ category: 'payment', title: 'تسديد مقطوع — تصفية كاملة', details: 'إجمالي الذمة قبل التسوية ' + settlement.totalDebtBefore.toLocaleString('en-US') + ' | المستلم فعلياً ' + received.toLocaleString('en-US') + ' | فرق التسوية ' + settlement.waivedAmount.toLocaleString('en-US') + ' | الرصيد المتبقي 0', entityId: sub.id, entityName: sub.fullName + ' (' + (sub.code || sub.subscriberCode) + ')', actorName: data.collectorName || collectorName || 'المحاسب', amount: received });
         setPaymentSubscriber(null);
         setPaymentSuccess({ name: sub.fullName, amount: received, method: data.method });
-        if (data.autoPrintReceipt) window.setTimeout(() => onOpenReceiptModal(updated, receiptInvoice, true), 650);
+        if (data.autoPrintReceipt && permissions.canPrintReceipts) window.setTimeout(() => onOpenReceiptModal(updated, receiptInvoice, true), 650);
         window.setTimeout(() => setPaymentSuccess(null), 1800);
       } catch (error) { console.error('Lump settlement failed:', error); }
       return;
@@ -250,7 +261,7 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
     setPaymentSubscriber(null);
     setPaymentSuccess({ name: sub.fullName, amount: paymentAmount, method: data.method });
 
-    if (data.autoPrintReceipt) {
+    if (data.autoPrintReceipt && permissions.canPrintReceipts) {
       window.setTimeout(() => onOpenReceiptModal(updated, receiptInvoice, true), 650);
     }
     window.setTimeout(() => setPaymentSuccess(null), 1800);
@@ -383,7 +394,7 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
 
   return (
     <div className="moldatk-safe-screen min-h-screen bg-[#070d1e] text-white p-4 sm:p-6 font-['Cairo'] select-none flex justify-center" dir="rtl">
-      <div className={`w-full ${viewMode === 'mobile' ? 'max-w-md border-x border-blue-900/40 shadow-2xl px-3' : 'max-w-6xl'} space-y-6 pb-12 transition-all`}>
+      <div className={`w-full ${viewMode === 'mobile' ? 'max-w-md border-x border-blue-900/40 shadow-2xl px-3' : 'max-w-6xl'} space-y-6 pb-28 transition-all`}>
         
         {/* الشريط العلوي */}
         <div className="flex items-center justify-between gap-2">
@@ -397,11 +408,8 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
           </button>
 
           <div className="flex items-center justify-center gap-1.5 min-w-0 px-1">
-            <h1 className="text-base sm:text-xl font-black text-[#F2B544] truncate">{generatorSpecs.generatorName || 'مولدتك'}</h1>
-            <span className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[8px] font-bold whitespace-nowrap ${isOnline ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25' : 'bg-rose-500/10 text-rose-400 border-rose-500/25'}`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-emerald-400' : 'bg-rose-400'}`} />
-              <span>{isOnline ? 'متصل' : 'غير متصل'}</span>
-            </span>
+            <h1 className="text-base sm:text-xl font-black text-blue-100 truncate">{generatorSpecs.generatorName || 'مولدتك'}</h1>
+            <div id="moldatk-sync-status-slot" className="shrink-0" />
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -436,15 +444,17 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
           </div>
         </div>
 
+        <EntryAdvertisement />
+        {collectorTab === 'home' && <>
         {/* معلومات الجابي */}
-        <div className="flex items-center justify-between bg-[#101b35] border border-blue-900/40 p-3.5 rounded-2xl shadow-md">
+        <div className="flex items-center justify-between bg-gradient-to-l from-[#14284a] to-[#101b35] border border-blue-800/50 p-4 rounded-2xl shadow-md">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-blue-600/30 text-blue-400 flex items-center justify-center font-bold">
               👤
             </div>
             <div>
               <span className="text-[10px] text-slate-400 block">الجابي / المحاسب الميداني</span>
-              <span className="text-xs font-black text-white">{collectorName}</span>
+              <span className="text-sm font-black text-white">مرحباً، {collectorName}</span>
             </div>
           </div>
 
@@ -455,6 +465,7 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
           </div>
         </div>
 
+        <MobileAdSlider />
         {/* لوحة التحكم الميدانية */}
         <div className="space-y-4 pt-1">
           <div className="flex items-center justify-between">
@@ -471,9 +482,9 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-[#101b35] border border-blue-900/40 p-3.5 rounded-3xl text-center space-y-1 shadow-md">
-              <span className="text-[11px] text-slate-400 block">تم تحصيله</span>
-              <span className="text-sm sm:text-base font-black text-emerald-400" dir="ltr">
+            <div className="col-span-2 sm:col-span-1 bg-gradient-to-br from-blue-700 to-[#143366] border border-blue-500/40 p-4 rounded-3xl text-right space-y-2 shadow-lg">
+              <span className="text-xs text-blue-100 block">إجمالي تحصيل المشتركين ضمن النطاق</span>
+              <span className="block text-2xl font-black text-white tabular-nums" dir="ltr">
                 {totalCollected.toLocaleString('en-US')} {generatorSpecs.currency || 'د.ع'}
               </span>
             </div>
@@ -492,8 +503,8 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
               </span>
             </div>
 
-            <div
-              onClick={() => setShowPaidList(!showPaidList)}
+            <button type="button"
+              onClick={() => navigateCollector('paid')}
               className="bg-[#101b35] border border-emerald-500/30 hover:border-emerald-500/60 p-3.5 rounded-3xl text-center space-y-1 shadow-md cursor-pointer transition-all flex flex-col justify-between"
             >
               <div className="flex items-center justify-center gap-1 text-[11px] text-emerald-400 font-bold">
@@ -503,10 +514,12 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
               <span className="text-base sm:text-lg font-black text-emerald-300">
                 {dashboardPaidSubscribers.length} مشترك
               </span>
-            </div>
+            </button>
           </div>
         </div>
 
+        <button type="button" onClick={() => navigateCollector('subscribers')} className="w-full bg-blue-600 hover:bg-blue-500 rounded-2xl p-3.5 text-sm font-black flex items-center justify-center gap-2"><Search className="w-5 h-5" /> البحث وتسديد الاشتراكات</button>
+        </>}
         {showPaidList && (
           <div className="bg-emerald-950/20 border border-emerald-500/30 rounded-3xl p-4 space-y-3 animate-in fade-in duration-200">
             <div className="flex items-center justify-between pb-2 border-b border-emerald-500/20">
@@ -515,14 +528,14 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
                 <span>قائمة المشتركين الذين سددوا ({paidSubscribersList.length})</span>
               </h4>
               <button
-                onClick={() => setShowPaidList(false)}
+                onClick={() => navigateCollector('home')}
                 className="text-[11px] text-slate-400 hover:text-white cursor-pointer"
               >
-                إخفاء القائمة
+                العودة للرئيسية
               </button>
             </div>
 
-            <div className="space-y-2 max-h-60 overflow-y-auto">
+            <div className="space-y-2">
               {paidSubscribersList.length === 0 ? (
                 <div className="text-center py-4 text-slate-400 text-xs">لا يوجد مشتركين مسددين حالياً.</div>
               ) : (
@@ -531,7 +544,7 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
                   return (
                     <div
                       key={sub.id}
-                      onClick={() => onOpenReceiptModal(sub, null, true)}
+                      onClick={() => { if (permissions.canPrintReceipts) onOpenReceiptModal(sub, null, true); }}
                       className="flex items-center justify-between p-3 rounded-2xl bg-emerald-700 border-2 border-emerald-400 hover:bg-emerald-600 cursor-pointer transition-all shadow-md"
                     >
                       <div className="flex items-center gap-2">
@@ -550,6 +563,8 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
           </div>
         )}
 
+        {collectorTab === 'subscribers' && <>
+        <h2 className="text-lg font-black">المشتركون</h2>
         <div className="space-y-2">
           <span className="text-[11px] text-slate-400 flex items-center gap-1">
             <MapPin className="w-3.5 h-3.5 text-blue-400" />
@@ -575,7 +590,7 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
             >
               الكل
             </button>
-            {lines.map(line => (
+            {accessibleLines.map(line => (
               <button
                 key={line.id}
                 onClick={() => setSelectedLineFilter(line.id)}
@@ -594,7 +609,9 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute right-4 top-4" />
           <input
+            ref={searchInputRef}
             type="text"
+            aria-label="البحث عن مشترك"
             value={searchTerm}
             onChange={e => setSearchTerm(e.target.value)}
             placeholder="ابحث برقم المشترك، الاسم، الهاتف، أو الكابينة..."
@@ -620,42 +637,53 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
                 : Math.max(0, Number(sub.amountDue || calculateSubscriberBill(sub.amperes, sub.tier, pricingTiers).total || 0));
               const lineObj = lines.find(l => l.id === sub.lineId);
               return (
-                <div
+                <button
+                  type="button"
                   key={sub.id}
                   data-design="collector-approved-card-v3"
-                  onClick={() => { if (permissions.canCollectPayments || permissions.canCancelPayments || permissions.canApplyFreeExemption) setPaymentSubscriber(sub); }}
-                  className="relative overflow-hidden rounded-[26px] border border-rose-300/60 bg-gradient-to-r from-[#c4142d] via-[#aa1028] to-[#7a0b20] px-4 py-5 sm:px-6 sm:py-6 shadow-[0_10px_30px_rgba(120,10,32,0.34)] active:scale-[0.99] transition-transform cursor-pointer"
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setPaymentSubscriber(sub); }}
+                  disabled={!permissions.canCollectPayments && !permissions.canCancelPayments && !permissions.canApplyFreeExemption}
+                  onClick={() => setPaymentSubscriber(sub)}
+                  className="w-full text-right bg-[#101b35] border border-blue-900/50 hover:border-blue-500/60 rounded-2xl px-4 py-4 shadow-md transition-colors disabled:opacity-70 disabled:cursor-default"
                   aria-label={`فتح تسديد المشترك ${sub.fullName}`}
                 >
-                  <div className="grid grid-cols-[1.25fr_1fr_0.72fr] items-center divide-x divide-white/20" dir="rtl">
-                    <div className="min-w-0 px-3 sm:px-4 text-right">
-                      <span className="block text-[12px] sm:text-sm font-bold text-white/75">اسم المشترك</span>
-                      <span className="mt-1 block truncate text-[22px] sm:text-[28px] font-black leading-tight text-white">{sub.fullName}</span>
+                  <div className="flex items-center gap-3">
+                    <span className="w-10 h-10 shrink-0 flex items-center justify-center rounded-full bg-blue-600/20 text-blue-300"><Zap className="w-5 h-5" /></span>
+                    <div className="flex-1 min-w-0">
+                      <span className="block font-black text-sm sm:text-lg text-white break-words">{sub.fullName}</span>
+                      <span className="block mt-1 text-xs text-slate-400">{sub.amperes} أمبير • {lineObj?.name || 'الخط الرئيسي'}</span>
+                      <span className="inline-block mt-2 text-[10px] text-amber-200 bg-amber-500/15 rounded-full px-2 py-1">غير مسدد بالكامل</span>
                     </div>
-
-                    <div className="px-3 sm:px-4 text-center">
-                      <span className="block text-[12px] sm:text-sm font-bold text-white/75">المبلغ المطلوب</span>
-                      <span className="mt-1 block whitespace-nowrap text-[21px] sm:text-[27px] font-black leading-tight text-white tabular-nums" dir="ltr">{dueAmount.toLocaleString('en-US')} {generatorSpecs.currency || 'د.ع'}</span>
-                    </div>
-
-                    <div className="px-3 sm:px-4 text-center">
-                      <span className="block text-[12px] sm:text-sm font-bold text-white/75">الأمبير</span>
-                      <div className="mt-1 flex items-center justify-center gap-1.5">
-                        <Zap className="h-5 w-5 sm:h-6 sm:w-6 shrink-0 fill-amber-400 text-[#F2B544]" />
-                        <span className="text-[24px] sm:text-[30px] font-black leading-none text-white tabular-nums">{sub.amperes}</span>
-                      </div>
+                    <div className="shrink-0 max-w-[46%] text-left">
+                      <span className="block text-[10px] text-slate-400">المبلغ المستحق</span>
+                      <span className="block mt-1 font-black text-sm sm:text-lg text-amber-200 tabular-nums break-words" dir="ltr">{dueAmount.toLocaleString('en-US')} {generatorSpecs.currency || 'د.ع'}</span>
                     </div>
                   </div>
-                </div>
+                </button>
               );
             })
           )}
         </div>
 
 
+        </>}
+        {collectorTab === 'settings' && <section className="space-y-3" aria-label="إعدادات الجابي">
+          <h2 className="text-lg font-black">الإعدادات</h2>
+          <div className="rounded-2xl border border-blue-900/50 bg-[#101b35] p-4 space-y-2">
+            <p className="text-xs text-slate-400">حساب الجابي</p><p className="font-bold">{collectorName}</p>
+            <p className="text-sm text-slate-300">{generatorSpecs.generatorName}</p>
+          </div>
+          <div className="rounded-2xl border border-blue-900/50 bg-[#101b35] p-4 space-y-2">
+            <h3 className="text-sm font-bold">صلاحياتي</h3>
+            {[['استلام التسديدات', permissions.canCollectPayments], ['طباعة الوصولات', permissions.canPrintReceipts], ['إضافة مشترك', permissions.canAddSubscribers], ['إلغاء التسديد', permissions.canCancelPayments]].map(([label, allowed]) => <p key={String(label)} className="flex justify-between text-sm"><span>{label}</span><span className={allowed ? 'text-emerald-300' : 'text-slate-400'}>{allowed ? 'مسموح' : 'غير مسموح'}</span></p>)}
+          </div>
+          {onChangeViewMode && <button type="button" onClick={() => onChangeViewMode(viewMode === 'mobile' ? 'desktop' : 'mobile')} className="w-full rounded-2xl border border-blue-900/50 bg-[#101b35] p-4 text-right text-sm">تبديل العرض: {viewMode === 'mobile' ? 'وضع الحاسوب' : 'وضع الهاتف'}</button>}
+          <button type="button" onClick={onLogout} className="w-full rounded-2xl bg-rose-950/50 border border-rose-500/40 p-4 text-rose-200 text-sm font-bold">تسجيل الخروج</button>
+        </section>}
+        <nav aria-label="تنقل الجابي" className="fixed bottom-0 inset-x-0 z-30 border-t border-blue-900/50 bg-[#0b1428]/95 backdrop-blur" style={{paddingBottom:'env(safe-area-inset-bottom, 0px)'}}>
+          <div className="max-w-lg mx-auto grid grid-cols-4 px-2 py-2">
+            {([{id:'home',label:'الرئيسية',Icon:Home},{id:'subscribers',label:'المشتركون',Icon:Users},{id:'paid',label:'المسددون',Icon:ReceiptText},{id:'settings',label:'الإعدادات',Icon:Settings}] as const).map(({id,label,Icon}) => <button type="button" key={id} aria-current={collectorTab === id ? 'page' : undefined} onClick={() => navigateCollector(id)} className={`flex flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-bold ${collectorTab === id ? 'text-blue-300 bg-blue-500/10' : 'text-slate-400'}`}><Icon className="w-5 h-5"/>{label}</button>)}
+          </div>
+        </nav>
         <PaymentMethodModal
           isOpen={Boolean(paymentSubscriber)}
           onClose={() => setPaymentSubscriber(null)}
@@ -669,15 +697,15 @@ export const POSQuickView: React.FC<POSQuickViewProps> = ({
 
         {paymentSuccess && (
           <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/45 backdrop-blur-[2px] px-4" dir="rtl">
-            <div className="w-full max-w-sm rounded-3xl bg-white text-slate-900 shadow-2xl border border-emerald-100 px-6 py-8 text-center animate-in zoom-in-95 fade-in duration-200">
-              <div className="mx-auto mb-4 w-20 h-20 rounded-full bg-emerald-100 flex items-center justify-center ring-8 ring-emerald-50">
-                <CheckCircle2 className="w-12 h-12 text-emerald-600 animate-pulse" />
+            <div className="w-full max-w-sm rounded-3xl bg-[#101b35] text-white shadow-2xl border border-emerald-500/30 px-6 py-8 text-center animate-in zoom-in-95 fade-in duration-200">
+              <div className="mx-auto mb-4 w-20 h-20 rounded-full bg-emerald-500/20 flex items-center justify-center ring-8 ring-emerald-500/10">
+                <CheckCircle2 className="w-12 h-12 text-emerald-400" />
               </div>
-              <h3 className="text-xl font-black text-emerald-700 mb-2">تم التسديد بنجاح</h3>
-              <p className="text-sm font-bold text-slate-700 leading-7">
-                تم تسديد المشترك <span className="text-slate-950">{paymentSuccess.name}</span>
+              <h3 className="text-xl font-black text-emerald-300 mb-2">تم التسديد بنجاح</h3>
+              <p className="text-sm font-bold text-slate-300 leading-7">
+                تم تسديد المشترك <span className="text-white">{paymentSuccess.name}</span>
               </p>
-              <p className="mt-1 text-base font-black text-blue-700">
+              <p className="mt-1 text-base font-black text-blue-300">
                 {paymentSuccess.method === 'free'
                   ? 'إعفاء مجاني — 0 د.ع'
                   : `مبلغ ${paymentSuccess.amount.toLocaleString('en-US')} ${generatorSpecs.currency || 'د.ع'}`}
