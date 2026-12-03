@@ -10,7 +10,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        bridge = FlutterSunmiBridge(applicationContext)
+        bridge = FlutterSunmiBridge(this)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "moldatk/sunmi")
         channel?.setMethodCallHandler(bridge)
     }

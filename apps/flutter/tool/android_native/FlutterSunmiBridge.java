@@ -6,10 +6,20 @@ import android.graphics.Color;
 import android.graphics.BitmapFactory;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.os.ParcelFileDescriptor;
+import android.print.PageRange;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintDocumentInfo;
+import android.print.PrintManager;
+import android.print.pdf.PrintedPdfDocument;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
@@ -21,10 +31,12 @@ import com.sunmi.peripheral.printer.InnerPrinterManager;
 import com.sunmi.peripheral.printer.SunmiPrinterService;
 
 import java.util.ArrayList;
+import java.io.FileOutputStream;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import android.content.Context;
+import android.app.Activity;
 import android.os.Build;
 import org.json.JSONObject;
 import org.json.JSONArray;
@@ -35,14 +47,16 @@ import io.flutter.plugin.common.MethodChannel;
 // that the paper was printed. No automatic print retries.
 public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler {
     private final Context context;
+    private final Activity activity;
     private final AtomicBoolean diagnosticInFlight = new AtomicBoolean(false);
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile SunmiPrinterService printerService;
     private volatile boolean binding = false;
     private volatile boolean closed = false;
 
-    public FlutterSunmiBridge(Context context) {
-        this.context = context.getApplicationContext();
+    public FlutterSunmiBridge(Activity activity) {
+        this.activity = activity;
+        this.context = activity.getApplicationContext();
     }
 
     private final InnerPrinterCallback callback = new InnerPrinterCallback() {
@@ -93,7 +107,11 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
             return;
         }
         if ("printDemoReceipt".equals(call.method)) {
-            printDemoReceipt(call, result);
+            printDemoReceipt(call, result, false);
+            return;
+        }
+        if ("openDemoPrintDialog".equals(call.method)) {
+            printDemoReceipt(call, result, true);
             return;
         }
         // Print is deliberately disabled until an authenticated verified
@@ -255,7 +273,7 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
         submitReceipt(ticket, result);
     }
 
-    private void printDemoReceipt(MethodCall call, MethodChannel.Result result) {
+    private void printDemoReceipt(MethodCall call, MethodChannel.Result result, boolean system) {
         if (!"com.mwaldatk.app.dev".equals(context.getPackageName())) {
             result.error("disabled", "Demo receipt requires preview installation", null);
             return;
@@ -292,7 +310,126 @@ public final class FlutterSunmiBridge implements MethodChannel.MethodCallHandler
             result.error("invalid", "Invalid demo receipt", null);
             return;
         }
-        submitReceipt(ticket, result);
+        if (system) openSystemPrint(ticket, result);
+        else submitReceipt(ticket, result);
+    }
+
+    private void openSystemPrint(JSONObject ticket, MethodChannel.Result result) {
+        PrintManager printer = (PrintManager) activity.getSystemService(Context.PRINT_SERVICE);
+        if (printer == null) {
+            result.success("unavailable");
+            return;
+        }
+        new Thread(() -> {
+            try {
+                Bitmap receipt = buildReceiptBitmap(ticket);
+                main.post(() -> {
+                    try {
+                        if (closed || activity.isFinishing() || activity.isDestroyed()) {
+                            receipt.recycle();
+                            result.success("unavailable");
+                            return;
+                        }
+                        int widthMils = 2283; // 58 mm roll.
+                        int heightMils = Math.max(1575, (int) Math.ceil(
+                                (double) receipt.getHeight() * widthMils / receipt.getWidth()));
+                        PrintAttributes attributes = new PrintAttributes.Builder()
+                                .setMediaSize(new PrintAttributes.MediaSize("moldatk_roll", "58 mm", widthMils, heightMils))
+                                .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                                .setColorMode(PrintAttributes.COLOR_MODE_MONOCHROME)
+                                .build();
+                        printer.print("Moldatk receipt", new DemoReceiptDocument(receipt), attributes);
+                        result.success("submitted");
+                    } catch (Exception error) {
+                        receipt.recycle();
+                        result.success("unavailable");
+                    }
+                });
+            } catch (Exception error) {
+                main.post(() -> result.success("unavailable"));
+            }
+        }, "moldatk-android-receipt").start();
+    }
+
+    private final class DemoReceiptDocument extends PrintDocumentAdapter {
+        private static final float ROLL_WIDTH_POINTS = 164.4f;
+        private final Bitmap receipt;
+        private PrintAttributes attributes;
+        private int sourceRowsPerPage;
+        private int pageCount;
+
+        DemoReceiptDocument(Bitmap receipt) { this.receipt = receipt; }
+
+        @Override
+        public void onLayout(PrintAttributes oldAttributes, PrintAttributes newAttributes,
+                CancellationSignal cancellation, LayoutResultCallback callback, Bundle extras) {
+            if (cancellation.isCanceled()) {
+                callback.onLayoutCancelled();
+                return;
+            }
+            PrintedPdfDocument document = null;
+            try {
+                document = new PrintedPdfDocument(activity, newAttributes);
+                Rect content = document.getPageContentRect();
+                if (content.width() <= 0 || content.height() <= 0) {
+                    callback.onLayoutFailed("Invalid print margins");
+                    return;
+                }
+                float scale = Math.min(ROLL_WIDTH_POINTS, content.width()) / receipt.getWidth();
+                sourceRowsPerPage = Math.max(1, (int) (content.height() / scale));
+                pageCount = (receipt.getHeight() + sourceRowsPerPage - 1) / sourceRowsPerPage;
+                attributes = newAttributes;
+                PrintDocumentInfo info = new PrintDocumentInfo.Builder("Moldatk-receipt.pdf")
+                        .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                        .setPageCount(pageCount)
+                        .build();
+                callback.onLayoutFinished(info, !newAttributes.equals(oldAttributes));
+            } catch (Exception error) {
+                callback.onLayoutFailed("Could not lay out receipt");
+            } finally {
+                if (document != null) document.close();
+            }
+        }
+
+        @Override
+        public void onWrite(PageRange[] pages, ParcelFileDescriptor destination,
+                CancellationSignal cancellation, WriteResultCallback callback) {
+            List<PageRange> written = new ArrayList<>();
+            PrintedPdfDocument document = null;
+            try (FileOutputStream stream = new FileOutputStream(destination.getFileDescriptor())) {
+                document = new PrintedPdfDocument(activity, attributes);
+                Rect content = document.getPageContentRect();
+                float width = Math.min(ROLL_WIDTH_POINTS, content.width());
+                float scale = width / receipt.getWidth();
+                for (int index = 0; index < pageCount; index++) {
+                    if (cancellation.isCanceled()) {
+                        callback.onWriteCancelled();
+                        return;
+                    }
+                    boolean selected = false;
+                    for (PageRange range : pages) {
+                        if (range.getStart() <= index && index <= range.getEnd()) selected = true;
+                    }
+                    if (!selected) continue;
+                    int top = index * sourceRowsPerPage;
+                    int bottom = Math.min(top + sourceRowsPerPage, receipt.getHeight());
+                    android.graphics.pdf.PdfDocument.Page page = document.startPage(index);
+                    page.getCanvas().drawBitmap(receipt, new Rect(0, top, receipt.getWidth(), bottom),
+                            new RectF(0, 0, width, (bottom - top) * scale), null);
+                    document.finishPage(page);
+                    written.add(new PageRange(index, index));
+                }
+                document.writeTo(stream);
+                callback.onWriteFinished(written.toArray(new PageRange[0]));
+            } catch (Exception error) {
+                callback.onWriteFailed("Could not prepare receipt PDF");
+            } finally {
+                if (document != null) document.close();
+            }
+        }
+
+        @Override
+        public void onFinish() { receipt.recycle(); }
     }
 
     private String receiptText(Object value, int maximum) {

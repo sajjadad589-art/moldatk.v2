@@ -153,14 +153,14 @@ class _OfflineDemoReceiptState extends State<OfflineDemoReceipt> {
       ? template.systemFooter
       : '';
 
-  Future<void> _print(BuildContext context) async {
+  Future<void> _print(BuildContext context, {required bool system}) async {
     if (_printing) return;
     setState(() => _printing = true);
     try {
       final qr = _qr;
       final qrDataUrl = qr == null ? null : await _qrDataUrl(qr);
       if (!context.mounted) return;
-      final outcome = await const SunmiPrinterDiscovery().printDemoReceipt({
+      final fields = <String, Object?>{
         'headers': _headers,
         'rows': [
           for (final (label, value) in _rows) [label, value],
@@ -170,14 +170,22 @@ class _OfflineDemoReceiptState extends State<OfflineDemoReceipt> {
         'qrCaption': template.qrCaption,
         'footerSystemText': _systemFooter,
         'qrDataUrl': ?qrDataUrl,
-      });
+      };
+      const printer = SunmiPrinterDiscovery();
+      final outcome = await (system
+          ? printer.openDemoPrintDialog(fields)
+          : printer.printDemoReceipt(fields));
       if (!context.mounted) return;
       _printNotice(switch (outcome) {
         SunmiDiagnosticResult.unavailable =>
-          'طابعة SUNMI غير متاحة على هذا الجهاز.',
+          system
+              ? 'خدمة الطباعة غير متاحة على هذا الجهاز.'
+              : 'طابعة SUNMI غير متاحة. جرّب طباعة من الجهاز.',
         SunmiDiagnosticResult.busy => 'الطابعة مشغولة.',
         SunmiDiagnosticResult.submitted =>
-          'أُرسل الوصل للطابعة. تحقق من الورقة.',
+          system
+              ? 'تم فتح نافذة الطباعة من الجهاز.'
+              : 'أُرسل الوصل للطابعة. تحقق من الورقة.',
         SunmiDiagnosticResult.unknown =>
           'تعذر تأكيد نتيجة الطباعة. تحقق من الطابعة.',
       });
@@ -195,7 +203,7 @@ class _OfflineDemoReceiptState extends State<OfflineDemoReceipt> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('معاينة الإيصال'),
+      title: Text(widget.sample ? 'معاينة نموذج الوصل' : 'معاينة الإيصال'),
       actions: const [OfflineConnectionButton()],
     ),
     body: SafeArea(
@@ -312,11 +320,14 @@ class _OfflineDemoReceiptState extends State<OfflineDemoReceipt> {
             label: const Text('نسخ الإيصال التجريبي'),
           ),
           FilledButton.icon(
-            onPressed: _printing ? null : () => _print(context),
+            onPressed: _printing ? null : () => _print(context, system: true),
             icon: const Icon(Icons.print_outlined),
-            label: Text(
-              widget.sample ? 'طباعة نموذج تجريبي' : 'طباعة الوصل التجريبي',
-            ),
+            label: const Text('طباعة من الجهاز'),
+          ),
+          OutlinedButton.icon(
+            onPressed: _printing ? null : () => _print(context, system: false),
+            icon: const Icon(Icons.print_outlined),
+            label: const Text('طباعة SUNMI'),
           ),
         ],
       ),

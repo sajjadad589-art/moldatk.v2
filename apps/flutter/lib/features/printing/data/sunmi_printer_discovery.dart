@@ -26,6 +26,10 @@ class SunmiPrinterDiscovery {
   Future<SunmiDiagnosticResult> printDemoReceipt(Map<String, Object?> fields) =>
       _printTest('printDemoReceipt', fields);
 
+  Future<SunmiDiagnosticResult> openDemoPrintDialog(
+    Map<String, Object?> fields,
+  ) => _printTest('openDemoPrintDialog', fields);
+
   Future<SunmiDiagnosticResult> _printTest(
     String method, [
     Map<String, Object?>? fields,

@@ -69,11 +69,11 @@ void main() {
         ),
       ),
     );
-    final printButton = find.text('طباعة الوصل التجريبي');
+    final printButton = find.text('طباعة من الجهاز');
     await tester.scrollUntilVisible(printButton, 250);
     await tester.tap(printButton);
     await tester.pump();
-    expect(calls.single.method, 'printDemoReceipt');
+    expect(calls.single.method, 'openDemoPrintDialog');
     final payload = calls.single.arguments as Map;
     expect(payload['headers'], contains('مولدة السلام'));
     expect(payload['rows'].toString(), isNot(contains(receipt.subscriberName)));
@@ -82,7 +82,7 @@ void main() {
     expect(calls.length, 1);
     pending.complete('submitted');
     await tester.pumpAndSettle();
-    expect(find.text('أُرسل الوصل للطابعة. تحقق من الورقة.'), findsOneWidget);
+    expect(find.text('تم فتح نافذة الطباعة من الجهاز.'), findsOneWidget);
   });
 
   testWidgets('receipt uses selected fields and shows the configured QR', (

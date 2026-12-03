@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X, Printer, Share2 } from 'lucide-react';
 import { Subscriber, GeneratorSpecs, SubscriptionTierPricing, SubscriberInvoice, InvoiceTemplateSettings } from '../types';
 import { formatCurrency, formatNumberArabic } from '../utils/formatters';
-import { isNativeAndroid, printSunmiReceipt } from '../utils/sunmiPrinter';
+import { hasSunmiReceiptPrinter, isNativeAndroid, printSunmiReceipt } from '../utils/sunmiPrinter';
+import { printReceiptUsingSystem } from '../utils/receiptSystemPrint';
 import { ensureSubscriberPortalLink, makeSubscriberPortalQr, recordSubscriberReceiptPayment } from '../lib/subscriberPortal';
 import { normalizeInvoiceTemplate } from '../lib/invoiceTemplate';
 
@@ -34,6 +35,10 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
 }) => {
   const lastAutoPrintedReceiptRef = useRef('');
   const lastRecordedReceiptRef = useRef('');
+  const receiptElement = useRef<HTMLDivElement>(null);
+  const printInFlight = useRef(false);
+  const [printing, setPrinting] = useState(false);
+  const [printError, setPrintError] = useState('');
   const [printAnimationKey, setPrintAnimationKey] = useState(0);
   const [qr, setQr] = useState<{ key: string; url: string; qrDataUrl: string }>();
   const template = normalizeInvoiceTemplate(invoiceTemplate);
@@ -191,38 +196,44 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
     window.setTimeout(() => onClose(), 220);
   };
 
-  const handlePrint = async () => {
-    if (!finalized) {
-      window.alert(isFree ? 'الحساب المجاني لا يصدر له وصل تسديد.' : 'لا يمكن طباعة الوصل قبل إكمال عملية التسديد وحفظها.');
-      return;
-    }
+  const handlePrint = async (mode: 'system' | 'sunmi' | 'auto') => {
+    if (!finalized || printInFlight.current) return;
+    printInFlight.current = true;
+    setPrinting(true);
+    setPrintError('');
 
-    let printPortalUrl = portalUrl;
-    let printPortalQrDataUrl = portalQrDataUrl;
-    if (qrKey && !printPortalQrDataUrl) {
-      try {
-        if (customQrUrl) {
-          printPortalUrl = customQrUrl;
-          printPortalQrDataUrl = await makeSubscriberPortalQr(customQrUrl);
-        } else if (generatorId && subscriberId) {
-          const link = await ensureSubscriberPortalLink(generatorId, subscriberId);
-          printPortalUrl = link.url;
-          printPortalQrDataUrl = link.qrDataUrl;
-        }
-        setQr({ key: qrKey, url: printPortalUrl, qrDataUrl: printPortalQrDataUrl });
-      } catch (error) {
-        console.warn('سيتم طباعة الوصل بدون QR لأن رابط المشترك غير متوفر حالياً:', error);
+    const openSystemPrint = async () => {
+      if (!receiptElement.current) throw new Error('Receipt unavailable');
+      await printReceiptUsingSystem(receiptElement.current, template.paperSize);
+    };
+
+    try {
+      if (mode === 'system' || !isNativeAndroid() || (mode === 'auto' && !await hasSunmiReceiptPrinter())) {
+        await openSystemPrint();
+        return;
       }
-    }
 
-    // MOLDATK_SCREEN_PRINT_MOTION_V2
-    // The receipt animation starts only when a real print action starts.
-    setPrintAnimationKey(key => key + 1);
-    await new Promise<void>(resolve => window.setTimeout(resolve, 700));
+      let printPortalUrl = portalUrl;
+      let printPortalQrDataUrl = portalQrDataUrl;
+      if (qrKey && !printPortalQrDataUrl) {
+        try {
+          if (customQrUrl) {
+            printPortalUrl = customQrUrl;
+            printPortalQrDataUrl = await makeSubscriberPortalQr(customQrUrl);
+          } else if (generatorId && subscriberId) {
+            const link = await ensureSubscriberPortalLink(generatorId, subscriberId);
+            printPortalUrl = link.url;
+            printPortalQrDataUrl = link.qrDataUrl;
+          }
+          setQr({ key: qrKey, url: printPortalUrl, qrDataUrl: printPortalQrDataUrl });
+        } catch (error) {
+          console.warn('رابط المشترك غير متاح للطباعة حالياً', error);
+        }
+      }
 
-    if (isNativeAndroid()) {
+      setPrintAnimationKey(key => key + 1);
       try {
-        await printSunmiReceipt({
+        const submitted = await printSunmiReceipt({
           header: generatorName,
           systemTitle: template.systemBrandText,
           subTitle: template.subTitle,
@@ -302,76 +313,32 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
           qrCaption: template.qrCaption,
           footerSystemText: template.footerSystemText,
         });
-        closeAfterAutomaticPrint();
-        return;
+        if (submitted) {
+          closeAfterAutomaticPrint();
+          return;
+        }
       } catch (error) {
-        console.error('تعذر استخدام طابعة SUNMI، سيتم استخدام طباعة المتصفح:', error);
+        console.warn('تعذر إرسال الوصل إلى SUNMI', error);
       }
-    }
 
-    if (printPortalQrDataUrl && printPortalQrDataUrl !== portalQrDataUrl) {
-      await new Promise<void>(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve())));
-    }
-
-    const receipt = document.getElementById('thermal-receipt-printable');
-    if (!receipt) return;
-
-    const normalizedPaperSize = template.paperSize === 'thermal' ? 'thermal_58' : template.paperSize;
-    const pageWidthMm = normalizedPaperSize === 'thermal_80' ? 80 : normalizedPaperSize === 'a5' ? 148 : normalizedPaperSize === 'a4' ? 210 : 58;
-    const receiptWidthMm = normalizedPaperSize === 'thermal_80' ? 78 : normalizedPaperSize === 'a5' ? 138 : normalizedPaperSize === 'a4' ? 190 : 56;
-    const pageSizeCss = normalizedPaperSize === 'a5' ? 'A5 portrait' : normalizedPaperSize === 'a4' ? 'A4 portrait' : `${pageWidthMm}mm auto`;
-    const isThermalPaper = normalizedPaperSize === 'thermal_58' || normalizedPaperSize === 'thermal_80';
-
-        const iframe = document.createElement('iframe');
-    iframe.setAttribute('aria-hidden', 'true');
-    iframe.style.position = 'fixed';
-    iframe.style.left = '-10000px';
-    iframe.style.top = '0';
-    iframe.style.width = `${pageWidthMm}mm`;
-    iframe.style.height = '1px';
-    iframe.style.border = '0';
-    document.body.appendChild(iframe);
-
-    try {
-      const frameWindow = iframe.contentWindow;
-      const frameDocument = iframe.contentDocument || frameWindow?.document;
-      if (!frameWindow || !frameDocument) return;
-
-      frameDocument.open();
-      frameDocument.write(`<!doctype html><html dir="rtl"><head><meta charset="utf-8" />
-<style>
-@page{size:${pageSizeCss};margin:0!important}html,body{width:${pageWidthMm}mm!important;margin:0!important;padding:0!important;background:#fff!important;color:#000!important}body{font-family:Arial,Tahoma,sans-serif!important;direction:rtl!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}#thermal-receipt-printable{width:${receiptWidthMm}mm!important;margin:4mm auto 1.5mm!important;padding:4.5mm 1.7mm 3mm!important;box-sizing:border-box!important;background:#fff!important;color:#000!important;border:2px solid #000!important;border-radius:7px!important;box-shadow:none!important;font-size:12px!important;line-height:1.42!important}#thermal-receipt-printable *{box-sizing:border-box!important;color:#000!important;font-weight:900!important;text-shadow:none!important;filter:none!important;-webkit-font-smoothing:none!important}#thermal-receipt-printable .receipt-generator{font-size:20px!important;font-weight:900!important;border:2px solid #000!important;padding:7px 4px!important;border-radius:8px!important}#thermal-receipt-printable .receipt-title{font-size:15px!important;font-weight:900!important}#thermal-receipt-printable .receipt-name{font-size:17px!important;font-weight:900!important}#thermal-receipt-printable .receipt-payment{font-size:16px!important;font-weight:900!important}#thermal-receipt-printable .receipt-total{font-size:14px!important;font-weight:900!important;border:2px solid #000!important;padding:6px 4px!important}#thermal-receipt-printable .receipt-total .receipt-amount{font-size:22px!important;line-height:1.15!important}#thermal-receipt-printable .receipt-brand{font-size:20px!important;font-weight:900!important}.receipt-logo{width:12mm!important;height:12mm!important;object-fit:contain!important;display:block!important;margin:0 auto!important}.receipt-system-name{font-size:20px!important;font-weight:900!important}#thermal-receipt-printable svg{display:none!important}.receipt-row{display:flex!important;justify-content:space-between!important;gap:8px!important;padding:4px 0!important;border-bottom:1px dotted #777!important}.receipt-label{font-weight:900!important;color:#000!important}.receipt-value{font-weight:900!important;color:#000!important;text-align:left!important}.receipt-divider{border-top:1px dashed #000!important;margin:7px 0!important}.receipt-qr{display:block!important;width:27mm!important;height:27mm!important;object-fit:contain!important;margin:2mm auto 1mm!important}.receipt-hide-print{display:none!important}
-</style></head><body>${receipt.outerHTML}</body></html>`);
-      frameDocument.close();
-
-      window.setTimeout(() => {
-        const printed = frameDocument.getElementById('thermal-receipt-printable');
-        if (!printed) return;
-        const pxHeight = Math.ceil(printed.scrollHeight || printed.getBoundingClientRect().height);
-        const heightMm = Math.max(40, Math.ceil((pxHeight * 25.4) / 96));
-        const style = frameDocument.createElement('style');
-        style.textContent = isThermalPaper
-          ? `@page{size:${pageWidthMm}mm ${heightMm}mm;margin:0!important}html,body{height:${heightMm}mm!important}`
-          : `@page{size:${pageSizeCss};margin:0!important}`;
-        frameDocument.head.appendChild(style);
-        iframe.style.height = `${pxHeight}px`;
-        frameWindow.focus();
-        frameWindow.print();
-        closeAfterAutomaticPrint();
-        window.setTimeout(() => iframe.remove(), 1200);
-      }, 180);
+      setPrintError('تعذّر تأكيد الطباعة على SUNMI. تحقّق من الطابعة قبل إعادة الطباعة.');
     } catch (error) {
-      console.error('فشل إرسال أمر الطباعة:', error);
-      iframe.remove();
+      console.error('تعذر فتح طباعة الوصل', error);
+      setPrintError('تعذّر فتح الطباعة. تحقّق من خدمة الطباعة على جهازك.');
+    } finally {
+      printInFlight.current = false;
+      setPrinting(false);
     }
   };
 
   useEffect(() => {
     const receiptKey = invoice?.id || invoice?.receiptNumber || '';
-    if (!isOpen || !subscriber || !autoPrint || !finalized || !receiptKey) return;
+    if (!isNativeAndroid() || !isOpen || !subscriber || !autoPrint || !finalized || !receiptKey) return;
     if (lastAutoPrintedReceiptRef.current === receiptKey) return;
-    lastAutoPrintedReceiptRef.current = receiptKey;
-    const timer = window.setTimeout(() => { void handlePrint(); }, 220);
+    const timer = window.setTimeout(() => {
+      lastAutoPrintedReceiptRef.current = receiptKey;
+      void handlePrint('auto');
+    }, 220);
     return () => window.clearTimeout(timer);
   }, [isOpen, subscriber, invoice, autoPrint, finalized]);
 
@@ -415,7 +382,8 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
           <span className="w-full sm:w-auto min-w-0 text-[11px] sm:text-xs leading-5 font-black text-slate-800 dark:text-slate-200 text-center sm:text-right">معاينة إيصال التسديد — {template.paperSize === 'thermal_80' ? '80 مم' : template.paperSize === 'a5' ? 'A5' : template.paperSize === 'a4' ? 'A4' : '58 مم'}</span>
           <div className="flex items-center justify-center sm:justify-end gap-2 w-full sm:w-auto shrink-0">
             <button type="button" onClick={handleWhatsAppShare} disabled={!finalized} className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed" aria-label="مشاركة الوصل"><Share2 className="w-4 h-4" /></button>
-            <button type="button" onClick={() => void handlePrint()} disabled={!finalized} className="px-3 py-2 rounded-lg bg-[#0B1F3B] text-white disabled:bg-slate-300 disabled:text-black text-xs font-black flex items-center gap-1.5"><Printer className="w-4 h-4" />طباعة</button>
+            <button type="button" onClick={() => void handlePrint('system')} disabled={!finalized || printing} className="px-3 py-2 rounded-lg bg-[#0B1F3B] text-white disabled:bg-slate-300 disabled:text-black text-xs font-black flex items-center gap-1.5"><Printer className="w-4 h-4" />طباعة من الجهاز</button>
+            {isNativeAndroid() && <button type="button" onClick={() => void handlePrint('sunmi')} disabled={!finalized || printing} className="px-2.5 py-2 rounded-lg border border-slate-300 text-xs font-black disabled:opacity-50">طباعة SUNMI</button>}
             <button type="button" onClick={onClose} className="p-2 rounded-lg text-black hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="إغلاق"><X className="w-4 h-4" /></button>
           </div>
         </div>
@@ -423,8 +391,9 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
         <div className="flex-1 min-h-0 p-3 sm:p-5 bg-slate-100 dark:bg-[#080d1a] overflow-y-auto overscroll-contain flex items-start justify-center">
           <div
             key={printAnimationKey}
+            ref={receiptElement}
             id="thermal-receipt-printable"
-            className={`bg-white text-black font-black rounded-xl px-3 pt-7 pb-5 shadow-lg border-2 border-black w-[260px] text-xs ${autoPrint && printAnimationKey === 0 ? 'receipt-awaiting-print' : ''} ${printAnimationKey > 0 ? 'receipt-screen-printing' : ''}`}
+            className={`bg-white text-black font-black rounded-xl px-3 pt-7 pb-5 shadow-lg border-2 border-black w-[260px] text-xs ${printAnimationKey > 0 ? 'receipt-screen-printing' : ''}`}
           >
             {/* MOLDATK_RECEIPT_TEMPLATE_V2 */}
             {(template.showLogo || template.showSystemBrand) && (
@@ -502,7 +471,8 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
         </div>
 
         <div className="receipt-hide-print shrink-0 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 text-center">
-          <span className={`text-xs font-black ${finalized ? 'text-emerald-600' : 'text-amber-600'}`}>{finalized ? 'الوصل معتمد وجاهز للطباعة' : 'أكمل التسديد أولاً حتى تتفعل الطباعة'}</span>
+          <span className={`text-xs font-black ${finalized ? 'text-emerald-600' : 'text-amber-600'}`}>{finalized ? 'اختَر طابعة الجهاز أو الحفظ كملف PDF إذا كان متاحاً.' : 'أكمل التسديد أولاً حتى تتفعل الطباعة'}</span>
+          {printError && <p role="alert" className="text-xs mt-1 text-rose-700">{printError}</p>}
         </div>
       </div>
     </div>

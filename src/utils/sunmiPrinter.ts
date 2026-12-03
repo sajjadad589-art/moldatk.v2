@@ -91,6 +91,14 @@ interface SunmiPrinterPlugin {
 const SunmiPrinter = registerPlugin<SunmiPrinterPlugin>('SunmiPrinter');
 
 export const isNativeAndroid = () => Capacitor.getPlatform() === 'android';
+export async function hasSunmiReceiptPrinter(): Promise<boolean> {
+  if (!isNativeAndroid()) return false;
+  try {
+    return (await SunmiPrinter.isAvailable()).available;
+  } catch {
+    return false;
+  }
+}
 
 let printInFlight = false;
 let lastPrintKey = '';
