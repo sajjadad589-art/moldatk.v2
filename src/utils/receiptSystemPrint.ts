@@ -24,15 +24,19 @@ const receiptCss = `
 .system-receipt .receipt-total{font-size:14px!important;font-weight:900!important;border:2px solid #000!important;padding:6px 4px!important}
 .system-receipt .receipt-total .receipt-amount{font-size:22px!important;line-height:1.15!important}
 .system-receipt .receipt-brand{font-size:20px!important;font-weight:900!important}
-.receipt-logo{width:12mm!important;height:12mm!important;object-fit:contain!important;display:block!important;margin:0 auto!important}
-.receipt-system-name{font-size:20px!important;font-weight:900!important}
+.system-receipt .receipt-system-brand,
+.system-receipt .receipt-generator,
+.system-receipt .receipt-total,
+.system-receipt .text-center { text-align: center; }
+.system-receipt .receipt-logo{width:12mm!important;height:12mm!important;object-fit:contain!important;display:block!important;margin:0 auto!important}
+.system-receipt .receipt-system-name{font-size:20px!important;font-weight:900!important}
 .system-receipt svg{display:none!important}
-.receipt-row{display:flex!important;justify-content:space-between!important;gap:8px!important;padding:4px 0!important;border-bottom:1px dotted #777!important}
-.receipt-label{font-weight:900!important;color:#000!important}
-.receipt-value{font-weight:900!important;color:#000!important;text-align:left!important}
-.receipt-divider{border-top:1px dashed #000!important;margin:7px 0!important}
-.receipt-qr{display:block!important;width:27mm!important;height:27mm!important;object-fit:contain!important;margin:2mm auto 1mm!important}
-.receipt-hide-print{display:none!important}
+.system-receipt .receipt-row{display:flex!important;justify-content:space-between!important;gap:8px!important;padding:4px 0!important;border-bottom:1px dotted #777!important}
+.system-receipt .receipt-label{font-weight:900!important;color:#000!important;min-width:0;overflow-wrap:anywhere}
+.system-receipt .receipt-value{font-weight:900!important;color:#000!important;text-align:left!important;flex-shrink:0;max-width:53%;overflow-wrap:anywhere}
+.system-receipt .receipt-divider{border-top:1px dashed #000!important;margin:7px 0!important}
+.system-receipt .receipt-qr{display:block!important;width:27mm!important;height:27mm!important;object-fit:contain!important;margin:2mm auto 1mm!important}
+.system-receipt .receipt-hide-print{display:none!important}
 `;
 
 function prepareReceipt(receipt: HTMLElement, size: InvoiceTemplateSettings['paperSize']) {
