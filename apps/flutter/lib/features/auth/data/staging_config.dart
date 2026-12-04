@@ -58,7 +58,39 @@ class StagingConfig {
     if (environment != AppEnvironment.staging ||
         !enabled ||
         !RegExp(
-          r'^moldatk-(stage|staging)(-[a-z0-9]+)*\.codunia\.com
+          r'^moldatk-(stage|staging)(-[a-z0-9]+)*\.codunia\.com$',
+        ).hasMatch(expectedHost) ||
+        (url != origin && url != '$origin/') ||
+        !_isPublicClientKey(publishableKey)) {
+      throw const FormatException('Invalid self-hosted staging configuration');
+    }
+    return StagingConfig._(origin, publishableKey);
+  }
+
+  // Key-shape checks prevent accidental use of a privileged client key.
+  // The gateway still verifies signatures and authorization.
+  static bool _isPublicClientKey(String key) {
+    if (RegExp(r'^sb_publishable_[A-Za-z0-9_-]+$').hasMatch(key)) {
+      return true;
+    }
+    if (key.length > 4096 ||
+        !RegExp(
+          r'^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$',
+        ).hasMatch(key)) {
+      return false;
+    }
+    try {
+      final parts = key.split('.');
+      final payload = jsonDecode(
+        utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
+      );
+      return payload is Map && payload['role'] == 'anon';
+    } on FormatException {
+      return false;
+    }
+  }
+
+  /// Explicit, separately packaged preview of the existing production project.
   /// The ordinary staging constructor and production default remain locked.
   factory StagingConfig.validateLiveReadOnly({
     required AppEnvironment environment,
