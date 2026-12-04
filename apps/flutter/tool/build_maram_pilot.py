@@ -1,4 +1,4 @@
-"""Build a separately installable Android pilot for the Maram staging host.
+"""Build an isolated Android or unsigned iOS pilot for the Maram staging host.
 
 Requires Flutter 3.38.5, Android SDK and an unused generated Android directory.
 Set MOLDATK_MARAM_PUBLISHABLE_KEY outside source control (public anon key only).
@@ -61,6 +61,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--synthetic-confirmed", action="store_true")
     parser.add_argument("--preflight-only", action="store_true")
+    parser.add_argument("--platform", choices=("android", "ios"), default="android")
     args = parser.parse_args()
     if not args.synthetic_confirmed:
         parser.error("Confirm this host uses an isolated synthetic-only database.")
@@ -74,6 +75,38 @@ def main():
     flutter = shutil.which("flutter")
     if not flutter:
         parser.error("Install the pinned Flutter SDK and Android build tools.")
+    defines = [
+        "--dart-define=APP_ENV=staging",
+        "--dart-define=ENABLE_SELF_HOSTED_STAGING=true",
+        "--dart-define=STAGING_API_HOST=moldatk-stage-api.codunia.com",
+        f"--dart-define=SUPABASE_URL={ORIGIN}",
+        f"--dart-define=SUPABASE_PUBLISHABLE_KEY={key}",
+        "--dart-define=ENABLE_STAGING_LOCAL_CACHE=true",
+        "--dart-define=ENABLE_STAGING_PAYMENT_RPC=true",
+        "--dart-define=ENABLE_MARAM_PAYMENT_SYNC=true",
+    ]
+    if args.platform == "ios":
+        if not shutil.which("xcodebuild") or (ROOT / "ios").exists():
+            parser.error("Use a clean checkout on macOS with Xcode.")
+        subprocess.run(["python3", "tool/bootstrap_ios.py"], cwd=ROOT, check=True)
+        project = ROOT / "ios/Runner.xcodeproj/project.pbxproj"
+        config = project.read_text(encoding="utf-8")
+        if "com.mwaldatk.preview" not in config:
+            parser.error("Unexpected iOS bundle configuration.")
+        project.write_text(
+            config.replace("com.mwaldatk.preview", "com.mwaldatk.maram"),
+            encoding="utf-8",
+        )
+        for args in [
+            ["pub", "get"],
+            ["analyze"],
+            ["test"],
+            ["build", "ios", "--debug", "--no-codesign", *defines],
+        ]:
+            if subprocess.run([flutter, *args], cwd=ROOT).returncode:
+                raise SystemExit(f"Flutter {args[0]} failed.")
+        print("Built unsigned Runner.app. Device signing is still required.")
+        return
     android = ROOT / "android"
     if android.exists():
         parser.error("Use a clean checkout without an Android directory.")
@@ -96,13 +129,7 @@ def main():
         [flutter, "test"],
         [
             flutter, "build", "apk", "--debug", "--target-platform=android-arm64",
-            "--dart-define=APP_ENV=staging",
-            "--dart-define=ENABLE_SELF_HOSTED_STAGING=true",
-            "--dart-define=STAGING_API_HOST=moldatk-stage-api.codunia.com",
-            f"--dart-define=SUPABASE_URL={ORIGIN}",
-            f"--dart-define=SUPABASE_PUBLISHABLE_KEY={key}",
-            "--dart-define=ENABLE_STAGING_LOCAL_CACHE=true",
-            "--dart-define=ENABLE_STAGING_PAYMENT_RPC=true",
+            *defines,
         ],
     ]:
         result = subprocess.run(argv, cwd=ROOT, check=False)

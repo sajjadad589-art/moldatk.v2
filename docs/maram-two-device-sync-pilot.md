@@ -1,0 +1,8 @@
+# Maram mobile pilot: Android and iPhone
+
+Use the isolated Maram API at `https://moldatk-stage-api.codunia.com` and synthetic records only. The existing Super Admin and its credentials are outside the pilot. Use a synthetic owner; do not store administrator or service-role keys in mobile builds.
+
+- From separate clean checkouts with the pinned Flutter SDK, run `python3 apps/flutter/tool/build_maram_pilot.py --synthetic-confirmed --platform android` or use `--platform ios` on macOS with Xcode. Set `MOLDATK_MARAM_PUBLISHABLE_KEY` outside source control to the **staging public client** key. The iOS output is unsigned and requires normal device signing.
+- Verify both devices see the same synthetic invoice. Open its payment preview while connected, cut connectivity, confirm the simulated amount, and verify the pending state does not issue an official receipt. Restore connectivity in the foreground, then reload the invoice on the other device. Repeat in the opposite direction on a different invoice.
+- Force a lost response and retry the same request; check one payment row, one cashbox entry, and one receipt. Record identical server payment IDs and totals on both devices. Try competing payments from both phones for the same invoice; do not automatically reprice or accept a conflicting stale payment. Check a different generator cannot read the invoice.
+- The first path retains one confirmed pending collection per owner, not arbitrary offline edits. Signing in cold without connectivity or opening an uncached invoice while offline is not part of this implementation. Background delivery after the operating system suspends the app is not guaranteed.

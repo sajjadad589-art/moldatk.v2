@@ -8,7 +8,7 @@ import 'payment_command.dart';
 typedef PaymentDispatch =
     Future<Object?> Function(OperatorAccount account, PaymentCommand command);
 
-/// New collection or explicit same-request retry, never automatic replay.
+/// Stages and reconciles an immutable payment request.
 class PaymentCollectionCoordinator {
   PaymentCollectionCoordinator(this._session, this._store, this._dispatch);
 
@@ -35,6 +35,17 @@ class PaymentCollectionCoordinator {
         });
         return _send(command);
       });
+
+  /// Save an already confirmed draft before any network request.
+  /// This authorizes local storage only, never a server mutation.
+  Future<void> queueConfirmed(PaymentCommand command) => _exclusive(() async {
+    final account = _session.account;
+    if (_session.busy || account == null) {
+      throw StateError('A recently verified owner session is required');
+    }
+    command.assertAccount(account);
+    await _store.stageNew(account, command);
+  });
 
   /// User-confirmed retry of the exact saved command. The server checks the
   /// original epoch, ledger, version and idempotency key before any write.

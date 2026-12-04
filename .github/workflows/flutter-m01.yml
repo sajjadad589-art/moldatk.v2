@@ -4,6 +4,7 @@ on:
     branches:
       - 'flutter/m01-foundation'
       - 'codex/moldatk4-*'
+      - 'codex/maram-android-pilot'
     paths:
       - 'apps/flutter/**'
       - '.github/workflows/flutter-m01.yml'

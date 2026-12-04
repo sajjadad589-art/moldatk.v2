@@ -101,6 +101,35 @@ void main() {
     },
   );
 
+  test('locally queues a confirmed payment without dispatch', () async {
+    final command = payment.command();
+    var calls = 0;
+    final coordinator = PaymentCollectionCoordinator(controller, store, (
+      _,
+      request,
+    ) async {
+      calls++;
+      expect(request.payload, command.payload);
+      return payment.response(request);
+    });
+
+    await coordinator.queueConfirmed(command);
+    expect(calls, 0);
+    expect((await store.load(payment.owner))?.payload, command.payload);
+    await expectLater(coordinator.queueConfirmed(command), throwsStateError);
+    await coordinator.retryPending(
+      confirmed: command,
+      lookup: (_, request) async => {
+        'requestId': request.payload['requestId'],
+        'state': 'unconfirmed',
+      },
+    );
+    expect(calls, 1);
+    expect(await store.load(payment.owner), isNull);
+    await controller.signOut();
+    await expectLater(coordinator.queueConfirmed(command), throwsStateError);
+  });
+
   test('committed status archives without new collection dispatch', () async {
     final command = payment.command();
     await store.stageNew(payment.owner, command);

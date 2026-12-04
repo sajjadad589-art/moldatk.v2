@@ -100,6 +100,11 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   static const _cacheEnabled = bool.fromEnvironment(
     'ENABLE_STAGING_LOCAL_CACHE',
   );
+  bool get _autoSyncPayments =>
+      StagingPaymentRpc.enabled &&
+      const bool.fromEnvironment('ENABLE_SELF_HOSTED_STAGING') &&
+      const bool.fromEnvironment('ENABLE_MARAM_PAYMENT_SYNC');
+  final _syncBackoff = Stopwatch();
   bool _paymentBusy = false;
   String? _paymentMessage;
   final _form = GlobalKey<FormState>();
@@ -216,10 +221,82 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         if (_showDraft && _session.phase == SessionPhase.active) {
           unawaited(_refreshDraft());
         } else if (_session.phase != SessionPhase.denied) {
-          unawaited(_session.revalidate());
+          unawaited(_revalidateAndSync());
         }
       }
     });
+  }
+
+  Future<void> _revalidateAndSync() async {
+    if (!_foreground || _session.busy || _paymentBusy) return;
+    await _session.revalidate();
+    if (mounted && _autoSyncPayments) await _syncConfirmedPayment();
+  }
+
+  Future<void> _ensureNoOtherPendingOperation(OperatorAccount account) async {
+    if (await _pendingActive.load(account) != null ||
+        await _pendingInitial.load(account) != null ||
+        await _pendingMonth.load(account) != null ||
+        await _pendingService.load(account) != null ||
+        await _pendingReset.load(account) != null ||
+        await _pendingCreation.load(account) != null ||
+        await _pendingReversal.load(account) != null) {
+      throw StateError('Another operation needs reconciliation');
+    }
+  }
+
+  Future<void> _syncConfirmedPayment() async {
+    if (!_canStartPayment ||
+        (_syncBackoff.isRunning &&
+            _syncBackoff.elapsed < const Duration(minutes: 1))) {
+      return;
+    }
+    final account = _session.account!;
+    PaymentCommand? pending;
+    try {
+      pending = await _pendingPayments.load(account);
+    } catch (_) {
+      return;
+    }
+    if (pending == null || !_sameVisibleOwner(account) || !_canStartPayment) {
+      return;
+    }
+
+    _syncBackoff
+      ..reset()
+      ..start();
+    setState(() => _paymentBusy = true);
+    try {
+      await _ensureNoOtherPendingOperation(account);
+      if (!_sameVisibleOwner(account)) return;
+      final receipt = await _collection.retryPending(
+        confirmed: pending,
+        lookup: _gateway.lookupPayment,
+      );
+      _syncBackoff.stop();
+      if (_sameVisibleOwner(account)) {
+        setState(() {
+          _paymentMessage =
+              'تمت المزامنة مع مرام. رقم الإيصال: ${receipt.receiptNumber}';
+          _selectedSubscriberId = null;
+          _showSubscribers = false;
+          _dashboardReport = null;
+          _dashboardBalance = null;
+          _cashbox = null;
+          _monthlyReport = null;
+          _historicalSnapshot = null;
+        });
+      }
+    } catch (_) {
+      if (_sameVisibleOwner(account)) {
+        setState(() {
+          _paymentMessage =
+              'الدفعة معلقة للمراجعة. لا تستلم نفس المبلغ مرة ثانية.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _paymentBusy = false);
+    }
   }
 
   Future<void> _refreshDashboard() async {
@@ -1202,6 +1279,35 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _dashboardReport = null;
       _dashboardBalance = null;
     });
+    if (_autoSyncPayments) {
+      var saved = false;
+      try {
+        await _ensureNoOtherPendingOperation(account);
+        if (!_sameVisibleOwner(account)) return;
+        await _collection.queueConfirmed(command);
+        saved = true;
+      } catch (_) {
+        // An earlier pending operation may still require reconciliation.
+      } finally {
+        if (mounted) {
+          setState(() {
+            _paymentBusy = false;
+            if (_sameVisibleOwner(account)) {
+              _selectedSubscriberId = null;
+              _showSubscribers = false;
+              _paymentMessage = saved
+                  ? 'انحفظت الدفعة على الجهاز وتنتظر تأكيد مرام.'
+                  : 'تعذر تأكيد الحفظ المحلي. راجع العملية المعلقة.';
+            }
+          });
+        }
+      }
+      if (saved && mounted) {
+        _syncBackoff.stop();
+        await _revalidateAndSync();
+      }
+      return;
+    }
     String message;
     try {
       await _session.readAuthorized((verified) async {
@@ -1783,7 +1889,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       if (_session.busy || _paymentBusy) unawaited(_session.signOut());
     } else if (state == AppLifecycleState.resumed) {
       setState(() => _foreground = true);
-      if (_session.hasSession) unawaited(_session.revalidate());
+      if (_session.hasSession) unawaited(_revalidateAndSync());
     }
   }
 
@@ -1907,7 +2013,12 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
             : 'الاشتراك غير فعال';
         return _status(message, retry: true);
       case SessionPhase.unavailable:
-        return _status('تعذر التحقق من الاشتراك', retry: true);
+        return _status(
+          _autoSyncPayments
+              ? _paymentMessage ?? 'الاتصال غير متاح. نتحقق عند رجوع الإنترنت.'
+              : 'تعذر التحقق من الاشتراك',
+          retry: true,
+        );
       case SessionPhase.active:
         final account = _session.account;
         if (account == null) {
@@ -2380,7 +2491,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         const SizedBox(height: 16),
         if (retry)
           OutlinedButton(
-            onPressed: _session.busy ? null : _session.revalidate,
+            onPressed: _session.busy ? null : _revalidateAndSync,
             child: const Text('إعادة التحقق'),
           ),
         TextButton(
