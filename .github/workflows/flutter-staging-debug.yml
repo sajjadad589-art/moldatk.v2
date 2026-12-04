@@ -5,28 +5,20 @@ permissions:
   contents: read
 jobs:
   staging-debug:
-    if: github.ref == 'refs/heads/flutter/m01-foundation'
+    if: github.ref == 'refs/heads/flutter/m01-foundation' || github.ref == 'refs/heads/codex/moldatk4-android'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     defaults:
       run:
         working-directory: apps/flutter
     env:
+      STAGING_API_HOST: ${{ vars.MOLDATK_STAGING_API_HOST }}
       STAGING_PROJECT_REF: ${{ vars.MOLDATK_STAGING_PROJECT_REF }}
       SUPABASE_PUBLISHABLE_KEY: ${{ secrets.MOLDATK_STAGING_PUBLISHABLE_KEY }}
     steps:
       - uses: actions/checkout@v4
       - name: Require isolated staging configuration
-        run: |
-          python3 - <<'PY'
-          import os, re
-          ref = os.environ.get("STAGING_PROJECT_REF", "")
-          key = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "")
-          if not re.fullmatch(r"[a-z0-9]{20}", ref) or ref == "adluynhkikoodjljoxeu":
-              raise SystemExit("A separate staging project is required.")
-          if not re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+", key):
-              raise SystemExit("A staging publishable key is required.")
-          PY
+        run: python3 tool/build_staging.py --validate-only
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
