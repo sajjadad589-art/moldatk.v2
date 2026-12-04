@@ -1,6 +1,6 @@
-# Moldatk Flutter — isolated V2 development
+# Moldatk Flutter — primary V2 mobile client
 
-This branch contains the isolated Flutter V2 implementation, not a production-ready application. The existing React/Vite website and Capacitor Android sources are untouched. There are no production credentials, database writes, fake accounts, or store submissions in M01.
+Flutter is the selected primary mobile implementation going forward (owner decision, 2026-12-04). This branch remains a staging/development implementation until the release acceptance gates pass. The older React/Capacitor runtime is a temporary rollback reference, not the target for new mobile feature development. The existing React/Vite website and Capacitor Android sources are untouched. There are no production credentials, database writes, fake accounts, or store submissions in M01.
 
 ## Toolchain and local verification
 
