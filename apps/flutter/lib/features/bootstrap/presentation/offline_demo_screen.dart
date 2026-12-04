@@ -8,7 +8,8 @@ import '../../auth/presentation/legacy_login_screen.dart' show MoldatkMark;
 import '../../auth/presentation/legacy_owner_dashboard.dart';
 import '../../auth/presentation/legacy_owner_navigation.dart';
 import '../../settings/domain/tariff_amount_input.dart';
-import '../data/offline_demo_store.dart';
+import '../data/offline_demo_store.dart'
+    if (dart.library.js_interop) '../data/offline_demo_store_web.dart';
 import '../domain/offline_demo_ledger.dart';
 import 'offline_add_subscriber_dialog.dart';
 import 'offline_connection_button.dart';
