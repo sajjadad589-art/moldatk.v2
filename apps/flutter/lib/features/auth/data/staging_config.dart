@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../../../core/config/app_config.dart';
 
 /// A separate staging project must be explicitly configured. Production is
@@ -43,7 +45,20 @@ class StagingConfig {
     return StagingConfig._('https://$projectRef.supabase.co', publishableKey);
   }
 
-  /// Explicit, separately packaged preview of the existing production project.
+  /// Self-hosted testing only. The exact staging host must be supplied
+  /// at build time and use a dedicated Codunia staging DNS name.
+  factory StagingConfig.validateSelfHosted({
+    required AppEnvironment environment,
+    required bool enabled,
+    required String expectedHost,
+    required String url,
+    required String publishableKey,
+  }) {
+    final origin = 'https://$expectedHost';
+    if (environment != AppEnvironment.staging ||
+        !enabled ||
+        !RegExp(
+          r'^moldatk-(stage|staging)(-[a-z0-9]+)*\.codunia\.com
   /// The ordinary staging constructor and production default remain locked.
   factory StagingConfig.validateLiveReadOnly({
     required AppEnvironment environment,
@@ -77,10 +92,23 @@ class StagingConfig {
     if (liveReadOnly) throw StateError('Live read-only RPC prohibited');
   }
 
-  factory StagingConfig.fromBuild() => StagingConfig.validate(
-    environment: AppConfig.fromBuild().environment,
-    projectRef: const String.fromEnvironment('STAGING_PROJECT_REF'),
-    url: const String.fromEnvironment('SUPABASE_URL'),
-    publishableKey: const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'),
-  );
+  factory StagingConfig.fromBuild() {
+    if (const bool.fromEnvironment('ENABLE_SELF_HOSTED_STAGING')) {
+      return StagingConfig.validateSelfHosted(
+        environment: AppConfig.fromBuild().environment,
+        enabled: true,
+        expectedHost: const String.fromEnvironment('STAGING_API_HOST'),
+        url: const String.fromEnvironment('SUPABASE_URL'),
+        publishableKey: const String.fromEnvironment(
+          'SUPABASE_PUBLISHABLE_KEY',
+        ),
+      );
+    }
+    return StagingConfig.validate(
+      environment: AppConfig.fromBuild().environment,
+      projectRef: const String.fromEnvironment('STAGING_PROJECT_REF'),
+      url: const String.fromEnvironment('SUPABASE_URL'),
+      publishableKey: const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY'),
+    );
+  }
 }

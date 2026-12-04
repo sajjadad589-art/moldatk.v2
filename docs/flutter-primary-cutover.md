@@ -13,3 +13,7 @@ The previous version must be retired only after its dependent services and data 
 6. After verified acceptance, remove the legacy application route or stop only its identified web container, if it has no remaining consumers. Keep archived rollback and database backups. No destructive server action is performed by this change.
 
 Status: architectural decision recorded; runtime cutover, production signing, and legacy retirement pending actual verification.
+
+## Self-hosted staging connection preparation
+
+The Flutter client accepts a separate, explicit Codunia staging API origin when `APP_ENV=staging`, `ENABLE_SELF_HOSTED_STAGING=true`, `STAGING_API_HOST` and `SUPABASE_URL` are supplied at build time. The host must match the dedicated staging naming convention (example only: `moldatk-stage-api.codunia.com`); no actual gateway DNS is assumed. Only HTTPS root origins and publishable or legacy anon client keys are accepted. Never use a service-role key. Key-shape checks do not replace gateway authorization. Keep all staging financial write/printing flags disabled until acceptance. Hosted Supabase staging and live-read-only restrictions remain unchanged. No runtime endpoint, DNS, certificate, server or database configuration has been changed; integration and CI verification are pending.
