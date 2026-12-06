@@ -1,0 +1,54 @@
+name: Flutter Maram connected pilot
+on:
+  push:
+    branches:
+      - 'codex/maram-android-pilot'
+    paths:
+      - 'apps/flutter/**'
+      - '.github/workflows/flutter-maram-pilot.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  connected-android:
+    if: github.ref == 'refs/heads/codex/maram-android-pilot' && vars.MOLDATK_MARAM_SYNTHETIC_CONFIRMED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/flutter
+    env:
+      MOLDATK_MARAM_PUBLISHABLE_KEY: ${{ secrets.MOLDATK_MARAM_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require verified HTTPS Auth gateway before building
+        run: python3 tool/build_maram_pilot.py --synthetic-confirmed --preflight-only
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install pinned Flutter
+        run: |
+          git clone --depth 1 --branch 3.38.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Accept Android SDK licenses
+        run: |
+          set +o pipefail
+          yes | flutter doctor --android-licenses
+      - name: Build connected Android pilot
+        run: python3 tool/build_maram_pilot.py --synthetic-confirmed --platform android
+      - name: Verify signature, package identity and checksum
+        run: |
+          set -euo pipefail
+          cd build/app/outputs/flutter-apk
+          tools="$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$tools/apksigner" verify Moldatk-V2-Maram-Pilot-arm64.apk
+          "$tools/aapt" dump badging Moldatk-V2-Maram-Pilot-arm64.apk | grep "^package: name='com.mwaldatk.app.maram'"
+          sha256sum -c Moldatk-V2-Maram-Pilot-arm64.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moldatk-maram-connected-android-pilot
+          path: |
+            apps/flutter/build/app/outputs/flutter-apk/Moldatk-V2-Maram-Pilot-arm64.apk
+            apps/flutter/build/app/outputs/flutter-apk/Moldatk-V2-Maram-Pilot-arm64.apk.sha256
+          if-no-files-found: error
