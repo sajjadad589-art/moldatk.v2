@@ -26,6 +26,7 @@ import '../../settings/domain/active_tariff_preview_request.dart';
 import '../../settings/domain/empty_active_tariff_command.dart';
 import '../../settings/domain/unpaid_active_tariff_preview.dart';
 import '../../subscribers/domain/subscriber_draft.dart';
+import '../domain/device_activation_code.dart';
 import '../domain/operator_account.dart';
 import '../domain/session_controller.dart';
 import '../domain/subscription_access.dart';
@@ -33,7 +34,7 @@ import 'secure_session_store.dart';
 import 'staging_config.dart';
 
 /// Staging only. Only a refresh credential is persisted in secure storage.
-class StagingSessionGateway implements SessionGateway {
+class StagingSessionGateway implements SessionGateway, DeviceActivationGateway {
   StagingSessionGateway(this._config)
     : _store = SecureSessionStore(_config, const PlatformSecretStorage());
 
@@ -46,6 +47,9 @@ class StagingSessionGateway implements SessionGateway {
     required String identifier,
     required String secret,
   }) async {
+    if (_config.requiresDeviceActivation) {
+      throw const FormatException('Device activation required');
+    }
     await close();
     if (identifier.trim().isEmpty || secret.isEmpty) {
       throw const FormatException('Missing credentials');
@@ -89,6 +93,45 @@ class StagingSessionGateway implements SessionGateway {
   }
 
   @override
+  Future<OperatorAccount> activateDevice(String code) async {
+    final token = parseDeviceActivationCode(code);
+    if (!_config.requiresDeviceActivation || token == null) {
+      throw const FormatException('Invalid device activation code');
+    }
+    await close();
+    final client = SupabaseClient(
+      _config.url,
+      _config.publishableKey,
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+    );
+    _client = client;
+    try {
+      final reply = await client.functions.invoke(
+        'moldatk-device-activation',
+        body: {'token': token},
+      );
+      final data = reply.data;
+      if (data is! Map || data['ok'] != true) {
+        throw const FormatException('Activation rejected');
+      }
+      final userId = _token(data['userId']);
+      final session = await client.auth.setSession(
+        _token(data['refreshToken']),
+        accessToken: _token(data['accessToken']),
+      );
+      if (!identical(_client, client) || session.session?.user.id != userId) {
+        throw const FormatException('Session identity mismatch');
+      }
+      final account = await _loadCurrentAccount(client, userId);
+      await _persist(client, userId);
+      return account;
+    } catch (_) {
+      await close();
+      rethrow;
+    }
+  }
+
+  @override
   Future<OperatorAccount?> restore() async {
     await release();
     if (_config.liveReadOnly) return null;
@@ -105,14 +148,34 @@ class StagingSessionGateway implements SessionGateway {
       if (restored.session?.user.id != saved.userId) {
         throw const FormatException('Stored identity mismatch');
       }
+      // Preserve the rotated token if Auth succeeds but the profile request
+      // temporarily fails. Never serve account records before revalidation.
+      if (_config.requiresDeviceActivation) {
+        await _persist(client, saved.userId);
+      }
       final account = await _loadCurrentAccount(client, saved.userId);
-      await _persist(client, account.userId);
+      if (!_config.requiresDeviceActivation) {
+        await _persist(client, account.userId);
+      }
       return account;
-    } catch (_) {
+    } catch (error) {
+      if (_config.requiresDeviceActivation &&
+          !_permanentRestoreFailure(error)) {
+        await release();
+        throw const SessionRestoreDeferred();
+      }
       await close();
       rethrow;
     }
   }
+
+  static bool _permanentRestoreFailure(Object error) =>
+      error is FormatException ||
+      (error is AuthException &&
+          (error.statusCode == '400' ||
+              error.statusCode == '401' ||
+              error.statusCode == '403')) ||
+      (error is PostgrestException && error.code == 'PGRST116');
 
   Future<OperatorAccount> _loadCurrentAccount(
     SupabaseClient client,

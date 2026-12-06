@@ -97,7 +97,17 @@ def main():
     marker = 'android:label="app"'
     if content.count(marker) != 1:
         parser.error("Unexpected Android launcher configuration.")
-    manifest.write_text(content.replace(marker, 'android:label="مولدتك 0.1.0 | مرام"'), encoding="utf-8")
+    content = content.replace(marker, 'android:label="مولدتك 0.1.0 | مرام"')
+    manifest_end = content.index(">", content.index("<manifest")) + 1
+    permissions = "".join(
+        f'\n    <uses-permission android:name="{permission}"/>'
+        for permission in ("android.permission.INTERNET", "android.permission.CAMERA")
+        if permission not in content
+    )
+    manifest.write_text(
+        content[:manifest_end] + permissions + content[manifest_end:],
+        encoding="utf-8",
+    )
     for argv in [
         [flutter, "pub", "get"],
         [flutter, "analyze"],

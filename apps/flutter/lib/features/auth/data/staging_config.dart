@@ -13,6 +13,9 @@ class StagingConfig {
 
   final bool liveReadOnly;
 
+  bool get requiresDeviceActivation =>
+      !liveReadOnly && url == 'https://moldatk-stage-api.codunia.com';
+
   static const productionRef = 'adluynhkikoodjljoxeu';
   static const liveReadOnlyEnabled = bool.fromEnvironment(
     'ENABLE_LIVE_READONLY',

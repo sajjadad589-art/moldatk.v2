@@ -20,6 +20,15 @@ abstract interface class SessionGateway {
   Future<void> release();
 }
 
+abstract interface class DeviceActivationGateway {
+  Future<OperatorAccount> activateDevice(String code);
+}
+
+/// Saved credentials remain intact when the staging service cannot be reached.
+class SessionRestoreDeferred implements Exception {
+  const SessionRestoreDeferred();
+}
+
 enum SessionPhase { signedOut, checking, active, denied, unavailable }
 
 /// A dispatched request may have committed despite a missing or rejected
@@ -38,6 +47,7 @@ class SessionController extends ChangeNotifier {
   SubscriptionAccess? _denial;
   bool _busy = false;
   bool _disposed = false;
+  bool _restoreDeferred = false;
   int _generation = 0;
   Stopwatch? _freshness;
   Duration? _validFor;
@@ -59,20 +69,25 @@ class SessionController extends ChangeNotifier {
   bool get busy => _busy;
 
   bool get hasSession => _account != null;
+  bool get restoreDeferred => _restoreDeferred;
 
-  Future<void> signIn({
-    required String identifier,
-    required String secret,
-  }) async {
+  Future<void> signIn({required String identifier, required String secret}) =>
+      _open(() => _gateway.signIn(identifier: identifier, secret: secret));
+
+  Future<void> activateDevice(String code) async {
+    final Object gateway = _gateway;
+    if (gateway is! DeviceActivationGateway) return;
+    await _open(() => gateway.activateDevice(code));
+  }
+
+  Future<void> _open(Future<OperatorAccount> Function() load) async {
     if (_busy || _disposed || _phase != SessionPhase.signedOut) return;
     _busy = true;
+    _restoreDeferred = false;
     final generation = ++_generation;
     _setPhase(SessionPhase.checking);
     try {
-      final account = await _gateway.signIn(
-        identifier: identifier,
-        secret: secret,
-      );
+      final account = await load();
       if (!_current(generation)) return;
       _account = account;
       await _check(generation);
@@ -95,6 +110,7 @@ class SessionController extends ChangeNotifier {
     if (_busy || _disposed || _phase != SessionPhase.signedOut) return;
     _busy = true;
     final generation = ++_generation;
+    _restoreDeferred = false;
     _setPhase(SessionPhase.checking);
     try {
       final account = await _gateway.restore();
@@ -105,6 +121,12 @@ class SessionController extends ChangeNotifier {
       }
       _account = account;
       await _check(generation);
+    } on SessionRestoreDeferred {
+      if (_current(generation)) {
+        _account = null;
+        _restoreDeferred = true;
+        _setPhase(SessionPhase.signedOut);
+      }
     } catch (_) {
       await _closeSafely();
       if (_current(generation)) {
@@ -229,6 +251,7 @@ class SessionController extends ChangeNotifier {
     if (_disposed) return;
     ++_generation;
     _account = null;
+    _restoreDeferred = false;
     _denial = null;
     _freshness = null;
     _validFor = null;

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/storage/encrypted_subscriber_cache.dart';
@@ -9,6 +10,7 @@ import '../../cashbox/domain/cashbox_reset_coordinator.dart';
 import '../../cashbox/data/pending_cashbox_reset_store.dart';
 import '../../reports/domain/monthly_report.dart';
 import 'operations_dashboard.dart';
+import 'device_activation_scan_screen.dart';
 import 'legacy_owner_dashboard.dart';
 import 'legacy_owner_navigation.dart';
 import 'legacy_generator_monitor.dart';
@@ -119,6 +121,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   final _password = TextEditingController();
   Timer? _refresh;
   bool _failed = false;
+  bool _openingActivation = false;
   bool _foreground = true;
   bool _showSubscribers = false;
   bool _showSettingsMenu = false;
@@ -1805,6 +1808,26 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     }
   }
 
+  Future<void> _scanDeviceActivation() async {
+    if (_openingActivation || _session.busy || !_foreground) return;
+    setState(() {
+      _failed = false;
+      _openingActivation = true;
+    });
+    try {
+      final code = await Navigator.of(context).push<String>(
+        MaterialPageRoute(builder: (_) => const DeviceActivationScanScreen()),
+      );
+      if (code == null || !mounted || !_foreground) return;
+      await _session.activateDevice(code);
+      if (mounted && _foreground && _session.phase == SessionPhase.signedOut) {
+        setState(() => _failed = true);
+      }
+    } finally {
+      if (mounted) setState(() => _openingActivation = false);
+    }
+  }
+
   Future<void> _submit() async {
     if (_session.busy || !(_form.currentState?.validate() ?? false)) return;
     final identifier = _identifier.text.trim();
@@ -2391,6 +2414,9 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   }
 
   Widget _loginForm() {
+    if (widget.config.requiresDeviceActivation) {
+      return _deviceActivationForm();
+    }
     return Form(
       key: _form,
       child: Column(
@@ -2436,6 +2462,47 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
             const Text('تعذر تسجيل الدخول. تحقق من البيانات والاتصال.'),
         ],
       ),
+    );
+  }
+
+  Widget _deviceActivationForm() {
+    final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('تفعيل الجهاز', style: Theme.of(context).textTheme.headlineMedium),
+        const SizedBox(height: 8),
+        if (_session.restoreDeferred) ...[
+          const Text(
+            'تعذر الاتصال بمرام. جلسة الجهاز محفوظة، أعد المحاولة بعد رجوع الإنترنت.',
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _session.busy ? null : _session.restore,
+            child: const Text('إعادة المحاولة'),
+          ),
+          TextButton(
+            onPressed: _session.busy ? null : _session.signOut,
+            child: const Text('مسح الجلسة وتفعيل جديد'),
+          ),
+        ] else ...[
+          const Text(
+            'بيئة الاختبار. استخدم رمز التفعيل الصادر من السوبر أدمن.',
+          ),
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            onPressed: android && !_session.busy && !_openingActivation
+                ? _scanDeviceActivation
+                : null,
+            icon: const Icon(Icons.qr_code_scanner),
+            label: const Text('مسح QR'),
+          ),
+          if (!android) const Text('تفعيل هذه النسخة متاح من تطبيق أندرويد.'),
+          if (_failed)
+            const Text('تعذّر التفعيل. تحقّق من الاتصال أو اطلب رمزاً جديداً.'),
+        ],
+      ],
     );
   }
 }

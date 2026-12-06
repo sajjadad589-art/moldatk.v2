@@ -16,6 +16,8 @@ dependencies:
   cryptography: 2.9.0
   path_provider: 2.1.5
   url_launcher: 6.3.2
+  mobile_scanner: 7.2.0
+  image_picker: 1.2.3
 dev_dependencies:
   flutter_test:
     sdk: flutter

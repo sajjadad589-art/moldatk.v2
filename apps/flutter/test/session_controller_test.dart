@@ -68,10 +68,52 @@ class FakeGateway implements SessionGateway {
   }
 }
 
+class FakeDeviceGateway extends FakeGateway implements DeviceActivationGateway {
+  String? scanned;
+  bool offlineOnRestore = false;
+
+  @override
+  Future<OperatorAccount> activateDevice(String code) async {
+    scanned = code;
+    return fixture;
+  }
+
+  @override
+  Future<OperatorAccount?> restore() async {
+    if (offlineOnRestore) throw const SessionRestoreDeferred();
+    return savedAccount;
+  }
+}
+
 Future<void> login(SessionController controller) =>
     controller.signIn(identifier: 'fixture', secret: 'fixture');
 
 void main() {
+  test(
+    'device activation gates access and an offline restore keeps the credential',
+    () async {
+      final gateway = FakeDeviceGateway();
+      final controller = SessionController(gateway);
+      addTearDown(controller.dispose);
+      await controller.activateDevice('fixture activation code');
+      expect(gateway.scanned, 'fixture activation code');
+      expect(controller.account?.generatorId, fixture.generatorId);
+
+      final next = SessionController(gateway);
+      addTearDown(next.dispose);
+      gateway.savedAccount = fixture;
+      gateway.offlineOnRestore = true;
+      await next.restore();
+      expect(next.restoreDeferred, isTrue);
+      expect(next.account, isNull);
+      expect(gateway.closes, 0);
+      gateway.offlineOnRestore = false;
+      await next.restore();
+      expect(next.restoreDeferred, isFalse);
+      expect(next.account?.userId, fixture.userId);
+    },
+  );
+
   test('active session locks immediately after sign out', () async {
     final gateway = FakeGateway();
     final controller = SessionController(gateway);
