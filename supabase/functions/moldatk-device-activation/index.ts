@@ -67,6 +67,7 @@ export async function redeem(req: Request): Promise<Response> {
     await Deno.readTextFile(new URL("./pilot-enabled", import.meta.url))
       .then((s) => s.trim() === "moldatk-stage-api.codunia.com").catch(() => false);
   if (!enabled) {
+    console.warn('moldatk.device-activation phase=disabled');
     return reply(503, { ok: false, error: "activation_unavailable" });
   }
   let token: string;
@@ -76,6 +77,7 @@ export async function redeem(req: Request): Promise<Response> {
   const api = Deno.env.get("SUPABASE_URL");
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
+  let phase = "config";
   try {
     if (!api || !service || !anon || service === anon) throw new Error("Missing configuration");
     const base = new URL(api);
@@ -91,11 +93,16 @@ export async function redeem(req: Request): Promise<Response> {
         redirect: "error",
         signal: AbortSignal.timeout(8000),
       });
-      if (!res.ok) throw new Error("Upstream failure");
+      if (!res.ok) {
+        console.warn("moldatk.device-activation phase=" + phase + " http=" + res.status);
+        throw new Error("Upstream failure");
+      }
       return await res.json();
     }
+    phase = "budget";
     const allowed = await upstream("/rest/v1/rpc/moldatk_allow_device_activation_attempt", service, {});
     if (allowed !== true) return reply(429, { ok: false, error: "activation_try_later" });
+    phase = "consume";
     const claimed = await upstream("/rest/v1/rpc/moldatk_consume_device_activation", service, { p_token: token });
     if (claimed === null) return reply(401, { ok: false, error: "activation_rejected" });
     const claim = record(claimed);
@@ -103,12 +110,14 @@ export async function redeem(req: Request): Promise<Response> {
         typeof claim.activationId !== "string" || !uuid.test(claim.activationId)) {
       throw new Error("Invalid activation claim");
     }
+    phase = "get-confirmed-account";
     const raw = record(await upstream("/auth/v1/admin/users/" + claim.userId, service));
     const user = raw.user ? record(raw.user) : raw;
     if (user.id !== claim.userId || typeof user.email !== "string" ||
         !user.email.endsWith("@moldatk-pilot.invalid") || !user.email_confirmed_at) {
       throw new Error("Only confirmed synthetic pilot accounts may activate");
     }
+    phase = "generate-link";
     const result = record(await upstream("/auth/v1/admin/generate_link", service, {
       type: "magiclink", email: user.email,
     }));
@@ -117,6 +126,7 @@ export async function redeem(req: Request): Promise<Response> {
       throw new Error("Missing internal Auth challenge");
     }
     // The internal Auth challenge is redeemed here; it is not emailed or returned.
+    phase = "verify-auth";
     const session = record(await upstream("/auth/v1/verify", anon, {
       type: "magiclink", token_hash: props.hashed_token,
     }));
@@ -124,6 +134,7 @@ export async function redeem(req: Request): Promise<Response> {
         !session.refresh_token || record(session.user).id !== claim.userId) {
       throw new Error("Unexpected Auth session");
     }
+    phase = "bind-session";
     const bound = await upstream("/rest/v1/rpc/moldatk_bind_device_session", service, {
       p_activation: claim.activationId,
       p_session: sessionClaim(session.access_token, claim.userId),
@@ -135,7 +146,8 @@ export async function redeem(req: Request): Promise<Response> {
       accessToken: session.access_token, refreshToken: session.refresh_token,
     });
   } catch {
-    // Do not echo or log codes, tokens, email, or upstream errors.
+    // A fixed phase label contains no code, token, email, or upstream body.
+    console.warn("moldatk.device-activation phase=" + phase + " result=rejected");
     return reply(503, { ok: false, error: "activation_unavailable" });
   }
 }
