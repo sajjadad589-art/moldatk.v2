@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
 
 import '../../../core/storage/encrypted_subscriber_cache.dart';
@@ -58,6 +59,18 @@ import '../data/staging_session_gateway.dart';
 import '../domain/operator_account.dart';
 import '../domain/session_controller.dart';
 import '../domain/subscription_access.dart';
+
+/// A business conflict is a normal result, not a session failure.
+@visibleForTesting
+Future<bool> hasBlockingSubscriberCreationOperation(
+  SessionController session,
+  Iterable<Future<Object?> Function(OperatorAccount)> pendingReads,
+) => session.readAuthorized((account) async {
+  for (final read in pendingReads) {
+    if (await read(account) != null) return true;
+  }
+  return false;
+});
 
 /// Internal staging flow. Financial operations are opt-in and owner-only.
 class StagingSessionScreen extends StatefulWidget {
@@ -1489,18 +1502,22 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
       _dashboardBalance = null;
     });
     String? message;
+    var keepDraft = false;
     try {
-      await _session.readAuthorized((verified) async {
-        if (await _pendingActive.load(verified) != null ||
-            await _pendingInitial.load(verified) != null ||
-            await _pendingMonth.load(verified) != null ||
-            await _pendingService.load(verified) != null ||
-            await _pendingReset.load(verified) != null ||
-            await _pendingPayments.load(verified) != null ||
-            await _pendingReversal.load(verified) != null) {
-          throw StateError('Unresolved payment');
-        }
-      });
+      final blocked = await hasBlockingSubscriberCreationOperation(_session, [
+        _pendingActive.load,
+        _pendingInitial.load,
+        _pendingMonth.load,
+        _pendingService.load,
+        _pendingReset.load,
+        _pendingPayments.load,
+        _pendingReversal.load,
+      ]);
+      if (blocked) {
+        keepDraft = true;
+        message = 'أكمل العملية المعلقة قبل إضافة مشترك. لم يُرسل الطلب.';
+        return;
+      }
       if (command == null) {
         final pending = await _session.readAuthorized(_pendingCreation.load);
         if (pending == null) {
@@ -1558,9 +1575,11 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
               _session.account?.generatorId == account.generatorId &&
               message != null) {
             _paymentMessage = message;
-            _clearDraft();
-            _showSubscribers = false;
-            _selectedSubscriberId = null;
+            if (!keepDraft) {
+              _clearDraft();
+              _showSubscribers = false;
+              _selectedSubscriberId = null;
+            }
           }
         });
       }
