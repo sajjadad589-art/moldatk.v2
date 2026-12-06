@@ -43,7 +43,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def require_auth_gateway(key):
-    req = urllib.request.Request(ORIGIN + "/auth/v1/health", headers={"apikey": key})
+    req = urllib.request.Request(
+        ORIGIN + "/auth/v1/health",
+        headers={"apikey": key, "Authorization": f"Bearer {key}"},
+    )
     try:
         with urllib.request.build_opener(NoRedirect()).open(req, timeout=10) as rsp:
             if rsp.status != 200 or rsp.headers.get_content_type() != "application/json":
