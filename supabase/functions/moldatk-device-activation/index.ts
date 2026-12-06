@@ -63,7 +63,10 @@ function sessionClaim(jwt: string, userId: string): string {
 }
 export async function redeem(req: Request): Promise<Response> {
   if (req.method !== "POST") return reply(405, { ok: false, error: "method_not_allowed" });
-  if (Deno.env.get("MOLDATK_DEVICE_ACTIVATION_ENABLED") !== "true") {
+  const enabled = Deno.env.get("MOLDATK_DEVICE_ACTIVATION_ENABLED") === "true" ||
+    await Deno.readTextFile(new URL("./pilot-enabled", import.meta.url))
+      .then((s) => s.trim() === "moldatk-stage-api.codunia.com").catch(() => false);
+  if (!enabled) {
     return reply(503, { ok: false, error: "activation_unavailable" });
   }
   let token: string;
@@ -91,6 +94,8 @@ export async function redeem(req: Request): Promise<Response> {
       if (!res.ok) throw new Error("Upstream failure");
       return await res.json();
     }
+    const allowed = await upstream("/rest/v1/rpc/moldatk_allow_device_activation_attempt", service, {});
+    if (allowed !== true) return reply(429, { ok: false, error: "activation_try_later" });
     const claimed = await upstream("/rest/v1/rpc/moldatk_consume_device_activation", service, { p_token: token });
     if (claimed === null) return reply(401, { ok: false, error: "activation_rejected" });
     const claim = record(claimed);
