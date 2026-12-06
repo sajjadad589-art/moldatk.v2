@@ -1,0 +1,64 @@
+name: Flutter offline reference 768ca265
+on:
+  push:
+    branches: ['codex/build-offline-768ca265']
+permissions:
+  contents: read
+jobs:
+  offline-reference:
+    if: github.ref == 'refs/heads/codex/build-offline-768ca265'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/flutter
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 768ca265fd30af384180b40e6ef5b6c8008d8109
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install pinned Flutter
+        run: |
+          git clone --depth 1 --branch 3.38.5 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Install official Android tools
+        run: |
+          set +o pipefail
+          yes | flutter doctor --android-licenses
+          set -o pipefail
+          sdkmanager --sdk_root="$ANDROID_HOME" 'build-tools;35.0.0' 'build-tools;36.0.0' 'platforms;android-35' 'platforms;android-36' 'ndk;28.2.13676358'
+      - name: Build exact offline reference
+        run: |
+          test "$(git rev-parse HEAD)" = '768ca265fd30af384180b40e6ef5b6c8008d8109'
+          git diff --quiet HEAD
+          grep -qx 'version: 0.1.0+1' pubspec.yaml
+          python3 tool/bootstrap_android.py
+          flutter pub get
+          flutter build apk --no-pub --debug --target-platform android-arm64 --dart-define=APP_ENV=development --dart-define=ENABLE_OFFLINE_DEMO=true
+          git diff --quiet HEAD
+      - name: Verify APK and record source
+        run: |
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          out="$RUNNER_TEMP/offline-reference"
+          mkdir -p "$out"
+          apk='Moldatk-V2-0.1.0-Reference-768ca265-OFFLINE-arm64.apk'
+          cp build/app/outputs/flutter-apk/app-debug.apk "$out/$apk"
+          cd "$out"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee signature.txt
+          "$tools/aapt" dump badging "$apk" > badging.txt
+          grep -F "package: name='com.mwaldatk.app.dev' versionCode='1' versionName='0.1.0'" badging.txt
+          grep -F "'arm64-v8a'" badging.txt
+          unzip -tq "$apk"
+          sha256sum "$apk" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          printf '%s\n' 'commit=768ca265fd30af384180b40e6ef5b6c8008d8109' 'APP_ENV=development' 'ENABLE_OFFLINE_DEMO=true' > provenance.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moldatk-0.1.0-768ca265-offline-reference-arm64
+          path: ${{ runner.temp }}/offline-reference/
+          if-no-files-found: error
+          retention-days: 7
