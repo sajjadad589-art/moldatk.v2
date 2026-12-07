@@ -228,10 +228,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
           _session.hasSession &&
           !_session.busy &&
           !_paymentBusy) {
-        if (_showDraft && _session.phase == SessionPhase.active) {
-          unawaited(_refreshDraft());
-        } else if (_session.phase != SessionPhase.denied) {
-          unawaited(_session.revalidate());
+        if (_session.phase != SessionPhase.denied) {
+          unawaited(_session.revalidate(quiet: true));
         }
       }
     });
@@ -1920,9 +1918,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                   ? () => _returnHome(subscribers: true)
                   : null,
               onAdd: ready && owner ? () => _returnHome(add: true) : null,
-              onSettings: ready && owner
-                  ? () => _returnHome(settings: true)
-                  : null,
+              onSettings: ready ? () => _returnHome(settings: true) : null,
               onGenerator: ready && owner
                   ? () => _returnHome(generator: true)
                   : null,
@@ -2130,9 +2126,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                       )
                     : null,
               ),
-            ] else if (_showSettingsMenu &&
-                account.role == OperatorRole.owner) ...[
-              _settingsMenu(),
+            ] else if (_showSettingsMenu) ...[
+              _settingsMenu(account),
             ] else if (_showGenerator &&
                 account.role == OperatorRole.owner) ...[
               const LegacyGeneratorMonitor(),
@@ -2150,7 +2145,8 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                   onCashbox: !_session.busy && !_paymentBusy
                       ? _openCashbox
                       : null,
-                  onAdd: !_session.busy && !_paymentBusy ? _openDraft : null,
+                  onAdd: null,
+                  showAddAction: false,
                   onPricing: !_session.busy && !_paymentBusy
                       ? _openSettingsOverview
                       : null,
@@ -2159,33 +2155,61 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
               ],
               _operationsHome(account),
             ],
-            TextButton(
-              onPressed: _session.signOut,
-              child: const Text('تسجيل الخروج'),
-            ),
           ],
         );
     }
   }
 
-  Widget _settingsMenu() {
+  Widget _settingsMenu(OperatorAccount account) {
+    final owner = account.role == OperatorRole.owner;
     final ready = !_session.busy && !_paymentBusy;
     return OperationsDashboard(
       sections: [
+        if (owner)
+          OperationSection(
+            title: 'الإعدادات',
+            actions: [
+              OperationAction(
+                label: 'التقارير',
+                description: 'الحسابات الشهرية والاستحقاقات والديون',
+                icon: Icons.calendar_month_outlined,
+                onPressed: ready ? _openMonthlyReport : null,
+              ),
+              OperationAction(
+                label: 'التسعيرات والكابينات',
+                description: 'مراجعة الإعدادات المسجلة',
+                icon: Icons.settings_outlined,
+                onPressed: ready ? _openSettingsOverview : null,
+              ),
+            ],
+          ),
         OperationSection(
-          title: 'الإعدادات',
+          title: 'إدارة المشتركين',
           actions: [
             OperationAction(
-              label: 'التقارير',
-              description: 'الحسابات الشهرية والاستحقاقات والديون',
-              icon: Icons.calendar_month_outlined,
-              onPressed: ready ? _openMonthlyReport : null,
+              label: 'المشتركون',
+              description: 'عرض وبحث وتفاصيل',
+              icon: Icons.people_outline,
+              onPressed: ready ? () => _returnHome(subscribers: true) : null,
             ),
             OperationAction(
-              label: 'التسعيرات والكابينات',
-              description: 'مراجعة الإعدادات المسجلة',
-              icon: Icons.settings_outlined,
-              onPressed: ready ? _openSettingsOverview : null,
+              label: 'إضافة مشترك',
+              description: StagingPaymentRpc.createEnabled && owner
+                  ? 'تسجيل في الاختبار'
+                  : 'معاينة الاحتساب',
+              icon: Icons.person_add_outlined,
+              onPressed: ready ? () => _returnHome(add: true) : null,
+            ),
+          ],
+        ),
+        OperationSection(
+          title: 'الحساب',
+          actions: [
+            OperationAction(
+              label: 'تسجيل الخروج',
+              description: 'إنهاء الجلسة على هذا الجهاز',
+              icon: Icons.logout,
+              onPressed: ready ? _session.signOut : null,
             ),
           ],
         ),
@@ -2198,27 +2222,6 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     final ready = !_session.busy && !_paymentBusy;
     return OperationsDashboard(
       sections: [
-        OperationSection(
-          title: 'إدارة المشتركين',
-          actions: [
-            OperationAction(
-              label: 'المشتركون',
-              description: 'عرض وبحث وتفاصيل',
-              icon: Icons.people_outline,
-              onPressed: ready
-                  ? () => setState(() => _showSubscribers = true)
-                  : null,
-            ),
-            OperationAction(
-              label: 'إضافة مشترك',
-              description: StagingPaymentRpc.createEnabled && owner
-                  ? 'تسجيل في الاختبار'
-                  : 'معاينة الاحتساب',
-              icon: Icons.person_add_outlined,
-              onPressed: ready ? _openDraft : null,
-            ),
-          ],
-        ),
         if (owner)
           OperationSection(
             title: 'الإدارة المالية',

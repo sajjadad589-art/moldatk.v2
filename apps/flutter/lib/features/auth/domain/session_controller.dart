@@ -143,11 +143,14 @@ class SessionController extends ChangeNotifier {
     }
   }
 
-  Future<void> revalidate() async {
+  Future<void> revalidate({bool quiet = false}) async {
     if (_busy || _disposed || _account == null) return;
+    final keepActivePage = quiet && phase == SessionPhase.active;
     _busy = true;
     final generation = _generation;
-    _setPhase(SessionPhase.checking);
+    // Preserve an already verified page while its existing lease is fresh.
+    // _check and the expiry timer still close access on denial or stale data.
+    if (!keepActivePage) _setPhase(SessionPhase.checking);
     try {
       await _check(generation);
     } catch (_) {

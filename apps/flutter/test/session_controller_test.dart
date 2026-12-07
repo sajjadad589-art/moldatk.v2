@@ -141,6 +141,29 @@ void main() {
     expect(controller.account, isNull);
   });
 
+  test(
+    'periodic access check keeps a fresh page but still denies access',
+    () async {
+      final gateway = FakeGateway();
+      final controller = SessionController(gateway);
+      addTearDown(controller.dispose);
+      await login(controller);
+      gateway.pendingCheck = Completer<SubscriptionDecision>();
+      final phases = <SessionPhase>[];
+      controller.addListener(() => phases.add(controller.phase));
+
+      final checking = controller.revalidate(quiet: true);
+      expect(controller.phase, SessionPhase.active);
+      expect(controller.account, fixture);
+      gateway.pendingCheck!.complete(decision(active: false));
+      await checking;
+
+      expect(phases, isNot(contains(SessionPhase.checking)));
+      expect(controller.phase, SessionPhase.denied);
+      expect(controller.account, isNull);
+    },
+  );
+
   test('network failure locks account during revalidation', () async {
     final gateway = FakeGateway();
     final controller = SessionController(gateway);
@@ -181,20 +204,23 @@ void main() {
     expect(gateway.closes, 1);
   });
 
-  test('disposing during revalidation preserves the stored activation', () async {
-    final gateway = FakeDeviceGateway()..savedAccount = fixture;
-    final controller = SessionController(gateway);
-    await controller.restore();
-    gateway.pendingCheck = Completer<SubscriptionDecision>();
-    final operation = controller.revalidate();
-    controller.dispose();
-    gateway.pendingCheck!.complete(decision());
-    await operation;
+  test(
+    'disposing during revalidation preserves the stored activation',
+    () async {
+      final gateway = FakeDeviceGateway()..savedAccount = fixture;
+      final controller = SessionController(gateway);
+      await controller.restore();
+      gateway.pendingCheck = Completer<SubscriptionDecision>();
+      final operation = controller.revalidate();
+      controller.dispose();
+      gateway.pendingCheck!.complete(decision());
+      await operation;
 
-    expect(gateway.releases, 1);
-    expect(gateway.closes, 0);
-    expect(gateway.savedAccount, fixture);
-  });
+      expect(gateway.releases, 1);
+      expect(gateway.closes, 0);
+      expect(gateway.savedAccount, fixture);
+    },
+  );
 
   test('restored account is granted only after server access check', () async {
     final gateway = FakeGateway()..savedAccount = fixture;

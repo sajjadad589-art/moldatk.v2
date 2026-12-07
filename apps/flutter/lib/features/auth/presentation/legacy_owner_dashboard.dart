@@ -12,6 +12,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
     required this.onCashbox,
     required this.onAdd,
     required this.onPricing,
+    this.showAddAction = true,
     super.key,
   });
 
@@ -22,6 +23,7 @@ class LegacyOwnerDashboard extends StatelessWidget {
   final VoidCallback? onCashbox;
   final VoidCallback? onAdd;
   final VoidCallback? onPricing;
+  final bool showAddAction;
 
   static const navy = Color(0xFF0B1F3B);
   static const gold = Color(0xFFF2B544);
@@ -49,15 +51,16 @@ class LegacyOwnerDashboard extends StatelessWidget {
       children: [
         Row(
           children: [
-            Expanded(
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: navy),
-                onPressed: onAdd,
-                icon: const Icon(Icons.add),
-                label: const Text('إضافة مشترك جديد'),
+            if (showAddAction)
+              Expanded(
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: navy),
+                  onPressed: onAdd,
+                  icon: const Icon(Icons.add),
+                  label: const Text('إضافة مشترك جديد'),
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
+            if (showAddAction) const SizedBox(width: 8),
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: onPricing,
