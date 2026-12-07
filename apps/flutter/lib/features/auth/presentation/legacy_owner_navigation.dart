@@ -54,6 +54,9 @@ class LegacyOwnerNavigation extends StatelessWidget {
               ),
               Expanded(
                 child: Center(
+                  // In Scaffold's bottom slot, a bare Center expands to the
+                  // viewport's height and leaves no space for the page body.
+                  heightFactor: 1,
                   child: IconButton.filled(
                     style: IconButton.styleFrom(
                       backgroundColor: const Color(0xFF0B1F3B),
