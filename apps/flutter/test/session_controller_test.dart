@@ -36,6 +36,7 @@ class FakeGateway implements SessionGateway {
   Completer<SubscriptionDecision>? pendingCheck;
   bool fail = false;
   int closes = 0;
+  int releases = 0;
   OperatorAccount? savedAccount;
 
   @override
@@ -59,7 +60,9 @@ class FakeGateway implements SessionGateway {
   Future<OperatorAccount?> restore() async => savedAccount;
 
   @override
-  Future<void> release() async {}
+  Future<void> release() async {
+    releases++;
+  }
 
   @override
   Future<void> close() async {
@@ -176,6 +179,21 @@ void main() {
     expect(controller.phase, SessionPhase.signedOut);
     expect(controller.account, isNull);
     expect(gateway.closes, 1);
+  });
+
+  test('disposing during revalidation preserves the stored activation', () async {
+    final gateway = FakeDeviceGateway()..savedAccount = fixture;
+    final controller = SessionController(gateway);
+    await controller.restore();
+    gateway.pendingCheck = Completer<SubscriptionDecision>();
+    final operation = controller.revalidate();
+    controller.dispose();
+    gateway.pendingCheck!.complete(decision());
+    await operation;
+
+    expect(gateway.releases, 1);
+    expect(gateway.closes, 0);
+    expect(gateway.savedAccount, fixture);
   });
 
   test('restored account is granted only after server access check', () async {

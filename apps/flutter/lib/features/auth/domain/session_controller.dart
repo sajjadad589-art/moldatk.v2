@@ -47,6 +47,7 @@ class SessionController extends ChangeNotifier {
   SubscriptionAccess? _denial;
   bool _busy = false;
   bool _disposed = false;
+  bool _explicitLogout = false;
   bool _restoreDeferred = false;
   int _generation = 0;
   Stopwatch? _freshness;
@@ -82,6 +83,7 @@ class SessionController extends ChangeNotifier {
 
   Future<void> _open(Future<OperatorAccount> Function() load) async {
     if (_busy || _disposed || _phase != SessionPhase.signedOut) return;
+    _explicitLogout = false;
     _busy = true;
     _restoreDeferred = false;
     final generation = ++_generation;
@@ -100,7 +102,7 @@ class SessionController extends ChangeNotifier {
         _setPhase(SessionPhase.signedOut);
       }
     } finally {
-      if (!_current(generation)) await _closeSafely();
+      if (!_current(generation)) await _finishInvalidatedOperation();
       _busy = false;
       if (!_disposed) notifyListeners();
     }
@@ -108,6 +110,7 @@ class SessionController extends ChangeNotifier {
 
   Future<void> restore() async {
     if (_busy || _disposed || _phase != SessionPhase.signedOut) return;
+    _explicitLogout = false;
     _busy = true;
     final generation = ++_generation;
     _restoreDeferred = false;
@@ -128,13 +131,13 @@ class SessionController extends ChangeNotifier {
         _setPhase(SessionPhase.signedOut);
       }
     } catch (_) {
-      await _closeSafely();
+      if (_current(generation)) await _closeSafely();
       if (_current(generation)) {
         _account = null;
         _setPhase(SessionPhase.signedOut);
       }
     } finally {
-      if (!_current(generation)) await _closeSafely();
+      if (!_current(generation)) await _finishInvalidatedOperation();
       _busy = false;
       if (!_disposed) notifyListeners();
     }
@@ -150,7 +153,7 @@ class SessionController extends ChangeNotifier {
     } catch (_) {
       if (_current(generation)) _setPhase(SessionPhase.unavailable);
     } finally {
-      if (!_current(generation)) await _closeSafely();
+      if (!_current(generation)) await _finishInvalidatedOperation();
       _busy = false;
       if (!_disposed) notifyListeners();
     }
@@ -188,7 +191,7 @@ class SessionController extends ChangeNotifier {
       }
       rethrow;
     } finally {
-      if (!_current(generation)) await _closeSafely();
+      if (!_current(generation)) await _finishInvalidatedOperation();
       _busy = false;
       if (!_disposed) notifyListeners();
     }
@@ -249,6 +252,7 @@ class SessionController extends ChangeNotifier {
   /// Lock immediately; a later in-flight result cannot unlock this account.
   Future<void> signOut() async {
     if (_disposed) return;
+    _explicitLogout = true;
     ++_generation;
     _account = null;
     _restoreDeferred = false;
@@ -268,6 +272,9 @@ class SessionController extends ChangeNotifier {
   }
 
   bool _current(int generation) => !_disposed && generation == _generation;
+
+  Future<void> _finishInvalidatedOperation() =>
+      _disposed && !_explicitLogout ? _releaseSafely() : _closeSafely();
 
   Future<void> _closeSafely() async {
     try {

@@ -135,7 +135,15 @@ class StagingSessionGateway implements SessionGateway, DeviceActivationGateway {
   Future<OperatorAccount?> restore() async {
     await release();
     if (_config.liveReadOnly) return null;
-    final saved = await _store.load();
+    SavedRefreshCredential? saved;
+    try {
+      saved = await _store.load();
+    } catch (_) {
+      if (_config.requiresDeviceActivation) {
+        throw const SessionRestoreDeferred();
+      }
+      rethrow;
+    }
     if (saved == null) return null;
     final client = SupabaseClient(
       _config.url,
@@ -249,6 +257,9 @@ class StagingSessionGateway implements SessionGateway, DeviceActivationGateway {
       final refreshed = await client.auth.refreshSession();
       if (refreshed.session?.user.id != account.userId) {
         return SubscriptionDecision.unavailable;
+      }
+      if (_config.requiresDeviceActivation) {
+        await _persist(client, account.userId);
       }
     }
     final timer = Stopwatch()..start();

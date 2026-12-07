@@ -1801,10 +1801,17 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         _clearDraft();
       });
       _password.clear();
-      if (_session.busy || _paymentBusy) unawaited(_session.signOut());
+      // Leaving to install an update (or switching apps) must not revoke the
+      // QR-bound device while a background access check is finishing.
+      // The page is still hidden and account data is cleared above.
+      if (!widget.config.requiresDeviceActivation &&
+          (_session.busy || _paymentBusy)) {
+        unawaited(_session.signOut());
+      }
     } else if (state == AppLifecycleState.resumed) {
       setState(() => _foreground = true);
       if (_session.hasSession) unawaited(_session.revalidate());
+      if (_session.restoreDeferred) unawaited(_session.restore());
     }
   }
 
