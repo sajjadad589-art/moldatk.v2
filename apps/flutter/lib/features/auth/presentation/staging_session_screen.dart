@@ -75,9 +75,11 @@ Future<bool> hasBlockingSubscriberCreationOperation(
 
 /// Internal staging flow. Financial operations are opt-in and owner-only.
 class StagingSessionScreen extends StatefulWidget {
-  const StagingSessionScreen({required this.config, super.key});
+  const StagingSessionScreen({required this.config, this.gateway, super.key});
 
   final StagingConfig config;
+  @visibleForTesting
+  final StagingSessionGateway? gateway;
 
   @override
   State<StagingSessionScreen> createState() => _StagingSessionScreenState();
@@ -134,7 +136,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
   @override
   void initState() {
     super.initState();
-    _gateway = StagingSessionGateway(widget.config);
+    _gateway = widget.gateway ?? StagingSessionGateway(widget.config);
     _session = SessionController(_gateway);
     _pendingPayments = PendingPaymentStore(
       widget.config,
@@ -1895,7 +1897,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     final account = _session.account;
     final showNavigation =
         _foreground && account != null && _session.phase == SessionPhase.active;
-    final ready = showNavigation && !_session.busy && !_paymentBusy;
+    final ready = showNavigation && !_session.visiblyBusy && !_paymentBusy;
     final owner = account?.role == OperatorRole.owner;
     final selected = _showSubscribers || _selectedSubscriberId != null
         ? LegacyOwnerTab.subscribers
@@ -1909,7 +1911,20 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
         ? LegacyOwnerTab.generator
         : LegacyOwnerTab.home;
     return Scaffold(
-      appBar: AppBar(title: const Text('مولدتك')),
+      appBar: AppBar(
+        title: const Text('مولدتك'),
+        actions: [
+          if (_foreground &&
+              _session.hasSession &&
+              (_session.phase == SessionPhase.denied ||
+                  _session.phase == SessionPhase.unavailable))
+            IconButton(
+              tooltip: 'الإعدادات',
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: _openLockedAccountSettings,
+            ),
+        ],
+      ),
       bottomNavigationBar: showNavigation
           ? LegacyOwnerNavigation(
               selected: selected,
@@ -1966,7 +1981,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
             OperationsHeader(
               generator: account.generatorName,
               role: role,
-              busy: _session.busy || _paymentBusy,
+              busy: _session.visiblyBusy || _paymentBusy,
             ),
             const SizedBox(height: 16),
             if (_paymentBusy) const LinearProgressIndicator(),
@@ -2136,9 +2151,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
                 LegacyOwnerDashboard(
                   report: _dashboardReport,
                   balance: _dashboardBalance,
-                  onSubscribers: !_session.busy && !_paymentBusy
-                      ? () => setState(() => _showSubscribers = true)
-                      : null,
+                  onSubscribers: null,
                   onRefresh: !_session.busy && !_paymentBusy
                       ? _refreshDashboard
                       : null,
@@ -2202,18 +2215,45 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
             ),
           ],
         ),
-        OperationSection(
-          title: 'الحساب',
-          actions: [
-            OperationAction(
-              label: 'تسجيل الخروج',
-              description: 'إنهاء الجلسة على هذا الجهاز',
-              icon: Icons.logout,
-              onPressed: ready ? _session.signOut : null,
-            ),
-          ],
-        ),
+        _accountSettings(ready),
       ],
+    );
+  }
+
+  OperationSection _accountSettings(bool ready) => OperationSection(
+    title: 'الحساب',
+    actions: [
+      OperationAction(
+        label: 'تسجيل الخروج',
+        description: 'إنهاء الجلسة على هذا الجهاز',
+        icon: Icons.logout,
+        onPressed: ready ? _session.signOut : null,
+      ),
+      if (const String.fromEnvironment('MOLDATK_BUILD_LABEL') != '')
+        const OperationAction(
+          label: String.fromEnvironment('MOLDATK_BUILD_LABEL'),
+          description: 'رقم نسخة مرام على هذا الجهاز',
+          icon: Icons.info_outline,
+          onPressed: null,
+        ),
+    ],
+  );
+
+  void _openLockedAccountSettings() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('الإعدادات'),
+        content: ListTile(
+          leading: const Icon(Icons.logout),
+          title: const Text('تسجيل الخروج'),
+          subtitle: const Text('إنهاء الجلسة على هذا الجهاز'),
+          onTap: () {
+            Navigator.of(dialogContext).pop();
+            unawaited(_session.signOut());
+          },
+        ),
+      ),
     );
   }
 
@@ -2415,10 +2455,6 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
             onPressed: _session.busy ? null : _session.revalidate,
             child: const Text('إعادة التحقق'),
           ),
-        TextButton(
-          onPressed: _session.signOut,
-          child: const Text('تسجيل الخروج'),
-        ),
       ],
     );
   }

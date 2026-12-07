@@ -46,6 +46,7 @@ class SessionController extends ChangeNotifier {
   SessionPhase _phase = SessionPhase.signedOut;
   SubscriptionAccess? _denial;
   bool _busy = false;
+  bool _quietCheck = false;
   bool _disposed = false;
   bool _explicitLogout = false;
   bool _restoreDeferred = false;
@@ -68,6 +69,7 @@ class SessionController extends ChangeNotifier {
   SubscriptionAccess? get denial => _denial;
 
   bool get busy => _busy;
+  bool get visiblyBusy => _busy && !_quietCheck;
 
   bool get hasSession => _account != null;
   bool get restoreDeferred => _restoreDeferred;
@@ -147,18 +149,24 @@ class SessionController extends ChangeNotifier {
     if (_busy || _disposed || _account == null) return;
     final keepActivePage = quiet && phase == SessionPhase.active;
     _busy = true;
+    _quietCheck = keepActivePage;
     final generation = _generation;
     // Preserve an already verified page while its existing lease is fresh.
     // _check and the expiry timer still close access on denial or stale data.
     if (!keepActivePage) _setPhase(SessionPhase.checking);
     try {
-      await _check(generation);
+      await _check(generation, quiet: keepActivePage);
     } catch (_) {
       if (_current(generation)) _setPhase(SessionPhase.unavailable);
     } finally {
-      if (!_current(generation)) await _finishInvalidatedOperation();
+      final invalidated = !_current(generation);
+      if (invalidated) await _finishInvalidatedOperation();
       _busy = false;
-      if (!_disposed) notifyListeners();
+      _quietCheck = false;
+      if (!_disposed &&
+          (!keepActivePage || invalidated || phase != SessionPhase.active)) {
+        notifyListeners();
+      }
     }
   }
 
@@ -223,7 +231,7 @@ class SessionController extends ChangeNotifier {
     }
   }
 
-  Future<void> _check(int generation) async {
+  Future<void> _check(int generation, {bool quiet = false}) async {
     final watch = Stopwatch()..start();
     final decision = await _gateway.checkAccess(_account!);
     if (!_current(generation)) return;
@@ -241,7 +249,9 @@ class SessionController extends ChangeNotifier {
       _expiry = Timer(_validFor!, () {
         if (_current(generation)) _setPhase(SessionPhase.unavailable);
       });
-      _setPhase(SessionPhase.active);
+      if (!quiet || _phase != SessionPhase.active) {
+        _setPhase(SessionPhase.active);
+      }
     } else {
       _setPhase(
         decision.access == SubscriptionAccess.expired ||
