@@ -58,6 +58,12 @@ void main() {
     expect(find.text('إدارة المشتركين'), findsOneWidget);
     expect(find.text('جاري التحقق'), findsNothing);
     expect(find.byType(LinearProgressIndicator), findsNothing);
+    await tester.tap(find.text('الرئيسية'));
+    await tester.pump();
+    expect(find.text('إدارة المشتركين'), findsNothing);
+    await tester.tap(find.text('الإعدادات'));
+    await tester.pump();
+    expect(find.text('إدارة المشتركين'), findsOneWidget);
 
     gateway.next.complete(decision(active: false));
     await tester.pumpAndSettle();

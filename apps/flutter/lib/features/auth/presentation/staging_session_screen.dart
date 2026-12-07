@@ -1873,7 +1873,7 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     if (!_foreground ||
         _session.phase != SessionPhase.active ||
         _session.account == null ||
-        _session.busy ||
+        (_session.busy && (subscribers || add || _session.visiblyBusy)) ||
         _paymentBusy) {
       return;
     }

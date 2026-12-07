@@ -163,10 +163,7 @@ class SessionController extends ChangeNotifier {
       if (invalidated) await _finishInvalidatedOperation();
       _busy = false;
       _quietCheck = false;
-      if (!_disposed &&
-          (!keepActivePage || invalidated || phase != SessionPhase.active)) {
-        notifyListeners();
-      }
+      if (!_disposed) notifyListeners();
     }
   }
 
