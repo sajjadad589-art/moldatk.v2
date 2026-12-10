@@ -2262,6 +2262,24 @@ class _StagingSessionScreenState extends State<StagingSessionScreen>
     final ready = !_session.busy && !_paymentBusy;
     return OperationsDashboard(
       sections: [
+        if (!owner)
+          OperationSection(
+            title: 'عمل الجابي',
+            actions: [
+              OperationAction(
+                label: 'عرض المشتركين',
+                description: 'ابحث وافتح المشتركين المتاحين لحسابك',
+                icon: Icons.people_outline,
+                onPressed: ready ? () => _returnHome(subscribers: true) : null,
+              ),
+              OperationAction(
+                label: 'إعدادات الحساب',
+                description: 'إدارة جلسة هذا الجهاز',
+                icon: Icons.settings_outlined,
+                onPressed: ready ? () => _returnHome(settings: true) : null,
+              ),
+            ],
+          ),
         if (owner)
           OperationSection(
             title: 'الإدارة المالية',
