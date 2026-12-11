@@ -32,7 +32,7 @@ def token(actor=OWNER, active=True, expired=False):
     sig = b64(hmac.new(SECRET, body.encode(), hashlib.sha256).digest())
     return f"{body}.{sig}"
 
-def rpc(op, command, *, jwt=None, authenticated=True, epoch="0", ok=True):
+def rpc(op, command, *, jwt=None, authenticated=True, epoch="0", ok=True, discard_receipt=False):
     headers = {"Content-Type": "application/json"}
     if authenticated:
         headers["Authorization"] = "Bearer " + (jwt or token())
@@ -45,6 +45,10 @@ def rpc(op, command, *, jwt=None, authenticated=True, epoch="0", ok=True):
     )
     try:
         with urllib.request.urlopen(req, timeout=15) as response:
+            if discard_receipt:
+                # Simulate the client losing the receipt body after the server committed.
+                # Intentionally do not decode or retain the response.
+                return None
             value = json.load(response)
     except urllib.error.HTTPError as exc:
         if ok:
@@ -133,6 +137,31 @@ def main():
     assert receipt["printData"]["subscriberName"] == "Edited HTTP"
     assert rpc("collect_payment", payment)["replayed"] is True
     assert rpc("payment_status", payment)["state"] == "committed"
+    # Lose the first response body on a separate subscriber; reconnect and look
+    # up its receipt using the original persisted command before retrying it.
+    second = rpc("create_subscriber", {**create, "requestId": rid(), "fullName": "Lost receipt fixture"})
+    second_sid = second["subscriberId"]
+    second_ledger = json.loads(db(
+        "select jsonb_agg(jsonb_build_object('id',id,'month',month_id,"
+        "'status',status,'total',total_amount,'paid',paid_amount,"
+        "'remaining',remaining_amount) order by month_id,id) from generator_invoices "
+        f"where generator_id='{GEN}' and subscriber_id='{second_sid}'"
+    ))
+    lost = {
+        **payment, "requestId": rid(), "subscriberId": second_sid,
+        "expectedUpdatedAt": version(second_sid), "expectedLedger": second_ledger,
+    }
+    assert rpc("payment_status", lost)["state"] == "unconfirmed"
+    assert rpc("collect_payment", lost, discard_receipt=True) is None
+    recovered = rpc("payment_status", lost)
+    assert recovered["state"] == "committed" and recovered["requestId"] == lost["requestId"]
+    assert recovered["receipt"]["debtAfter"] == 40000
+    replay = rpc("collect_payment", lost)
+    assert replay["replayed"] is True
+    assert replay["paymentId"] == recovered["receipt"]["paymentId"]
+    assert db(f"select count(*) from generator_payments where subscriber_id='{second_sid}'") == "1"
+    assert db(f"select sum(amount) from generator_cashbox_entries where generator_id='{GEN}'") == "90000"
+    print("PASS: lost HTTP receipt recovered on reconnect without a duplicate charge")
     reversal = {
         "requestId": rid(), "paymentId": receipt["paymentId"],
         "reason": "HTTP fixture reversal", "expectedUpdatedAt": version(sid),
@@ -141,9 +170,9 @@ def main():
     assert rpc("reverse_payment", reversal)["debtAfter"] == 85000
     assert rpc("reverse_payment", reversal)["replayed"] is True
     assert rpc("payment_status", payment)["state"] == "reversed"
-    assert db(f"select count(*) from generator_payments where generator_id='{GEN}'") == "1"
-    assert db(f"select sum(amount) from generator_cashbox_entries where generator_id='{GEN}'") == "0"
-    assert db(f"select count(*) from generator_subscribers where generator_id='{GEN}'") == "1"
+    assert db(f"select count(*) from generator_payments where generator_id='{GEN}'") == "2"
+    assert db(f"select sum(amount) from generator_cashbox_entries where generator_id='{GEN}'") == "45000"
+    assert db(f"select count(*) from generator_subscribers where generator_id='{GEN}'") == "2"
     # Verify the real HTTP boundary of both active-tariff operations.
     preview_command = {
         "expectedActiveMonth": "2026-11",
