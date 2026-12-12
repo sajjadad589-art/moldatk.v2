@@ -1,0 +1,171 @@
+name: Moldatk signed Android acceptance
+on:
+  push:
+    branches: [release/moldatk-android]
+    paths: ['.github/workflows/moldatk-android-release.yml', '.moldatk-release/request.json']
+permissions:
+  contents: read
+concurrency:
+  group: moldatk-android-official
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 32
+    steps:
+      - name: Check out approved branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare private transfer
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -m 700 "$RUNNER_TEMP/moldatk-transfer"
+          cd "$RUNNER_TEMP/moldatk-transfer"
+          openssl req -x509 -newkey rsa:3072 -nodes -sha256 -days 1 -subj "/CN=Moldatk input run $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT" -keyout input.pem -out input.crt 2>/dev/null
+          cat > publisher.pub <<'PEM'
+          -----BEGIN PUBLIC KEY-----
+          MCowBQYDK2VwAyEAeG+ULnPDJ/v17h9UZ1baWkZu9JRQROD2x7P1xvbmqjI=
+          -----END PUBLIC KEY-----
+          PEM
+          cat > recipient.crt <<'PEM'
+          -----BEGIN CERTIFICATE-----
+          MIIEOTCCAqGgAwIBAgIUaxBuVwjDMOih8NA0pKKcWCHCDtEwDQYJKoZIhvcNAQEL
+          BQAwLDEqMCgGA1UEAwwhTW9sZGF0ayBwcml2YXRlIGFydGlmYWN0IHRyYW5zZmVy
+          MB4XDTI2MTIxMjIyNTcyMFoXDTM2MTIwOTIyNTcyMFowLDEqMCgGA1UEAwwhTW9s
+          ZGF0ayBwcml2YXRlIGFydGlmYWN0IHRyYW5zZmVyMIIBojANBgkqhkiG9w0BAQEF
+          AAOCAY8AMIIBigKCAYEAospLUBDiJ1YLqJPGL4kliDX4b9OXXJ91ka24RaeeV6pJ
+          Y/5UG5qL5oJQTEpdLsE4F5gLytQ3m6m1Q6jMPBxWFwqcYGk1Xox6DQdMTVwl5UAN
+          LSk+tthOR7gauaXY5pEqpmEcKM2F9ESHN0eZE/KNCpWXv/mWiqOHOPfKw7mQvc97
+          xcB/uOlDU/OXmIGHJbf5eMkCr1syG/Mp+RrHr/yyr7cBnuj0ixZtthLEAHK1xOcL
+          9hJRx8TPW/q4M2hUPf+Xwwl71YEvCfpeQ7DYkUrd2LDu5ZWRVcPUyRQ7URg9LEvs
+          Qz/7fkDyflqi1UMuiFjh5/N+ceVv6kLEsUgSoCa4/+74QqA1wCyiHoFfTFRSNl30
+          2gap+XxxWNr49TFMqScbeA93SF0OnbNGfKuxGu8bccC5cPG0xu5vk4N2ABdcubs1
+          X7fFxg+4HvAg3wXsuED7F5uiPmF9PPrBiIoRVUR+KvgWbpn5bts/pSWTB1jqu8Mi
+          Vio65F0ovCAHic8mqnTDAgMBAAGjUzBRMB0GA1UdDgQWBBSGmkpdu2lxinJY7Jde
+          R0cyV35vnzAfBgNVHSMEGDAWgBSGmkpdu2lxinJY7JdeR0cyV35vnzAPBgNVHRMB
+          Af8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBgQA/nx16IOexJurPAPXbwK5+UiRh
+          6xHI0Amy675gUinOzlPgw3NSFQkgkBmupPTHMsUBO4aFtsWCzVfrX2HtKyq07hsr
+          OfcYIG/WQtAfOSmb9IuVhovAXlYIfoLMSwPu+F832tBahL4RgSaqjpA7pK2grqti
+          dG2B76B683dXrqdKMg7ECSzNJUusmQw9asWwHs2ySE3FFJft20pdBrbZrWpKis14
+          pVz/bpCK8+MK2dKpE3UyfOktc/+zSHVWRrPFFnfy72M9VecF3yWVri7FnJHrKR2D
+          YM4ry3REj9A20oic64xqeFdWSYwlY0jXXV8MGQEU1Npf7kAYd1SltdlrJu6vMZYi
+          cjKhLMgU8nz0Q2vMfwSOj91Hpy25me96XKpKJVw9WbRaaAhagVGS+OFd7gJo89BK
+          PlQTNagsWoh7jf4XWVJ1xcYlpoklxDhsTlT7IT6waGM6QubjzrfKWcoUDvCHABEK
+          eh1/C/tzQsfCappWKkLoxPM/0C+7xLxSqS8JlTQ=
+          -----END CERTIFICATE-----
+          PEM
+      - name: Share input transport certificate
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: moldatk-input-certificate-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/moldatk-transfer/input.crt
+          if-no-files-found: error
+          retention-days: 1
+      - name: Receive encrypted acceptance overlay
+        shell: bash
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/moldatk-transfer"
+          endpoint="https://api.github.com/repos/$GITHUB_REPOSITORY/contents/.moldatk-release/transfer/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json?ref=release%2Fmoldatk-android"
+          ready=0
+          for ((i=1;i<=100;i++)); do
+            status=$(curl --silent --show-error --max-time 10 --output result.json --write-out '%{http_code}' --header "Authorization: Bearer $GH_READ_TOKEN" --header 'Accept: application/vnd.github+json' "$endpoint" || true)
+            case "$status" in
+              200) ready=1; break ;;
+              404) : ;;
+              *) echo "Transfer lookup returned status ${status:-unavailable}." ;;
+            esac
+            sleep 6
+          done
+          [ "$ready" -eq 1 ] || { echo "Encrypted acceptance input did not arrive."; exit 1; }
+          python3 - <<'PY'
+          import json,base64,pathlib
+          obj=json.loads(base64.b64decode(json.loads(pathlib.Path('result.json').read_text())['content']))
+          pathlib.Path('source.cms').write_bytes(base64.b64decode(obj['ciphertext'],validate=True))
+          pathlib.Path('source.sig').write_bytes(base64.b64decode(obj['signature'],validate=True))
+          PY
+          openssl pkeyutl -verify -pubin -inkey publisher.pub -rawin -in source.cms -sigfile source.sig >/dev/null
+          openssl cms -decrypt -binary -inform DER -in source.cms -recip input.crt -inkey input.pem -out source.zip
+          rm -f input.pem source.cms source.sig result.json
+          python3 - "$GITHUB_WORKSPACE/apps/flutter" <<'PY'
+          import pathlib,sys,zipfile
+          root=pathlib.Path(sys.argv[1]).resolve()
+          with zipfile.ZipFile('source.zip') as z:
+              for item in z.infolist():
+                  target=(root/item.filename).resolve()
+                  if not target.is_relative_to(root) or item.is_dir():
+                      raise ValueError('Invalid input path')
+                  target.parent.mkdir(parents=True,exist_ok=True)
+                  target.write_bytes(z.read(item))
+          PY
+          rm -f source.zip
+      - name: Set up exact Flutter SDK
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: flutter/flutter
+          ref: f6ff1529fd6d8af5f706051d9251ac9231c83407
+          path: .flutter-release-sdk
+          persist-credentials: false
+      - name: Prepare Android tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?}}"
+          java_dir="${JAVA_HOME_21_X64:-${JAVA_HOME:?}}"
+          echo "JAVA_HOME=$java_dir" >> "$GITHUB_ENV"
+          echo "$java_dir/bin" >> "$GITHUB_PATH"
+          sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          echo "$SDK/build-tools/36.0.0" >> "$GITHUB_PATH"
+          echo "$GITHUB_WORKSPACE/.flutter-release-sdk/bin" >> "$GITHUB_PATH"
+          "$GITHUB_WORKSPACE/.flutter-release-sdk/bin/flutter" precache --android
+          chmod +x apps/flutter/android/gradlew
+          printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$SDK" "$GITHUB_WORKSPACE/.flutter-release-sdk" > apps/flutter/android/local.properties
+      - name: Build and verify using the original release signature
+        working-directory: apps/flutter
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.MOLDATK_KEYSTORE_BASE64 }}
+          MOLDATK_SIGNING_STORE_PASSWORD: ${{ secrets.MOLDATK_KEYSTORE_PASSWORD }}
+          MOLDATK_SIGNING_KEY_ALIAS: ${{ secrets.MOLDATK_KEY_ALIAS }}
+          MOLDATK_SIGNING_KEY_PASSWORD: ${{ secrets.MOLDATK_KEY_PASSWORD }}
+          MOLDATK_SIGNING_CERT_SHA256: c3fe4126b175bf93567bb35a88370c7a57230116b810cef5b376c51aa030463f
+          MOLDATK_RELEASE_CODE: '38'
+          MOLDATK_RELEASE_NAME: 2.0.0-rc.1
+        run: |
+          set -euo pipefail
+          umask 077
+          export MOLDATK_SIGNING_STORE_FILE="$RUNNER_TEMP/moldatk-transfer/official-signing-store"
+          trap 'rm -f "$MOLDATK_SIGNING_STORE_FILE" .public-client-id' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$MOLDATK_SIGNING_STORE_FILE"
+          unset KEYSTORE_B64
+          export MOLDATK_PUBLIC_CLIENT_KEY="$(cat .public-client-id)"
+          bash tool/build_maram_production.sh
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          manifest="$(aapt dump badging "$apk" | head -1)"
+          [[ "$manifest" == *"name='com.mwaldatk.app'"* && "$manifest" == *"versionCode='38'"* ]]
+          cert="$(apksigner verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          [[ "$cert" == "$MOLDATK_SIGNING_CERT_SHA256" ]]
+          echo "Official signature and package verified."
+      - name: Encrypt the signed APK before transfer
+        working-directory: apps/flutter
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/moldatk-transfer"
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          openssl cms -encrypt -aes-256-gcm -binary -outform DER -in "$apk" -out "$dir/moldatk-2.0.0-rc.1.apk.cms" "$dir/recipient.crt"
+          rm -f "$apk"
+      - name: Transfer encrypted artifact only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: moldatk-signed-encrypted-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/moldatk-transfer/moldatk-2.0.0-rc.1.apk.cms
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
