@@ -1,0 +1,32 @@
+name: Verify Moldatk acceptance signer
+on:
+  push:
+    branches: [codex/moldatk-acceptance-signing]
+    paths: ['.github/workflows/moldatk-acceptance-signer-check.yml']
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify the original public release certificate
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.MOLDATK_KEYSTORE_BASE64 }}
+          STORE_PW: ${{ secrets.MOLDATK_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.MOLDATK_KEY_ALIAS }}
+          KEY_PW: ${{ secrets.MOLDATK_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for n in KEYSTORE_B64 STORE_PW KEY_ALIAS KEY_PW; do
+            [[ -n "${!n}" ]] || { echo "Required signing input is unavailable."; exit 1; }
+          done
+          umask 077
+          wd=$(mktemp -d "${RUNNER_TEMP}/moldatk.XXXXXXXX")
+          trap 'rm -f "$wd/signer" "$wd/cert.der"; rmdir "$wd"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$wd/signer"
+          unset KEYSTORE_B64
+          keytool -exportcert -keystore "$wd/signer" -storepass:env STORE_PW -alias "$KEY_ALIAS" -file "$wd/cert.der" >/dev/null 2>&1
+          actual=$(sha256sum "$wd/cert.der" | cut -d ' ' -f1)
+          [[ "$actual" = c3fe4126b175bf93567bb35a88370c7a57230116b810cef5b376c51aa030463f ]] || { echo "Certificate differs from Moldatk 1.3.33."; exit 1; }
+          echo 'The configured certificate matches Moldatk 1.3.33. Nothing was signed or published.'
