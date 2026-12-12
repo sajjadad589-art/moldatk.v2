@@ -108,7 +108,8 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: flutter/flutter
-          ref: f6ff1529fd6d8af5f706051d9251ac9231c83407
+          ref: refs/tags/3.38.5
+          fetch-tags: true
           path: .flutter-release-sdk
           persist-credentials: false
       - name: Prepare Android tools
@@ -138,6 +139,9 @@ jobs:
           test -x "$SDK/build-tools/36.0.0/apksigner"
           echo "$SDK/build-tools/36.0.0" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/.flutter-release-sdk/bin" >> "$GITHUB_PATH"
+          test "$(git -C "$GITHUB_WORKSPACE/.flutter-release-sdk" rev-parse HEAD)" = f6ff1529fd6d8af5f706051d9251ac9231c83407
+          test "$(git -C "$GITHUB_WORKSPACE/.flutter-release-sdk" describe --tags --exact-match HEAD)" = 3.38.5
+          "$GITHUB_WORKSPACE/.flutter-release-sdk/bin/flutter" --version | grep -F "Flutter 3.38.5"
           "$GITHUB_WORKSPACE/.flutter-release-sdk/bin/flutter" precache --android
           chmod +x apps/flutter/android/gradlew
           printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$SDK" "$GITHUB_WORKSPACE/.flutter-release-sdk" > apps/flutter/android/local.properties
