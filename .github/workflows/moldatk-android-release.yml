@@ -119,7 +119,23 @@ jobs:
           java_dir="${JAVA_HOME_21_X64:-${JAVA_HOME:?}}"
           echo "JAVA_HOME=$java_dir" >> "$GITHUB_ENV"
           echo "$java_dir/bin" >> "$GITHUB_PATH"
-          sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          if [[ ! -f "$SDK/platforms/android-36/android.jar" || ! -x "$SDK/build-tools/36.0.0/apksigner" || ! -d "$SDK/ndk/28.2.13676358" ]]; then
+            manager="$(command -v sdkmanager || true)"
+            if [[ -z "$manager" ]]; then
+              manager="$(find "$SDK/cmdline-tools" -type f -name sdkmanager -print -quit 2>/dev/null || true)"
+            fi
+            if [[ -z "$manager" ]]; then
+              tools="$RUNNER_TEMP/moldatk-android-tools.zip"
+              curl --fail --silent --show-error --location --retry 2 --max-time 240 'https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip' -o "$tools"
+              echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  $tools" | sha256sum -c -
+              unzip -q "$tools" -d "$RUNNER_TEMP/moldatk-sdk-tools"
+              manager="$RUNNER_TEMP/moldatk-sdk-tools/cmdline-tools/bin/sdkmanager"
+            fi
+            export JAVA_HOME="$java_dir"
+            yes | "$manager" --sdk_root="$SDK" --licenses >/dev/null || [[ ${PIPESTATUS[1]} == 0 ]]
+            "$manager" --sdk_root="$SDK" --install 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+          fi
+          test -x "$SDK/build-tools/36.0.0/apksigner"
           echo "$SDK/build-tools/36.0.0" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/.flutter-release-sdk/bin" >> "$GITHUB_PATH"
           "$GITHUB_WORKSPACE/.flutter-release-sdk/bin/flutter" precache --android
@@ -146,7 +162,7 @@ jobs:
           export MOLDATK_PUBLIC_CLIENT_KEY="$(cat .public-client-id)"
           bash tool/build_maram_production.sh
           apk=build/app/outputs/flutter-apk/app-release.apk
-          manifest="$(aapt dump badging "$apk" | head -1)"
+          manifest="$(aapt dump badging "$apk" | sed -n '1p')"
           [[ "$manifest" == *"name='com.mwaldatk.app'"* && "$manifest" == *"versionCode='38'"* ]]
           cert="$(apksigner verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
           [[ "$cert" == "$MOLDATK_SIGNING_CERT_SHA256" ]]
