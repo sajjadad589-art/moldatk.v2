@@ -27,34 +27,34 @@ jobs:
           openssl req -x509 -newkey rsa:3072 -nodes -sha256 -days 1 -subj "/CN=Moldatk input run $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT" -keyout input.pem -out input.crt 2>/dev/null
           cat > publisher.pub <<'PEM'
           -----BEGIN PUBLIC KEY-----
-          MCowBQYDK2VwAyEALFK24e7HF1J6BulsIMTXZcUQ9BrunMHKUIbL6+nmAfc=
+          MCowBQYDK2VwAyEARI3MeHq5uo8Nx5F5XuRn7iTcifxERSXgv6LnGhrYV2I=
           -----END PUBLIC KEY-----
           PEM
           cat > recipient.crt <<'PEM'
           -----BEGIN CERTIFICATE-----
-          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
+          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
           -----END CERTIFICATE-----
           PEM
       - name: Share input transport certificate
@@ -91,7 +91,7 @@ jobs:
           PY
           openssl pkeyutl -verify -pubin -inkey publisher.pub -rawin -in source.cms -sigfile source.sig >/dev/null
           openssl cms -decrypt -binary -inform DER -in source.cms -recip input.crt -inkey input.pem -out source.zip
-          printf '%s  source.zip\n' 53b4b6de7505e4e08d7d5fdf96d06aa600795c66cae84b138e83b12419ffb9bb | sha256sum -c
+          printf '%s  source.zip\n' aef0f21c8f92402068cab9530aaa0d5c2024895f6a98c00c6719a2b2918fb5fb | sha256sum -c
           rm -f input.pem source.cms source.sig result.json
           python3 - "$GITHUB_WORKSPACE/apps/flutter" <<'PY'
           import pathlib,sys,zipfile
@@ -155,9 +155,10 @@ jobs:
           MOLDATK_SIGNING_KEY_ALIAS: ${{ secrets.MOLDATK_KEY_ALIAS }}
           MOLDATK_SIGNING_KEY_PASSWORD: ${{ secrets.MOLDATK_KEY_PASSWORD }}
           MOLDATK_SIGNING_CERT_SHA256: c3fe4126b175bf93567bb35a88370c7a57230116b810cef5b376c51aa030463f
-          MOLDATK_RELEASE_CODE: '43'
+          MOLDATK_RELEASE_CODE: '44'
           MOLDATK_MARAM_AUTH_MODE: session-only
-          MOLDATK_RELEASE_NAME: 2.0.0-rc.6
+          MOLDATK_CASHBOX_RESET_DEPLOYMENT_VERIFIED: '1'
+          MOLDATK_RELEASE_NAME: 2.0.0-rc.7
         run: |
           set -euo pipefail
           umask 077
@@ -171,7 +172,7 @@ jobs:
           bash tool/build-official-android.sh "$MOLDATK_RELEASE_NAME" "$MOLDATK_RELEASE_CODE"
           apk=build/app/outputs/flutter-apk/app-release.apk
           manifest="$(aapt dump badging "$apk" | sed -n '1p')"
-          [[ "$manifest" == *"name='com.mwaldatk.app'"* && "$manifest" == *"versionCode='43'"* ]]
+          [[ "$manifest" == *"name='com.mwaldatk.app'"* && "$manifest" == *"versionCode='44'"* ]]
           cert="$(apksigner verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
           [[ "$cert" == "$MOLDATK_SIGNING_CERT_SHA256" ]]
           echo "Official signature and package verified."
@@ -183,15 +184,16 @@ jobs:
           umask 077
           dir="$RUNNER_TEMP/moldatk-transfer"
           apk=build/app/outputs/flutter-apk/app-release.apk
-          openssl cms -encrypt -aes-256-gcm -binary -outform DER -in "$apk" -out "$dir/moldatk-2.0.0-rc.6.apk.cms" "$dir/recipient.crt"
+          openssl cms -encrypt -aes-256-gcm -binary -outform DER -in "$apk" -out "$dir/moldatk-2.0.0-rc.7.apk.cms" "$dir/recipient.crt"
           rm -f "$apk"
       - name: Transfer encrypted artifact only
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: moldatk-signed-encrypted-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/moldatk-transfer/moldatk-2.0.0-rc.6.apk.cms
+          path: ${{ runner.temp }}/moldatk-transfer/moldatk-2.0.0-rc.7.apk.cms
           compression-level: 0
           if-no-files-found: error
           retention-days: 3
+
 
 
