@@ -7,7 +7,7 @@ permissions:
   contents: read
 concurrency:
   group: moldatk-android-official
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -91,7 +91,7 @@ jobs:
           PY
           openssl pkeyutl -verify -pubin -inkey publisher.pub -rawin -in source.cms -sigfile source.sig >/dev/null
           openssl cms -decrypt -binary -inform DER -in source.cms -recip input.crt -inkey input.pem -out source.zip
-          printf '%s  source.zip\n' f3d8b3b3bbee835e7d789e547c6631eac32bc5356e411f9037dfdd93369c8934 | sha256sum -c
+          printf '%s  source.zip\n' 85f0bbeafc4460fab2c5e47e620cade7c5720b1aa62e06fa18ceb34a9da5e6c3 | sha256sum -c
           rm -f input.pem source.cms source.sig result.json
           python3 - "$GITHUB_WORKSPACE/apps/flutter" <<'PY'
           import pathlib,sys,zipfile
