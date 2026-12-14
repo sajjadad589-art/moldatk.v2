@@ -27,34 +27,34 @@ jobs:
           openssl req -x509 -newkey rsa:3072 -nodes -sha256 -days 1 -subj "/CN=Moldatk input run $GITHUB_RUN_ID attempt $GITHUB_RUN_ATTEMPT" -keyout input.pem -out input.crt 2>/dev/null
           cat > publisher.pub <<'PEM'
           -----BEGIN PUBLIC KEY-----
-          MCowBQYDK2VwAyEAWdMAyMf5NsMBZ+SPwVjhZjpsJDsP278/kkmyRuoq/pw=
+          MCowBQYDK2VwAyEA+xEwZhXti4s25ZRjgiptkzY5luPZRsXeOFbCN2WtKf4=
           -----END PUBLIC KEY-----
           PEM
           cat > recipient.crt <<'PEM'
           -----BEGIN CERTIFICATE-----
-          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
+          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
-          cnkwHhcNMjYxMjE0MTEwMDM1WhcNMjYxMjE3MTEwMDM1WjAuMSwwKgYDVQQDDCNN
+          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
-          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
+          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
           -----END CERTIFICATE-----
           PEM
       - name: Share input transport certificate
