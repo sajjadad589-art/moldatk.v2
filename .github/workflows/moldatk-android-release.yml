@@ -91,7 +91,7 @@ jobs:
           PY
           openssl pkeyutl -verify -pubin -inkey publisher.pub -rawin -in source.cms -sigfile source.sig >/dev/null
           openssl cms -decrypt -binary -inform DER -in source.cms -recip input.crt -inkey input.pem -out source.zip
-          printf '%s  source.zip\n' 4e7f1245f6e6b911fde76962f4e7a2f867188a640445c95f6e2ace73c0dbe662 | sha256sum -c
+          printf '%s  source.zip\n' f3d8b3b3bbee835e7d789e547c6631eac32bc5356e411f9037dfdd93369c8934 | sha256sum -c
           rm -f input.pem source.cms source.sig result.json
           python3 - "$GITHUB_WORKSPACE/apps/flutter" <<'PY'
           import pathlib,sys,zipfile
