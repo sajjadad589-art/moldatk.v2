@@ -36,6 +36,8 @@ interface LoginViewProps {
 
 type AddStep = 'accounts' | 'identifier' | 'secret' | 'biometric';
 
+const isOffline = () => navigator.onLine === false;
+
 const roleLabel = (role?: LoginAccountRole, collectorName?: string | null) => role === 'collector' ? `جابي${collectorName?.trim() ? ` — ${collectorName.trim()}` : ''}` : 'صاحب المولدة';
 
 export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuperAdmin = false }) => {
@@ -121,7 +123,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
       const message = error instanceof Error ? error.message : '';
       setErrorMessage(message === 'super_admin_only'
         ? 'هذا الحساب ليس حساب سوبر أدمن.'
-        : describeLoginError(error, 'admin', navigator.onLine === false));
+        : describeLoginError(error, 'admin', isOffline()));
     } finally {
       setIsSubmitting(false);
     }
@@ -134,7 +136,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
       setErrorMessage(message);
       return;
     }
-    if (!navigator.onLine) {
+    if (isOffline()) {
       setErrorMessage(describeLoginError(null, 'identifier', true));
       return;
     }
@@ -151,7 +153,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
       setRoleHint(result.roleHint);
       setStep('secret');
     } catch (error) {
-      setErrorMessage(describeLoginError(error, 'identifier', navigator.onLine === false));
+      setErrorMessage(describeLoginError(error, 'identifier', isOffline()));
     } finally {
       setIsSubmitting(false);
     }
@@ -176,7 +178,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
 
       onLoginSuccess(result.session);
     } catch (error) {
-      setErrorMessage(describeLoginError(error, 'secret', navigator.onLine === false, roleHint === 'collector'));
+      setErrorMessage(describeLoginError(error, 'secret', isOffline(), roleHint === 'collector'));
     } finally {
       setIsSubmitting(false);
     }
@@ -190,7 +192,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
       setErrorMessage(message);
       return;
     }
-    if (!navigator.onLine) {
+    if (isOffline()) {
       setErrorMessage(describeLoginError(null, 'secret', true));
       return;
     }
@@ -220,7 +222,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
       refreshSaved();
       onLoginSuccess(result.session);
     } catch (error) {
-      setErrorMessage(describeLoginError(error, 'passkey', navigator.onLine === false));
+      setErrorMessage(describeLoginError(error, 'passkey', isOffline()));
       setStep('secret');
     } finally {
       setBiometricBusy(false);
@@ -237,7 +239,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
       refreshSaved();
       onLoginSuccess(pendingSession);
     } catch (error) {
-      setErrorMessage(describeLoginError(error, 'passkey', navigator.onLine === false));
+      setErrorMessage(describeLoginError(error, 'passkey', isOffline()));
     } finally {
       setIsSubmitting(false);
     }
