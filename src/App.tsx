@@ -1,4 +1,5 @@
 import { useEventDrivenGeneratorSync as useGeneratorCloudSync, flushGeneratorSync } from './lib/useEventDrivenGeneratorSync';
+import { REMEMBER_MERCHANT_KEY, canResumeMerchantOffline, isConfirmedSessionLoss, readRememberedMerchant, touchRememberedMerchant, writeRememberMerchant } from './lib/rememberMerchantSession';
 import { resetCashbox } from './lib/cashboxCloud';
 import { hasMonthlyPricing, suspendSubscriberBilling } from './utils/pricingAvailability';
 /**
@@ -104,6 +105,10 @@ export default function App({ forceSuperAdmin = false }: AppProps) {
     }
   });
 
+
+  const [resumeState, setResumeState] = useState<'checking' | 'retry' | 'idle'>(() =>
+    !forceSuperAdmin && !userSession && readRememberedMerchant(localStorage) ? 'checking' : 'idle');
+  const [resumeAttempt, setResumeAttempt] = useState(0);
 
   // مزامنة مركزية: أي إضافة/تعديل/حذف للمشتركين تنتقل بين كل الأجهزة التابعة لنفس المولدة.
   useGeneratorCloudSync(userSession);
@@ -264,12 +269,6 @@ export default function App({ forceSuperAdmin = false }: AppProps) {
       document.documentElement.setAttribute('data-moldatk-theme', mobileTheme);
     } catch (e) {}
   }, [mobileTheme]);
-
-  useEffect(() => {
-    const expired = () => showToast('انتهت الجلسة، سجل دخولك من جديد حتى تستمر المزامنة');
-    window.addEventListener('moldatk-auth-expired', expired as EventListener);
-    return () => window.removeEventListener('moldatk-auth-expired', expired as EventListener);
-  }, []);
 
   const [subscribers, setSubscribers] = useState<Subscriber[]>(() =>
     readLocalJson<Subscriber[]>(
@@ -641,17 +640,94 @@ export default function App({ forceSuperAdmin = false }: AppProps) {
     const handleAuthExpired = () => {
       setUserSession(null);
       setSubscriptionInfo(null);
+      setSubscriptionLoading(false);
+      setResumeState('idle');
       try {
+        localStorage.removeItem('moldatk_session');
+        localStorage.removeItem(REMEMBER_MERCHANT_KEY);
+        sessionStorage.removeItem('moldatk_session_unlocked_v2');
+      } catch {}
+    };
+    // Trust the auth SDK's sign-out event, not an unrelated resource HTTP error.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
+      if (event === 'SIGNED_OUT') handleAuthExpired();
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (forceSuperAdmin || userSession) return;
+    const saved = readRememberedMerchant(localStorage);
+    if (!saved) return;
+    let cancelled = false;
+
+    const stillSame = () => {
+      const now = readRememberedMerchant(localStorage);
+      return !cancelled && now?.marker.userId === saved.marker.userId && now.marker.generatorId === saved.marker.generatorId;
+    };
+    const forgot = () => {
+      if (!stillSame()) return;
+      try {
+        localStorage.removeItem(REMEMBER_MERCHANT_KEY);
         localStorage.removeItem('moldatk_session');
         sessionStorage.removeItem('moldatk_session_unlocked_v2');
       } catch {}
-      void supabase.auth.signOut({ scope: 'local' }).catch(() => {});
-      showToast('انتهت جلسة الدخول، سجل الدخول مرة أخرى');
+      setResumeState('idle');
+    };
+    const cachedAccess = (): SubscriptionInfo | null => {
+      try { return JSON.parse(localStorage.getItem('moldatk_subscription_info_' + saved.marker.generatorId) || 'null'); }
+      catch { return null; }
+    };
+    const accept = (offline: boolean) => {
+      if (!stillSame()) return;
+      const access = cachedAccess();
+      const safelyCached = canResumeMerchantOffline(saved, access);
+      if (offline && !safelyCached) {
+        setResumeState('retry');
+        return;
+      }
+      setSubscriptionInfo(safelyCached ? access : null);
+      setSubscriptionUnavailable(false);
+      setSubscriptionLoading(!safelyCached);
+      try { sessionStorage.setItem('moldatk_session_unlocked_v2', '1'); } catch {}
+      setUserSession(saved.session);
+      setResumeState('idle');
     };
 
-    window.addEventListener('moldatk-auth-expired', handleAuthExpired);
-    return () => window.removeEventListener('moldatk-auth-expired', handleAuthExpired);
-  }, []);
+    const restore = async () => {
+      if (navigator.onLine === false) return accept(true);
+      try {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const deadline = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 8000); });
+        const result = await Promise.race([supabase.auth.getUser(), deadline]).finally(() => clearTimeout(timer));
+        if (!result) return accept(true);
+        const { data, error } = result;
+        if (!stillSame()) return;
+        if (error) {
+          if (isConfirmedSessionLoss(error)) forgot();
+          else accept(true);
+        } else if (data.user?.id !== saved.marker.userId) {
+          forgot();
+        } else {
+          accept(false);
+        }
+      } catch {
+        accept(true);
+      }
+    };
+    void restore();
+    return () => { cancelled = true; };
+  }, [forceSuperAdmin, userSession, resumeAttempt]);
+
+  useEffect(() => {
+    if (resumeState !== 'retry') return;
+    const retry = () => {
+      setResumeState('checking');
+      setResumeAttempt(value => value + 1);
+    };
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [resumeState]);
 
   useEffect(() => {
     let cancelled = false;
@@ -705,6 +781,9 @@ export default function App({ forceSuperAdmin = false }: AppProps) {
       setSubscriptionInfo(nextSubscriptionInfo);
       try {
         localStorage.setItem(`moldatk_subscription_info_${userSession.generatorId}`, JSON.stringify(nextSubscriptionInfo));
+        if (nextSubscriptionInfo.generatorId === userSession.generatorId && nextSubscriptionInfo.serverAccessActive && nextSubscriptionInfo.accountStatus === 'active') {
+          touchRememberedMerchant(localStorage, userSession);
+        }
       } catch (e) {}
 
       setGeneratorSpecs(prev => {
@@ -757,7 +836,8 @@ export default function App({ forceSuperAdmin = false }: AppProps) {
 
 
 
-  const handleLoginSuccess = (session: ActiveUserSession) => {
+  const handleLoginSuccess = (session: ActiveUserSession, rememberOnDevice = false) => {
+    setResumeState('idle');
     const accessControlled = session.role === 'generator_admin' || session.role === 'collector';
     setSubscriptionInfo(null);
     setSubscriptionUnavailable(false);
@@ -772,17 +852,20 @@ export default function App({ forceSuperAdmin = false }: AppProps) {
     setUserSession(session);
     try {
       localStorage.setItem('moldatk_session', JSON.stringify(session));
+      writeRememberMerchant(localStorage, session, rememberOnDevice);
       sessionStorage.setItem('moldatk_session_unlocked_v2', '1');
     } catch (e) {}
     showToast('مرحباً بك! تم تسجيل الدخول بنجاح');
   };
 
   const handleLogout = () => {
+    setResumeState('idle');
     setSubscriptionInfo(null);
     setSubscriptionUnavailable(false);
     setSubscriptionLoading(false);
     setUserSession(null);
     try {
+      localStorage.removeItem(REMEMBER_MERCHANT_KEY);
       localStorage.removeItem('moldatk_session');
       sessionStorage.removeItem('moldatk_session_unlocked_v2');
     } catch (e) {}
@@ -1183,6 +1266,19 @@ export default function App({ forceSuperAdmin = false }: AppProps) {
       return updated;
     });
   };
+
+  if (!userSession && resumeState !== 'idle') {
+    return (
+      <main dir="rtl" className="flex min-h-screen items-center justify-center bg-[#0a111e] p-5 text-white">
+        <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-[#14243b] p-6">
+          <h1 role="status" className="text-xl font-black">{resumeState === 'checking' ? 'جاري استرجاع جلستك…' : 'تحتاج اتصال حتى نتأكد من الجلسة'}</h1>
+          {resumeState === 'retry' && <p className="mt-2 text-sm text-slate-300">ما انحذفت جلستك. رجّع النت حتى نجرب نسترجعها.</p>}
+          {resumeState === 'retry' && <button type="button" onClick={() => { setResumeState('checking'); setResumeAttempt(n => n + 1); }} className="mt-4 rounded-xl bg-blue-700 px-5 py-3 font-bold">إعادة المحاولة</button>}
+          <button type="button" onClick={handleLogout} className="mt-4 block min-h-11 text-sm text-blue-300">تسجيل الخروج</button>
+        </div>
+      </main>
+    );
+  }
 
   if (!userSession) {
     return <LoginView collectors={forceSuperAdmin ? [] : loadCollectorLoginIndex()} forceSuperAdmin={forceSuperAdmin} onLoginSuccess={handleLoginSuccess} />;
