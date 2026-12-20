@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { checkLoginIdentifier, checkLoginSecret, describeLoginError, unwrapLoginFunctionError } from '../src/lib/loginFeedback.ts';
+
+assert.equal(checkLoginIdentifier('٠٧٧٠ ٠٠٠ ٠٠٠٠').value, '07700000000');
+assert.equal(checkLoginIdentifier('+964 (770) 000-0000').value, '9647700000000');
+assert.equal(checkLoginIdentifier(' owner@example.invalid ').value, 'owner@example.invalid');
+assert.match(checkLoginIdentifier('اسم مولدة').message, /اسم الحساب/);
+assert.match(checkLoginIdentifier('owner@invalid').message, /صيغة البريد/);
+assert.match(checkLoginIdentifier('0780').message, /رقم الهاتف/);
+assert.match(checkLoginIdentifier('').message, /أدخل/);
+assert.match(checkLoginSecret('',true), /رمز الجابي/);
+assert.equal(checkLoginSecret('valid legacy password',false),undefined);
+assert.match(describeLoginError({name:'FunctionsFetchError'},'secret',true), /ماكو اتصال/);
+assert.match(describeLoginError({name:'FunctionsFetchError'},'secret'), /ما قدرنا نتصل/);
+assert.match(describeLoginError({status:503},'secret'), /خدمة الدخول/);
+assert.match(describeLoginError({status:429},'secret'), /محاولات/);
+assert.match(describeLoginError({name:'NotAllowedError'},'passkey'), /انلغى أو انتهى وقته/);
+assert.match(describeLoginError({code:'unauthorized',status:401},'passkey'), /جلسة الدخول/);
+assert.match(describeLoginError({code:'account_inactive'},'secret'), /موقوف/);
+const http = (status,data) => ({name:'FunctionsHttpError',context:new Response(data,{status})});
+assert.match(describeLoginError(await unwrapLoginFunctionError(http(401,'{"error":"invalid_credentials"}')),'secret',false,true), /رمز الجابي/);
+assert.deepEqual(await unwrapLoginFunctionError(http(400,'{"error":"RAW PRIVATE SERVER ERROR"}')),{status:400});
+assert.doesNotMatch(describeLoginError(await unwrapLoginFunctionError(http(503,'gateway down')),'secret'), /الرمز|البيانات/);
+console.log('Login feedback: 19 checks passed.');
