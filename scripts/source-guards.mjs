@@ -93,7 +93,7 @@ assert.match(sunmiPrinter, /showFooterNotes/);
 assert.doesNotMatch(receipt, /receipt-portal-url/);
 
 
-assert.match(login, /إضافة حساب آخر/);
+assert.match(login, /الدخول بحساب آخر/);
 assert.match(login, /loginWithPasskey/);
 assert.match(login, /registerPasskeyForCurrentAccount/);
 assert.match(login, /\/brand\/moldatk-mark\.svg/);
