@@ -15,7 +15,7 @@ const migration = read('supabase/migrations/20260920090000_saved_account_passkey
 assert.match(login, /loadSavedLoginAccounts/);
 assert.match(login, /loginWithPasskey/);
 assert.match(login, /registerPasskeyForCurrentAccount/);
-assert.match(login, /إضافة حساب آخر/);
+assert.match(login, /الدخول بحساب آخر/);
 assert.match(login, /تابع لـ/);
 assert.match(login, /\/brand\/moldatk-mark\.svg/);
 assert.match(login, /forceSuperAdmin/);
