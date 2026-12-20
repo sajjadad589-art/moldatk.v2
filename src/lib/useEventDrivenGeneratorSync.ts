@@ -85,11 +85,12 @@ export function createGeneratorSync(session: ActiveUserSession, client = supabas
     const { data, error } = await client.rpc('get_generator_sync_state', { p_generator_id: id });
     if (error) throw error; // Transport failure is never proof of a reset.
     if (disposed) return false;
-    if (!data?.authorized) {
+    if (data?.authorized === false) {
       invalidate('access_revoked');
-      window.dispatchEvent(new CustomEvent('moldatk-auth-expired'));
+      window.dispatchEvent(new CustomEvent('moldatk-auth-expired', { detail: { reason: 'access_revoked', generatorId: id } }));
       throw new Error('generator_access_revoked');
     }
+    if (data?.authorized !== true) throw new Error('generator_access_state_unavailable');
     const currentEpoch = String(data.epoch);
     if (currentEpoch !== epoch) {
       invalidate('account_reset');
@@ -317,9 +318,7 @@ export function createGeneratorSync(session: ActiveUserSession, client = supabas
     if (error || !data.session) {
       if (['refresh_token_not_found', 'user_not_found', 'session_not_found', 'user_banned'].includes(String(error?.code))) {
         invalidate('access_revoked');
-        window.dispatchEvent(new CustomEvent('moldatk-auth-expired'));
-      } else if (!error && !data.session) {
-        window.dispatchEvent(new CustomEvent('moldatk-auth-expired'));
+        window.dispatchEvent(new CustomEvent('moldatk-auth-expired', { detail: { reason: 'session_revoked', generatorId: id } }));
       }
       throw error || new Error('auth_required');
     }
