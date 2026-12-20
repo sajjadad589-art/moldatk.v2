@@ -1,4 +1,5 @@
 type LoginPhase = 'identifier' | 'secret' | 'passkey' | 'admin';
+type RegistrationStage = 'options' | 'device' | 'verify';
 
 const OFFLINE = 'ماكو اتصال بالإنترنت. شغّل النت وجرّب مرة ثانية.';
 const NETWORK = 'ما قدرنا نتصل بخدمة الدخول. تأكد من الإنترنت وجرّب مرة ثانية.';
@@ -11,7 +12,13 @@ function readError(error: unknown) {
     message?: string;
     status?: number;
     context?: Response;
+    registrationStage?: RegistrationStage;
   };
+}
+
+export function passkeyRegistrationError(error: unknown, registrationStage: RegistrationStage) {
+  const e = readError(error);
+  return { name: e.name, code: e.code, message: e.message, status: e.status ?? e.context?.status, registrationStage };
 }
 
 const allowedCodes = new Set([
@@ -87,9 +94,13 @@ export function describeLoginError(error: unknown, phase: LoginPhase, offline = 
     if (raw === 'unauthorized' || status === 401 && raw !== 'passkey_verification_failed') return 'جلسة الدخول ما تأكدت. ادخل برمز الحساب أولاً وبعدين جرّب تفعيل الدخول السريع.';
     if (raw === 'passkey_not_supported') return 'الجهاز أو المتصفح ما يدعم الدخول السريع.';
     if (raw === 'passkey_not_registered') return 'الدخول السريع بعده مو مفعّل لهذا الحساب على هذا الجهاز.';
-    if (raw === 'passkey_cancelled' || raw === 'challenge_expired' || e.name === 'NotAllowedError') return 'التحقق من الجهاز انلغى أو انتهى وقته. تقدر تعيد المحاولة أو تستخدم رمز الحساب.';
+    if (raw === 'challenge_expired') return 'انتهى وقت تسجيل الدخول السريع. اضغط تفعيل من جديد.';
+    if (raw === 'passkey_cancelled' || e.name === 'NotAllowedError') return 'التحقق من الجهاز انلغى أو انتهى وقته. تقدر تعيد المحاولة أو تستخدم رمز الحساب.';
     if (e.name === 'InvalidStateError') return 'الجهاز رفض تسجيل مفتاح دخول جديد. جرّب رمز الحساب.';
     if (e.name === 'SecurityError') return 'المتصفح رفض التحقق من الجهاز. افتح رابط مولدتك الرسمي وجرّب.';
+    if (e.registrationStage === 'options') return 'ما قدرنا نبدأ تسجيل الدخول السريع. جرّب مرة ثانية أو اضغط لاحقاً.';
+    if (e.registrationStage === 'device') return 'الجهاز ما أكمل حفظ مفتاح الدخول. جرّب مرة ثانية أو اضغط لاحقاً.';
+    if (e.registrationStage === 'verify') return 'الجهاز خلص خطوة الحفظ، بس مولدتك ما أكد التفعيل. اضغط لاحقاً وكمل بالرمز.';
     return 'تعذّر إكمال التحقق من الجهاز. جرّب مرة ثانية أو استخدم رمز الحساب.';
   }
   if (offline) return OFFLINE;
