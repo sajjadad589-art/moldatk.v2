@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { ActiveUserSession, Collector } from '../types';
 import { supabase } from '../lib/supabase';
+import { checkLoginIdentifier, checkLoginSecret, describeLoginError } from '../lib/loginFeedback';
 import {
   discoverLoginIdentifier,
   isPlatformPasskeyAvailable,
@@ -34,18 +35,6 @@ interface LoginViewProps {
 }
 
 type AddStep = 'accounts' | 'identifier' | 'secret' | 'biometric';
-
-const cleanError = (error: unknown) => {
-  const message = error instanceof Error ? error.message : String(error || '');
-  if (message.includes('invalid_credentials')) return 'بيانات الدخول غير صحيحة. تأكد من الرمز وحاول مرة ثانية.';
-  if (message.includes('account_inactive') || message.includes('collector_not_active')) return 'هذا الحساب موقوف حالياً.';
-  if (message.includes('generator_inactive')) return 'حساب المولدة موقوف حالياً.';
-  if (message.includes('use_super_admin_portal')) return 'حساب السوبر أدمن يدخل من بوابة الإدارة الخاصة.';
-  if (message.includes('passkey_not_supported')) return 'هذا الجهاز لا يدعم الدخول بالبصمة أو Face ID من المتصفح الحالي.';
-  if (message.includes('passkey_not_registered')) return 'الدخول السريع غير مفعل لهذا الحساب على هذا الجهاز.';
-  if (message.includes('challenge_expired')) return 'انتهت مهلة التحقق. حاول مرة ثانية.';
-  return 'تعذر تسجيل الدخول. تحقق من الاتصال والبيانات ثم حاول مرة ثانية.';
-};
 
 const roleLabel = (role?: LoginAccountRole, collectorName?: string | null) => role === 'collector' ? `جابي${collectorName?.trim() ? ` — ${collectorName.trim()}` : ''}` : 'صاحب المولدة';
 
@@ -106,7 +95,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
         email: superEmail.trim(),
         password: superPassword,
       });
-      if (error || !data.user) throw new Error('invalid_credentials');
+      if (error) throw error;
+      if (!data.user) throw new Error('invalid_credentials');
 
       const { data: profile, error: profileError } = await supabase
         .from('profiles')
@@ -131,7 +121,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
       const message = error instanceof Error ? error.message : '';
       setErrorMessage(message === 'super_admin_only'
         ? 'هذا الحساب ليس حساب سوبر أدمن.'
-        : cleanError(error));
+        : describeLoginError(error, 'admin', navigator.onLine === false));
     } finally {
       setIsSubmitting(false);
     }
@@ -139,9 +129,13 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
 
   const handleDiscover = async (event: React.FormEvent) => {
     event.preventDefault();
-    const value = identifier.trim();
-    if (value.length < 5) {
-      setErrorMessage('أدخل رقم الهاتف أو البريد الإلكتروني.');
+    const { value, message } = checkLoginIdentifier(identifier);
+    if (message) {
+      setErrorMessage(message);
+      return;
+    }
+    if (!navigator.onLine) {
+      setErrorMessage(describeLoginError(null, 'identifier', true));
       return;
     }
 
@@ -150,13 +144,14 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
     try {
       const result = await discoverLoginIdentifier(value);
       if (!result.found || !result.roleHint) {
-        setErrorMessage('لم يتم العثور على حساب فعال بهذا الرقم أو البريد.');
+        setErrorMessage('ما قدرنا نتحقق من الحساب. راجع رقم الهاتف أو البريد الإلكتروني.');
         return;
       }
+      setIdentifier(value);
       setRoleHint(result.roleHint);
       setStep('secret');
     } catch (error) {
-      setErrorMessage(cleanError(error));
+      setErrorMessage(describeLoginError(error, 'identifier', navigator.onLine === false));
     } finally {
       setIsSubmitting(false);
     }
@@ -181,7 +176,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
 
       onLoginSuccess(result.session);
     } catch (error) {
-      setErrorMessage(cleanError(error));
+      setErrorMessage(describeLoginError(error, 'secret', navigator.onLine === false, roleHint === 'collector'));
     } finally {
       setIsSubmitting(false);
     }
@@ -190,8 +185,13 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
   const handleSecretSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     const accountSecret = secret.trim();
-    if (accountSecret.length < 4) {
-      setErrorMessage('أدخل رمز الحساب أو كلمة المرور.');
+    const message = checkLoginSecret(accountSecret, roleHint === 'collector');
+    if (message) {
+      setErrorMessage(message);
+      return;
+    }
+    if (!navigator.onLine) {
+      setErrorMessage(describeLoginError(null, 'secret', true));
       return;
     }
     const loginIdentifier = selectedAccount?.identifier || identifier.trim();
@@ -220,8 +220,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
       refreshSaved();
       onLoginSuccess(result.session);
     } catch (error) {
-      console.warn('Passkey quick login failed; falling back to account secret:', error);
-      setErrorMessage('تعذر التحقق السريع. أدخل رمز الحساب للمتابعة.');
+      setErrorMessage(describeLoginError(error, 'passkey', navigator.onLine === false));
       setStep('secret');
     } finally {
       setBiometricBusy(false);
@@ -238,7 +237,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
       refreshSaved();
       onLoginSuccess(pendingSession);
     } catch (error) {
-      setErrorMessage(cleanError(error));
+      setErrorMessage(describeLoginError(error, 'passkey', navigator.onLine === false));
     } finally {
       setIsSubmitting(false);
     }
@@ -268,7 +267,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
           </div>
 
           {errorMessage && (
-            <div className="mb-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-bold text-rose-300 flex gap-2">
+            <div role="alert" className="mb-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-bold text-rose-300 flex gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMessage}</span>
             </div>
@@ -382,7 +381,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
               </div>
 
               {errorMessage && (
-                <div className="mb-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-bold text-rose-300 flex gap-2">
+                <div role="alert" className="mb-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-bold text-rose-300 flex gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{errorMessage}</span>
                 </div>
@@ -445,7 +444,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
             </p>
 
             {errorMessage && (
-              <div className="mt-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-bold text-rose-300">
+              <div role="alert" className="mt-4 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs font-bold text-rose-300">
                 {errorMessage}
               </div>
             )}
