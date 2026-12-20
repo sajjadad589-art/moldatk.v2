@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { checkLoginIdentifier, checkLoginSecret, describeLoginError, unwrapLoginFunctionError } from '../src/lib/loginFeedback.ts';
+import { checkLoginIdentifier, checkLoginSecret, describeLoginError, passkeyRegistrationError, unwrapLoginFunctionError } from '../src/lib/loginFeedback.ts';
 
 assert.equal(checkLoginIdentifier('٠٧٧٠ ٠٠٠ ٠٠٠٠').value, '07700000000');
 assert.equal(checkLoginIdentifier('+964 (770) 000-0000').value, '9647700000000');
@@ -21,4 +21,7 @@ const http = (status,data) => ({name:'FunctionsHttpError',context:new Response(d
 assert.match(describeLoginError(await unwrapLoginFunctionError(http(401,'{"error":"invalid_credentials"}')),'secret',false,true), /رمز الجابي/);
 assert.deepEqual(await unwrapLoginFunctionError(http(400,'{"error":"RAW PRIVATE SERVER ERROR"}')),{status:400});
 assert.doesNotMatch(describeLoginError(await unwrapLoginFunctionError(http(503,'gateway down')),'secret'), /الرمز|البيانات/);
-console.log('Login feedback: 19 checks passed.');
+assert.match(describeLoginError(passkeyRegistrationError(new Error('no options'),'options'),'passkey'), /نبدأ/);
+assert.match(describeLoginError(passkeyRegistrationError(new Error('device error'),'device'),'passkey'), /الجهاز ما أكمل/);
+assert.match(describeLoginError(passkeyRegistrationError({code:'passkey_verification_failed',status:401},'verify'),'passkey'), /ما أكد/);
+console.log('Login feedback: 22 checks passed.');
