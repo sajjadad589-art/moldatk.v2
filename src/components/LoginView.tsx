@@ -2,19 +2,15 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
-  ChevronLeft,
   Eye,
   EyeOff,
   Fingerprint,
-  Factory,
   KeyRound,
   Loader2,
   LockKeyhole,
   Mail,
-  MapPin,
-  Plus,
   ShieldCheck,
-  Smartphone,
+  Zap,
   UserRound,
 } from 'lucide-react';
 import type { ActiveUserSession, Collector } from '../types';
@@ -257,6 +253,10 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
     [savedAccounts],
   );
 
+  const showIdentifier = step === 'identifier' || (step === 'accounts' && visibleAccounts.length === 0);
+  const showSavedAccounts = step === 'accounts' && !showIdentifier;
+  const onlyAccount = visibleAccounts.length === 1 ? visibleAccounts[0] : undefined;
+
   if (isSuperAdminPortal) {
     return (
       <div className="moldatk-responsive-screen moldatk-safe-screen min-h-screen bg-[#050b16] text-white flex items-center justify-center font-['Cairo',sans-serif]" dir="rtl">
@@ -310,128 +310,74 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
   }
 
   return (
-    <div className="moldatk-responsive-screen moldatk-safe-screen min-h-screen bg-[#030a14] text-white font-['Cairo',sans-serif] overflow-x-hidden" dir="rtl">
-      <div className="fixed inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute -top-40 -left-40 w-[420px] h-[420px] rounded-full bg-blue-600/20 blur-3xl" />
-        <div className="absolute bottom-[-220px] right-[-120px] w-[480px] h-[480px] rounded-full bg-[#123a73]/25 blur-3xl" />
-        <div className="absolute inset-x-0 bottom-0 h-44 opacity-30 bg-[radial-gradient(circle_at_30%_100%,#174b87_0,transparent_52%),radial-gradient(circle_at_80%_100%,#0b2748_0,transparent_46%)]" />
-      </div>
+    <div className="moldatk-responsive-screen moldatk-safe-screen min-h-screen overflow-x-hidden bg-[#0a111e] text-white font-['Cairo',sans-serif]" dir="rtl">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(ellipse_at_top,#152844,transparent_75%)]" aria-hidden="true" />
+      <main className="relative mx-auto flex min-h-[100dvh] w-full max-w-[420px] flex-col px-6 pb-5 pt-7 sm:pt-10">
+        <header className="border-b border-slate-700/70 pb-5 text-center">
+          <img src="/brand/moldatk-mark.svg" alt="" className="mx-auto h-14 w-14 rounded-2xl bg-white object-contain p-1.5" />
+          <div className="mt-2 text-3xl font-black tracking-tight">مولدتك</div>
+          <p className="mt-1 text-sm text-slate-300">إدارة مولدتك بكل بساطة</p>
+        </header>
 
-      <main className="relative z-10 w-full max-w-md mx-auto min-h-[100dvh] flex flex-col px-4 sm:px-5 pt-8 pb-7">
-        <section className="text-center">
-          <img src="/brand/moldatk-mark.svg" alt="شعار مولدتك" className="w-20 h-20 mx-auto object-contain bg-white rounded-[26px] p-2 shadow-[0_14px_40px_rgba(30,100,255,0.2)]" />
-          <div className="text-3xl font-black mt-3 tracking-tight">مولدتك</div>
-          <div className="text-xs text-slate-400 mt-1">إدارة أسهل .. لحياة أريح</div>
-        </section>
-
-        {step === 'accounts' && (
-          <>
-            <section className="text-center mt-9 mb-6">
-              <h1 className="text-3xl font-black">اختر حسابك</h1>
-              <p className="text-sm text-slate-400 mt-2">اضغط على البطاقة لتسجيل الدخول بسرعة</p>
-            </section>
-
-            <div className="space-y-3">
-              {visibleAccounts.map(account => (
-                <button
-                  key={account.id}
-                  type="button"
-                  onClick={() => void handleSavedCard(account)}
-                  disabled={biometricBusy}
-                  className="group w-full text-right rounded-[26px] border border-slate-700/80 bg-[#0d192a]/95 hover:border-blue-400 active:scale-[0.99] transition-all px-4 py-4 shadow-[0_14px_35px_rgba(0,0,0,0.28)] disabled:opacity-60"
-                >
-                  <div className="flex items-center gap-4">
-                    <div className="w-16 h-16 rounded-2xl bg-[#162943] border border-blue-900/60 flex items-center justify-center shrink-0">
-                      {account.role === 'collector'
-                        ? <UserRound className="w-9 h-9 text-blue-300" />
-                        : <Factory className="w-9 h-9 text-blue-300" />}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xl font-black truncate">{account.generatorName}</div>
-                      {account.role === 'collector' ? (
-                        <div className="text-sm text-slate-400 mt-1 truncate">تابع لـ {account.ownerName}</div>
-                      ) : account.location ? (
-                        <div className="text-sm text-slate-400 mt-1 flex items-center gap-1.5">
-                          <MapPin className="w-4 h-4 text-blue-400" />
-                          <span className="truncate">{account.location}</span>
-                        </div>
-                      ) : null}
-                      <span className={`inline-flex mt-2 rounded-full px-3 py-1 text-[11px] font-black ${
-                        account.role === 'collector'
-                          ? 'bg-amber-500/20 text-amber-300'
-                          : 'bg-blue-500/20 text-blue-300'
-                      }`}>
-                        {roleLabel(account.role, account.collectorName)}
-                      </span>
-                    </div>
-
-                    <ChevronLeft className="w-6 h-6 text-slate-300 group-hover:text-blue-300 shrink-0" />
-                  </div>
-                </button>
-              ))}
-
-              {biometricBusy && (
-                <div className="rounded-[26px] border border-blue-500/40 bg-[#0c192b] p-5 text-center">
-                  <Fingerprint className="w-14 h-14 mx-auto text-blue-400 animate-pulse" />
-                  <div className="font-black mt-3">تأكيد الدخول</div>
-                  <div className="text-xs text-slate-400 mt-1">استخدم Face ID أو بصمة الجهاز</div>
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  setStep('identifier');
-                  setIdentifier('');
-                  setRoleHint(undefined);
-                  setSecret('');
-                  setErrorMessage(null);
-                }}
-                className="w-full rounded-[24px] border border-blue-500/50 bg-[#0c1a2f]/80 hover:bg-[#10223d] py-4 flex items-center justify-center gap-2 text-blue-300 font-black"
-              >
-                <Plus className="w-5 h-5" />
-                <span>إضافة حساب آخر</span>
+        {showSavedAccounts && (
+          <section className="pt-6" aria-labelledby="classic-saved-title">
+            <h1 id="classic-saved-title" className="text-2xl font-black">{onlyAccount ? 'أهلاً بعودتك' : 'اختر حسابك'}</h1>
+            <p className="mt-1 text-sm text-slate-300">تابع الدخول بحساب مولدتك.</p>
+            <div className="mt-5 space-y-3">
+              {visibleAccounts.map(account => {
+                const content = (
+                  <>
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#213a61]">
+                      {account.role === 'collector' ? <UserRound aria-hidden="true" className="h-6 w-6 text-blue-200" /> : <Zap aria-hidden="true" className="h-6 w-6 text-amber-300" />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words text-lg font-black">{account.generatorName}</span>
+                      <span className="mt-1 block break-words text-sm text-slate-300">{roleLabel(account.role, account.collectorName)}</span>
+                    </span>
+                  </>
+                );
+                const card = 'flex w-full items-center gap-3 rounded-2xl border border-[#37577e] bg-[#14243b] px-4 py-3 text-right';
+                return onlyAccount ? <div key={account.id} className={card}>{content}</div> : (
+                  <button key={account.id} type="button" className={card + ' hover:border-blue-400 disabled:opacity-60'} disabled={biometricBusy} onClick={() => void handleSavedCard(account)}>
+                    {content}
+                  </button>
+                );
+              })}
+            </div>
+            {onlyAccount && (
+              <button type="button" onClick={() => void handleSavedCard(onlyAccount)} disabled={biometricBusy}
+                className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#295fd4] px-3 py-3.5 text-lg font-black hover:bg-blue-600 disabled:opacity-60">
+                {biometricBusy ? 'جاري التحقق…' : 'متابعة الدخول'}
               </button>
-            </div>
-
-            {visibleAccounts.length === 0 && (
-              <div className="mt-4 text-center text-xs text-slate-500">أضف حسابك مرة واحدة، وبعدها يظهر هنا للدخول السريع.</div>
             )}
-
-            <div className="mt-auto pt-10 text-center text-[11px] text-slate-500 space-y-3">
-              <div>دخول آمن • لا يتم حفظ كلمة المرور أو رمز الحساب</div>
-              <div className="flex items-center justify-center gap-3 flex-wrap">
-                <a href="/privacy" className="hover:text-blue-300">الخصوصية</a>
-                <span>•</span>
-                <a href="/terms" className="hover:text-blue-300">الشروط</a>
-                <span>•</span>
-                <a href="/delete-account" className="hover:text-rose-300">حذف الحساب</a>
-              </div>
-            </div>
-          </>
+            {biometricBusy && <p role="status" className="mt-3 text-center text-sm text-slate-300">استخدم Face ID أو بصمة الجهاز للمتابعة.</p>}
+            <button type="button" disabled={biometricBusy} onClick={() => {
+              setStep('identifier');
+              setSelectedAccount(null);
+              setIdentifier('');
+              setRoleHint(undefined);
+              setSecret('');
+              setErrorMessage(null);
+            }} className="mt-3 min-h-11 w-full rounded-xl text-sm font-bold text-[#a7c7ff] hover:bg-blue-950/40 disabled:opacity-60">
+              الدخول بحساب آخر
+            </button>
+          </section>
         )}
 
-        {(step === 'identifier' || step === 'secret') && (
-          <section className="mt-8">
-            <button type="button" onClick={resetAddFlow} className="inline-flex items-center gap-1 text-sm text-blue-300 mb-6">
-              <ArrowLeft className="w-4 h-4 rotate-180" />
-              <span>الحسابات</span>
-            </button>
-
-            <div className="rounded-[30px] border border-slate-700/80 bg-[#0c1728]/95 p-5 shadow-2xl">
-              <div className="text-center mb-6">
-                <div className="w-14 h-14 rounded-2xl bg-blue-600/15 flex items-center justify-center mx-auto">
-                  {step === 'identifier' ? <Smartphone className="w-7 h-7 text-blue-300" /> : <LockKeyhole className="w-7 h-7 text-blue-300" />}
-                </div>
-                <h2 className="text-xl font-black mt-3">
-                  {selectedAccount ? selectedAccount.generatorName : step === 'identifier' ? 'إضافة حساب جديد' : 'تأكيد الحساب'}
-                </h2>
-                <p className="text-xs text-slate-400 mt-2">
-                  {step === 'identifier'
-                    ? 'أدخل رقم الهاتف أو البريد الإلكتروني'
-                    : `${roleLabel(roleHint, selectedAccount?.collectorName)} • أدخل رمز الحساب للمتابعة`}
-                </p>
+        {(showIdentifier || step === 'secret') && (
+          <section className="pt-6">
+            {(visibleAccounts.length > 0 || step === 'secret') && (
+              <button type="button" onClick={resetAddFlow} disabled={isSubmitting} className="mb-2 inline-flex min-h-11 items-center gap-1 text-sm font-bold text-blue-300">
+                <ArrowLeft aria-hidden="true" className="h-4 w-4 rotate-180" />
+                <span>{visibleAccounts.length ? 'الحسابات' : 'رجوع'}</span>
+              </button>
+            )}
+            <div>
+              <div className="mb-5">
+                <h1 className="text-2xl font-black">{showIdentifier ? 'تسجيل الدخول' : (selectedAccount?.generatorName || 'تأكيد الحساب')}</h1>
+                <p className="mt-1 text-sm text-slate-300">{showIdentifier
+                  ? 'ادخل رقمك أو بريدك حتى تتابع.'
+                  : roleLabel(roleHint, selectedAccount?.collectorName) + ' • أدخل رمز الحساب للمتابعة'}</p>
               </div>
 
               {errorMessage && (
@@ -441,16 +387,20 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
                 </div>
               )}
 
-              {step === 'identifier' ? (
+              {showIdentifier ? (
                 <form onSubmit={handleDiscover} className="space-y-4">
+                  <label htmlFor="classic-login-identifier" className="block text-sm font-bold">رقم الهاتف أو البريد الإلكتروني</label>
                   <input
-                    autoFocus
+                    id="classic-login-identifier"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     type="text"
                     inputMode="email"
                     value={identifier}
                     onChange={event => setIdentifier(event.target.value)}
-                    placeholder="رقم الهاتف أو البريد الإلكتروني"
-                    className="w-full rounded-2xl border border-slate-700 bg-[#111f33] px-4 py-3.5 text-center outline-none focus:border-blue-500 placeholder:text-slate-500"
+                    placeholder="اكتب رقم الهاتف أو البريد"
+                    className="min-h-12 w-full rounded-xl border border-[#455c7a] bg-[#111e33] px-4 py-3.5 text-right text-base outline-none focus:ring-2 focus:ring-blue-400 placeholder:text-slate-400"
                   />
                   <button disabled={isSubmitting} className="w-full rounded-2xl bg-blue-600 hover:bg-blue-500 py-3.5 font-black disabled:opacity-50 flex items-center justify-center gap-2">
                     {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -513,6 +463,13 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
             </button>
           </section>
         )}
+        <footer className="mt-auto pt-8 text-center text-xs text-slate-300">
+          <nav aria-label="روابط الحساب والسياسات" className="flex flex-wrap items-center justify-center gap-x-2 border-t border-slate-700/70 pt-2">
+            <a href="/privacy" className="inline-flex min-h-11 items-center px-1 hover:text-blue-300">الخصوصية</a>
+            <a href="/terms" className="inline-flex min-h-11 items-center px-1 hover:text-blue-300">الشروط</a>
+            <a href="/delete-account" className="inline-flex min-h-11 items-center px-1 hover:text-rose-300">حذف الحساب</a>
+          </nav>
+        </footer>
       </main>
     </div>
   );
