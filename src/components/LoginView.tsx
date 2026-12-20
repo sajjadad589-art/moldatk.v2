@@ -333,6 +333,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-lg font-black">{account.generatorName}</span>
                       <span className="mt-1 block break-words text-sm text-slate-300">{roleLabel(account.role, account.collectorName)}</span>
+                      {account.role === 'collector' && account.ownerName && <span className="mt-1 block break-words text-xs text-slate-300">تابع لـ {account.ownerName}</span>}
                     </span>
                   </>
                 );
