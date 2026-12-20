@@ -30,7 +30,7 @@ import {
 
 interface LoginViewProps {
   collectors: Collector[];
-  onLoginSuccess: (session: ActiveUserSession) => void;
+  onLoginSuccess: (session: ActiveUserSession, rememberOnDevice?: boolean) => void;
   forceSuperAdmin?: boolean;
 }
 
@@ -62,6 +62,9 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
   const [pendingAccount, setPendingAccount] = useState<SavedLoginAccount | null>(null);
   const [pendingSession, setPendingSession] = useState<ActiveUserSession | null>(null);
   const [passkeyAvailable, setPasskeyAvailable] = useState(false);
+  const [rememberOnDevice, setRememberOnDevice] = useState(false);
+  // Pause new passkey enrollment until the native and Safari paths are validated.
+  const invitePasskeyEnrollment = false;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [biometricBusy, setBiometricBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -169,14 +172,14 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
       });
       refreshSaved();
 
-      if (passkeyAvailable && !saved.passkeyEnabled) {
+      if (invitePasskeyEnrollment && passkeyAvailable && !saved.passkeyEnabled) {
         setPendingAccount(saved);
         setPendingSession(result.session);
         setStep('biometric');
         return;
       }
 
-      onLoginSuccess(result.session);
+      onLoginSuccess(result.session, rememberOnDevice);
     } catch (error) {
       setErrorMessage(describeLoginError(error, 'secret', isOffline(), roleHint === 'collector'));
     } finally {
@@ -220,7 +223,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
     try {
       const result = await loginWithPasskey(account);
       refreshSaved();
-      onLoginSuccess(result.session);
+      onLoginSuccess(result.session, rememberOnDevice);
     } catch (error) {
       setErrorMessage(describeLoginError(error, 'passkey', isOffline()));
       setStep('secret');
@@ -237,7 +240,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
       const updated = await registerPasskeyForCurrentAccount(pendingAccount);
       setPendingAccount(updated);
       refreshSaved();
-      onLoginSuccess(pendingSession);
+      onLoginSuccess(pendingSession, rememberOnDevice);
     } catch (error) {
       setErrorMessage(describeLoginError(error, 'passkey', isOffline()));
     } finally {
@@ -246,7 +249,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
   };
 
   const continueWithoutBiometric = () => {
-    if (pendingSession) onLoginSuccess(pendingSession);
+    if (pendingSession) onLoginSuccess(pendingSession, rememberOnDevice);
   };
 
   const visibleAccounts = useMemo(
@@ -425,6 +428,12 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess, forceSuper
                       {showSecret ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                     </button>
                   </div>
+                  {roleHint === 'generator_admin' && (
+                    <label className="flex min-h-11 items-start gap-3 rounded-xl border border-slate-700 bg-[#14243b] px-3 py-2">
+                      <input type="checkbox" checked={rememberOnDevice} onChange={event => setRememberOnDevice(event.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-blue-500" />
+                      <span><span className="block text-sm font-bold">تذكّر دخولي على هذا الجهاز</span><span className="block text-xs text-slate-300">فعّله فقط إذا هذا الجهاز إلك.</span></span>
+                    </label>
+                  )}
                   <button disabled={isSubmitting} className="w-full rounded-2xl bg-blue-600 hover:bg-blue-500 py-3.5 font-black disabled:opacity-50 flex items-center justify-center gap-2">
                     {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
                     <span>{isSubmitting ? 'جاري التحقق...' : 'تسجيل الدخول'}</span>
