@@ -652,7 +652,21 @@ export default function App({ forceSuperAdmin = false }: AppProps) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(event => {
       if (event === 'SIGNED_OUT') handleAuthExpired();
     });
-    return () => subscription.unsubscribe();
+    const handleScopedRevocation = (event: Event) => {
+      const detail = (event as CustomEvent<{ reason?: string; generatorId?: string }>).detail;
+      if (!detail?.generatorId || (detail.reason !== 'access_revoked' && detail.reason !== 'session_revoked')) return;
+      try {
+        const current = JSON.parse(localStorage.getItem('moldatk_session') || 'null') as ActiveUserSession | null;
+        if (!current || current.generatorId !== detail.generatorId) return;
+      } catch { return; }
+      handleAuthExpired();
+      void supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+    };
+    window.addEventListener('moldatk-auth-expired', handleScopedRevocation);
+    return () => {
+      subscription.unsubscribe();
+      window.removeEventListener('moldatk-auth-expired', handleScopedRevocation);
+    };
   }, []);
 
   useEffect(() => {
