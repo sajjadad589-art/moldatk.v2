@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { unwrapLoginFunctionError } from './loginFeedback';
+import { passkeyRegistrationError, unwrapLoginFunctionError } from './loginFeedback';
 import type { ActiveUserSession, CollectorPermissions } from '../types';
 
 export type LoginAccountRole = 'generator_admin' | 'collector' | 'super_admin' | 'super_admin_manager';
@@ -233,23 +233,34 @@ export async function registerPasskeyForCurrentAccount(saved: SavedLoginAccount)
   if (!(await isPlatformPasskeyAvailable())) throw new Error('passkey_not_supported');
 
   const origin = window.location.origin;
-  const start = await invokeAuth({
-    action: 'passkey-register-options',
-    origin,
-  });
+  const start = await invokeAuth({ action: 'passkey-register-options', origin })
+    .catch(error => { throw passkeyRegistrationError(error, 'options'); });
+  if (!start?.options || !start?.challengeId) {
+    throw passkeyRegistrationError(new Error('registration_options_missing'), 'options');
+  }
 
-  const credential = await navigator.credentials.create({
-    publicKey: prepareRegistrationOptions(start.options),
-  }) as PublicKeyCredential | null;
-  if (!credential) throw new Error('passkey_cancelled');
+  let credential: PublicKeyCredential | null;
+  try {
+    credential = await navigator.credentials.create({
+      publicKey: prepareRegistrationOptions(start.options),
+    }) as PublicKeyCredential | null;
+    if (!credential) throw new Error('passkey_cancelled');
+  } catch (error) {
+    throw passkeyRegistrationError(error, 'device');
+  }
 
-  await invokeAuth({
-    action: 'passkey-register-verify',
-    origin,
-    challengeId: start.challengeId,
-    response: serializeRegistrationCredential(credential),
-    deviceLabel: navigator.userAgent.includes('iPhone') ? 'iPhone' : navigator.userAgent.includes('Android') ? 'Android' : 'جهاز موثوق',
-  });
+  try {
+    const verified = await invokeAuth({
+      action: 'passkey-register-verify',
+      origin,
+      challengeId: start.challengeId,
+      response: serializeRegistrationCredential(credential),
+      deviceLabel: navigator.userAgent.includes('iPhone') ? 'iPhone' : navigator.userAgent.includes('Android') ? 'Android' : 'جهاز موثوق',
+    });
+    if (verified?.ok !== true) throw new Error('registration_not_confirmed');
+  } catch (error) {
+    throw passkeyRegistrationError(error, 'verify');
+  }
 
   return saveLoginAccount(saved, saved.identifier, { passkeyEnabled: true, lastUsedAt: new Date().toISOString() });
 }
