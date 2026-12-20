@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { unwrapLoginFunctionError } from './loginFeedback';
 import type { ActiveUserSession, CollectorPermissions } from '../types';
 
 export type LoginAccountRole = 'generator_admin' | 'collector' | 'super_admin' | 'super_admin_manager';
@@ -47,7 +48,7 @@ const bufferToBase64Url = (buffer: ArrayBuffer | ArrayBufferView | null): string
 
 const invokeAuth = async (body: Record<string, unknown>) => {
   const { data, error } = await supabase.functions.invoke('moldatk-auth', { body });
-  if (error) throw error;
+  if (error) throw await unwrapLoginFunctionError(error);
   if (data?.error) throw new Error(String(data.error));
   return data;
 };
@@ -129,6 +130,7 @@ export async function discoverLoginIdentifier(identifier: string): Promise<{ fou
     action: 'discover',
     identifier: identifier.trim(),
   });
+  if (typeof data?.found !== 'boolean') throw new Error('login_response_invalid');
   return {
     found: Boolean(data?.found),
     roleHint: data?.roleHint === 'collector' ? 'collector' : data?.roleHint === 'generator_admin' ? 'generator_admin' : undefined,
@@ -141,7 +143,7 @@ export async function loginWithIdentifier(identifier: string, secret: string) {
     identifier: identifier.trim(),
     secret,
   });
-  if (!data?.accessToken || !data?.refreshToken || !data?.account) throw new Error('invalid_credentials');
+  if (!data?.accessToken || !data?.refreshToken || !data?.account) throw new Error('login_response_invalid');
 
   const { error } = await supabase.auth.setSession({
     access_token: String(data.accessToken),
